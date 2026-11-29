@@ -1579,6 +1579,14 @@ function onSetupKeydown(e) {
 }
 
 // Z / X move the keys an octave in the player (the main keydown handler has Space, 1-3 and Esc)
+// shown again: the next frame now, not after the idle wait
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || idleFrameTimer == null) return
+  clearTimeout(idleFrameTimer)
+  idleFrameTimer = null
+  requestAnimationFrame(frame)
+})
+
 function onOctaveKey(e) {
   if (screen !== 'play' || setup.open || document.querySelector('dialog[open]') || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
   const t = e.target
@@ -5475,6 +5483,7 @@ function partyRangeChanged(range) {
         if (player) player.setWindowStart(kbBase())
         recheckHands()
         syncOctaveUI()
+        hintSongOffKeys()
         console.log('PARTY keyboard octave base=' + kbBase())
       }
     }
@@ -5685,9 +5694,23 @@ function syncBlockLinks(now) {
       store: ownColourStore,
       log: (m) => console.log(m + ' (' + port.name + ')'),
       onChange: (info, why) => onBlocksChange(entry.slot, info, why),
-      onButton: IS_NATIVE_HOST ? undefined : (button, serial) => {
-        // Octave presses are applied by the keyboard and reported by config polling.
-        if (!pageDrives() || ![0, 3, 4].includes(button.id)) return
+      onButton: (button, serial) => {
+        // In the in-app lights' API mode the firmware reports the octave buttons instead of moving
+        // the octave (measured on a LUMI, firmware 1.3.4): Keylight moves it, and the screen follows.
+        if (button.id === 1 || button.id === 2) {
+          if (button.action !== 'press') return
+          const delta = button.id === 2 ? 1 : -1
+          if (midiInput2) { shiftOctave(delta); return }      // two keyboards on two cables: the row moves in the app
+          // a joined row: both links can report the same press, and the master's link moves the row
+          const now = performance.now()
+          if (now - lastOctaveButtonAt < 150) return
+          lastOctaveButtonAt = now
+          const link = blocksLinkFor(0) || blocksLinkFor(2) || entry.link
+          if (!link.info?.models.length || !link.info.models.every((m) => m === 'keys24')) return
+          stepBlocksOctave(link, delta)
+          return
+        }
+        if (IS_NATIVE_HOST || !pageDrives() || ![0, 3, 4].includes(button.id)) return
         if (pageLights.blocks.some((b) => b.serial === serial && b.link === entry.link)) handleKeyButton(button.id, button.action)
       },
       onLightsState: (state, blocks) => {
@@ -5908,6 +5931,7 @@ function followBlocksOctave() {
   if (player) player.setWindowStart(kbBase())
   recheckHands()
   syncOctaveUI()
+  hintSongOffKeys()
   console.log('KEYBOARD following the keyboard\'s octave base=' + kbBase())
 }
 const blocksKeys = () => blocksLinkFor(0)?.info?.keys || blocksLinkFor(2)?.info?.keys || 0
@@ -8297,6 +8321,9 @@ function shiftOctave(delta) {
       if (!player || player.handFilter === hand) status('The screen now shows ' + keysRange() + '. To move the keys themselves, use the octave buttons on your keyboard')
       return
     }
+    // one LUMI Keys / Piano M that answers: its octave is a setting Keylight can write
+    const link = blocksLinkFor(0) || blocksLinkFor(2)
+    if (link?.octave != null && link.info?.models.length && link.info.models.every((m) => m === 'keys24')) { stepBlocksOctave(link, delta); return }
     status('Use the octave buttons on your keyboard to move the keys: Keylight follows them')
     return
   }
@@ -8307,6 +8334,40 @@ function shiftOctave(delta) {
   octaveSweepAt = performance.now()
   octaveSweepDir = Math.sign(delta)
   status('Keys now play ' + keysRange())
+}
+
+// Move a ROLI keyboard's octave through its link (its own buttons in API mode, or − and + here):
+// the link reports it and the screen follows (followBlocksOctave, which also says when the song
+// is off the keys now).
+let lastOctaveButtonAt = -Infinity
+function stepBlocksOctave(link, delta) {
+  if (link.octave == null || !link.info) { status('Keylight is still reading your keyboard: try again in a moment'); return }
+  const hand = player?.handFilter
+  if (!link.stepOctave(delta)) { status('The keys are already at their ' + (delta < 0 ? 'lowest' : 'highest') + ' octave'); return }
+  octaveSweepAt = performance.now()
+  octaveSweepDir = Math.sign(delta)
+  // recheckHands may have changed the hand and said why, or the song may now be off the keys
+  if ((player?.handFilter ?? hand) === hand && !songOffKeys()) status('Keys now play ' + keysRange())
+}
+
+// The keys followed to where they really are and none of the song is left on them: the screen
+// would only show the song playing by itself, so say which way the octave buttons go. (A long
+// keyboard has hintOffKeys.)
+function songOffKeys() {
+  if (!player || !song || freeplay || screen !== 'play' || keysStayAt() != null) return null
+  const hand = player.handFilter
+  const counts = player.handCounts()
+  if (hand === 'both' ? counts.left + counts.right : counts[hand]) return null
+  // the hands as handCounts counts them: anything not marked left is the right hand
+  const notes = song.notes.filter((n) => hand === 'both' || (hand === 'left' ? n.hand === 'left' : n.hand !== 'left'))
+  if (!notes.length) return null
+  const above = notes.filter((n) => n.pitch >= player.windowStart + player.windowKeys).length * 2 >= notes.length
+  const part = hand === 'both' ? 'This song' : 'The ' + hand + '-hand part'
+  return part + ' sits ' + (above ? 'above' : 'below') + ' your keys: press octave ' + (above ? 'up' : 'down')
+}
+function hintSongOffKeys() {
+  const text = songOffKeys()
+  if (text) status(text)
 }
 
 // The range the keys play, wherever it shows: the HUD's Octave control and Settings
@@ -8333,6 +8394,7 @@ function recalibrate(shift, reason) {
     if (player) player.setWindowStart(kbBase())
     recheckHands()
     syncOctaveUI()
+    hintSongOffKeys()
     console.log('KEYBOARD following keys base=' + kbBase() + ' (' + reason + ', light service offline)')
     return
   }
@@ -8877,8 +8939,22 @@ function freeplayScene(chordAlpha) {
   }
 }
 
+// A window nobody can see (minimized, or hidden by the system) with nothing running draws 4
+// frames a second instead of 60 or more. backgroundThrottling is off (main.js) so a song keeps
+// time behind other windows, which also left an idle hidden window redrawing at full rate for
+// hours (a Windows tester saw gigabytes of I/O between Keylight's processes).
+const IDLE_HIDDEN_FRAME_MS = 250
+function framesNeeded() {
+  if (!document.hidden || tvOn() || isRecording() || !!songRecording || !!handGuideRun) return true
+  if (held.size || performance.now() - lastKeyAt < 2000) return true   // keys being played, and their lights fading
+  if (screen === 'play') return freeplay || !!player?.active || !!player?.armed
+  if (screen === 'quiz') return !!quiz && !quiz.over
+  return screen === 'jam' || screen === 'exercise' || (!!practiceUi && practiceUi.metronomeRunning())
+}
+let idleFrameTimer = null
 function frame(ts) {
-  requestAnimationFrame(frame)
+  if (framesNeeded()) requestAnimationFrame(frame)
+  else idleFrameTimer = setTimeout(() => { idleFrameTimer = null; requestAnimationFrame(frame) }, IDLE_HIDDEN_FRAME_MS)
   if (tracker) tracker.active = screen === 'settings' || screen === 'play'
   syncOwnColours()
   if (screen === 'settings') drawCamera($('camSetupCanvas'))

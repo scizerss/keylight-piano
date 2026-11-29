@@ -317,6 +317,7 @@ export function restoreWrites(saved, written, current = {}) {
 /* ---------- controller: one per keyboard port ---------- */
 
 export const POLL_MS = 3000
+const HOLD_MS = 1000           // how long a reply may still carry the value from before Keylight's write
 export const REPLY_MS = 1500
 export const PING_MASTER_MS = 400
 export const PING_OTHER_MS = 1666
@@ -356,7 +357,8 @@ export class BlocksLink {
     this.lightsExpired = false
     this.lightsArmedFor = null    // the owned blocks the lights timeout counts for
     this.lastLightsState = JSON.stringify(['idle', []])
-    this.holding = {}           // item -> true while Keylight's octave/transpose 0 is on its way
+    this.holding = {}           // item -> the value Keylight wrote, while replies may still predate it
+    this.octaveMoved = false    // the octave was stepped here: holdOctave leaves it alone
     this.queue = []
     this.sending = null
     this.configDrain = null       // old config replies have indices but no request IDs
@@ -395,6 +397,7 @@ export class BlocksLink {
     this.reading = null
     this.configDrain = null
     this.holding = {}
+    this.octaveMoved = false
     this.api = false
     this.queue = []
     this.emitLightsState()
@@ -545,8 +548,9 @@ export class BlocksLink {
     const master = this.info ? this.info.master : index
     if (index === master && (m.item === 4 || m.item === 5)) {
       const key = m.item === 4 ? 'octave' : 'transpose'
-      // a reply sent before Keylight's 0 landed isn't you pressing a button
-      if (this.holding[m.item]) { if (m.value === 0) delete this.holding[m.item] } else if (this[key] !== m.value) {
+      // a reply sent before Keylight's write landed isn't you pressing a button: replies are set
+      // aside until HOLD_MS after Keylight's last write (a quick + then − leaves two in flight)
+      if (m.item in this.holding) { /* Keylight's own value stands */ } else if (this[key] !== m.value) {
         const had = this[key] != null
         this[key] = m.value
         this.onChange(this.info, had ? 'octave' : 'config')
@@ -565,6 +569,27 @@ export class BlocksLink {
   lowestNote() {
     if (!this.info || this.octave == null) return null
     return 48 + 12 * (this.octave + this.info.minOffset) + (this.transpose || 0)
+  }
+
+  // In API mode (the in-app lights program) the firmware no longer moves the octave when its
+  // buttons are pressed: it reports them as button 1 (down) and 2 (up) instead. Keylight does
+  // what the button would have done: the master's octave, which the firmware passes to the row.
+  // Measured on a LUMI Keys Block, firmware 1.3.4, 2026-11-29. Returns whether it moved.
+  stepOctave(delta) {
+    const master = this.info?.blocks.find((b) => b.index === this.info.master)
+    if (!master?.serial || this.octave == null) return false
+    this.octaveMoved = true
+    const [min, max] = this.ranges.get(master.index)?.[4] || [-4, 5]
+    const next = Math.max(min, Math.min(max, this.octave + delta))
+    if (next === this.octave) return false
+    this.queuedWrite(master.serial, 4, next)
+    this.octave = next
+    // a poll answered before the write landed still says the old octave
+    this.holding[4] = next
+    if (this.holdTimer) this.t.clearTimeout(this.holdTimer)
+    this.holdTimer = this.t.setTimeout(() => { this.holdTimer = null; this.holding = {} }, HOLD_MS)
+    this.onChange(this.info, 'octave')
+    return true
   }
 
   /* ----- dark mode ----- */
@@ -675,7 +700,7 @@ export class BlocksLink {
     if (!d) return
     const now = []
     for (const item of [4, 5]) {
-      if (d.written[item] != null || d.held?.[item]) continue
+      if (d.written[item] != null || d.held?.[item] || (item === 4 && this.octaveMoved)) continue
       d.held = { ...d.held, [item]: true }
       if (d.saved[item] !== 0) { d.written[item] = 0; now.push(item) }
     }
@@ -683,12 +708,12 @@ export class BlocksLink {
     // saved before it is written
     for (const [serial, x] of this.dark) if (x.index === d.index) this.store.set(serial, { values: x.saved, written: x.written, dirty: true, at: Date.now() })
     for (const item of now) {
-      this.holding[item] = true
+      this.holding[item] = 0
       this.queuedWrite(master.serial, item, 0)
       this[item === 4 ? 'octave' : 'transpose'] = 0     // what it is now; the next poll confirms
     }
     if (this.holdTimer) this.t.clearTimeout(this.holdTimer)
-    this.holdTimer = this.t.setTimeout(() => { this.holdTimer = null; this.holding = {} }, 1000)
+    this.holdTimer = this.t.setTimeout(() => { this.holdTimer = null; this.holding = {} }, HOLD_MS)
     this.onChange(this.info, 'octave')
   }
 

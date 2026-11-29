@@ -236,6 +236,34 @@ async function main() {
   r.link.feed(reply(61, 4, 2, -4, 3))
   assert.equal(r.changes.at(-1), 'octave')
   assert.equal(r.link.octave, 2)
+  // API mode: the firmware reports the octave buttons instead of moving (LUMI 1.3.4): Keylight writes the octave
+  r.sent.length = 0
+  assert.equal(r.link.stepOctave(1), true)
+  assert.equal(r.link.octave, 3)
+  assert.equal(r.changes.at(-1), 'octave')
+  r.c.run(500)
+  assert.ok(hostSets(r.sent).some(([i, item, v]) => i === 61 && item === 4 && v === 3), 'octave 3 written to the master')
+  const before = r.changes.length
+  r.link.feed(reply(61, 4, 2, -4, 3))          // a poll answered before the write landed
+  assert.equal(r.link.octave, 3, 'a stale reply does not move the octave back')
+  assert.equal(r.changes.length, before)
+  r.link.feed(reply(61, 4, 3, -4, 3))
+  assert.equal(r.link.stepOctave(1), false, 'the top of the range (3 here) stops it')
+  r.c.run(1000)                                 // Keylight's write has landed
+  r.link.feed(reply(61, 4, 1, -4, 3))          // you moved it elsewhere (another app): followed again
+  assert.equal(r.link.octave, 1)
+  assert.equal(r.link.stepOctave(-1), true)
+  assert.equal(r.link.octave, 0)
+  // a quick + then −: the replies still in flight from before either write don't move it
+  r.c.run(1000)
+  assert.equal(r.link.stepOctave(1), true); assert.equal(r.link.stepOctave(-1), true)
+  r.link.feed(reply(61, 4, 0, -4, 3)); r.link.feed(reply(61, 4, 1, -4, 3))
+  assert.equal(r.link.octave, 0, 'a reply between the two writes is set aside')
+  r.c.run(1000)                                 // both writes sent before the exit below
+  // not read yet: nothing to step from
+  const fresh = rig()
+  fresh.link.start(); fresh.link.feed(TOPOLOGY)
+  assert.equal(fresh.link.stepOctave(1), false, 'no octave read yet')
   // exit: both blocks back, ROLI defaults (the saved black was Keylight's)
   r.sent.length = 0
   r.link.setDark(false)

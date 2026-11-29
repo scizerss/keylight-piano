@@ -641,14 +641,21 @@ export function fitWindow(notes, keys = WINDOW_KEYS) {
     spans.set(base, (spans.get(base) || 0) + 1)
   }
   const covered = (start) => notes.filter((n) => n.pitch >= start && n.pitch < start + keys).length
-  // the first key that puts middle C nearest the middle of the keys
-  const centre = 66 - Math.ceil(keys / 2)
+  // Ties go to the window with middle C nearest the middle of the keys, the way a piano sits: a
+  // right-hand part then plays on the right of the keys, a left-hand part on the left (on 24 keys
+  // a right-hand C4 piece used to start at C4, under the left hand).
+  // A long piano has more keys above middle C than below, so from 61 keys the window keeps the
+  // old target (C2 on 61 keys, C1 on 88), not middle C in its middle.
+  const fromMiddle = (start) => keys <= 49 ? Math.abs(start + keys / 2 - 60) : Math.abs(start - (66 - Math.ceil(keys / 2)))
+  // still level (36 keys: C2 and C3 both put middle C 6 keys off): a mostly right-hand part takes
+  // the lower start, so it plays on the right, and a left-hand part the higher one
+  const right = notes.filter((n) => n.hand !== 'left').length * 2 >= notes.length
   let bestStart = 60, best = -1
   for (const base of spans.keys()) {
     for (let cand = base; cand > base - keys && cand >= 0; cand -= 12) {
       const count = covered(cand)
-      // ties go to the window closer to middle C, where songs are usually written
-      if (count > best || (count === best && Math.abs(cand - centre) < Math.abs(bestStart - centre))) { best = count; bestStart = cand }
+      const d = fromMiddle(cand) - fromMiddle(bestStart)
+      if (count > best || (count === best && (d < 0 || (d === 0 && (right ? cand < bestStart : cand > bestStart))))) { best = count; bestStart = cand }
     }
   }
   return bestStart

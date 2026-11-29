@@ -1,7 +1,7 @@
 {
   "name": "keylight-piano",
   "productName": "Keylight",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Unofficial, open-source piano-learning app for the ROLI Piano M and LUMI Keys: falling notes, key lights, lessons and games, on your Mac or Windows PC",
   "license": "GPL-3.0-or-later",
