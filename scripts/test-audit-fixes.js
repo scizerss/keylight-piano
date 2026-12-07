@@ -293,9 +293,15 @@ test('a stalled audio decode times out and releases the shared import slot', asy
     }
   }
   const file = { name: 'a.mp3', size: 128, arrayBuffer: async () => new ArrayBuffer(8) }
-  await assert.rejects(() => decodeFileAudio(ctx, file, undefined, 25), /took too long to decode/i)
-  const ok = await decodeFileAudio(ctx, file, undefined, 200)
-  assert.equal(ok.duration, 2)
+  // withDecodeTimeout unrefs its timer; keep the event loop alive on Node 22 while the fake decode stalls
+  const keepAlive = setTimeout(() => {}, 5000)
+  try {
+    await assert.rejects(() => decodeFileAudio(ctx, file, undefined, 25), /took too long to decode/i)
+    const ok = await decodeFileAudio(ctx, file, undefined, 200)
+    assert.equal(ok.duration, 2)
+  } finally {
+    clearTimeout(keepAlive)
+  }
 })
 
 test('partyColorV migration preserves an explicit one-colour setting while defaulting unset values to rgb', () => {
