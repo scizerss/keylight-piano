@@ -108,6 +108,7 @@ Two 24-key keyboards can be joined as one 48-key row, with two USB cables or sna
 
 - **Keyboards:** LUMI Keys and ROLI Piano M over USB (24 keys). A 49-key ROLI Piano works (**beta**). Two 24-key keyboards can be joined as one 48-key row (**beta**).
 - **Any MIDI keyboard:** other USB MIDI keyboards, a PartyKeys among them, play along with the falling notes on screen. No keyboard at all? Play on the on-screen keys.
+- **MIDI key lights (experimental, new in 1.2.1):** for other light-up keyboards and DIY LED strips (such as Casio LK / Yamaha EZ / The ONE / Piano-LED-Visualizer / SynthesiaKontrol), pick a protocol in **Settings › Keyboard lights › MIDI key lights** (plus an optional **Light output port**), or run **Probe key lights** inside **Settings › Support my device** to test all five protocols safely and share a device report. These protocols are built from documented MIDI specs and community reports and are looking for hardware testers.
 - **Mac:** the keys light in full colour and the keyboard's arrow and mode buttons work. macOS 13 or newer on Apple silicon.
 - **Windows (beta):** the keys light from the notes. Close ROLI Connect or any music software using the keyboard first. These are not available on Windows yet: brightness slider, the light show after a song, find-the-keys, battery level, arrow and mode buttons.
 

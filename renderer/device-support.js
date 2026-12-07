@@ -5,6 +5,7 @@
 // The first half of this file is pure (parsing, statistics, the report, the issue link) so
 // scripts/test-device-support.js can run it in Node. The second half is the dialog.
 import { downloadFile } from './download.js'
+import { LIGHT_PROBES, runLightProbeStep } from './midi-lights.js'
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 export const SCHEMA = 'keylight-device-report/1'
@@ -59,12 +60,35 @@ const range = () => ({ count: 0, min: null, max: null })
 const widen = (r, v) => { r.count++; r.min = r.min == null ? v : Math.min(r.min, v); r.max = r.max == null ? v : Math.max(r.max, v) }
 export function newCapture() {
   return { messages: 0, noteOn: 0, noteOff: 0, low: null, high: null, velocity: range(), polyAftertouch: range(), channelPressure: range(),
-    pitchBend: range(), cc: {}, channels: {}, noteChannels: {}, held: {}, multi: false, mpeSeen: false, programChange: 0, clock: 0, activeSensing: 0, sysex: 0, other: 0, ports: {} }
+    pitchBend: range(), cc: {}, channels: {}, noteChannels: {}, held: {}, multi: false, mpeSeen: false, programChange: 0, clock: 0, activeSensing: 0, sysex: 0, sysexHeaders: [], other: 0, ports: {} }
 }
 // the checklist shows at most USB_MAX devices and the report holds at most USB_MAX: the two never differ
 export const USB_MAX = 24
 export const MAX_CAPTURE_PORTS = 24, PORT_CC_LIMIT = 16
 const portKey = (id) => 'p:' + String(id == null ? '' : id)   // the whole id: two ids that differ late stay two ports
+// The first bytes of a system exclusive message say which maker and kind it is, and the rest is the payload (names, serials,
+// settings). Only a short prefix is kept, never the rest, and a universal identity reply (7e/7f, which carries a family code and
+// firmware) is left out because the Identity section already reports it. At most SYSEX_HEADER_MAX different prefixes are kept.
+export const SYSEX_HEADER_BYTES = 5, SYSEX_HEADER_MAX = 8
+const SYSEX_HEX = /^f0 (?!7[ef](?: |$))[0-7][0-9a-f]( [0-7][0-9a-f]){0,3}$/
+export function sysexHeader(data) {
+  if (!data || typeof data.length !== 'number' || data.length < 2 || data[0] !== 0xf0) return null
+  const head = []
+  for (let i = 0; i < Math.min(SYSEX_HEADER_BYTES, data.length); i++) {
+    const b = data[i]
+    if (!Number.isInteger(b) || b < 0 || b > 0xff) return null
+    if (i === 0) { head.push(b); continue }
+    if (b > 0x7f) break                     // F7 or a stray status byte ends it
+    head.push(b)
+  }
+  if (head.length < 2) return null
+  if (head[1] === 0x7e || head[1] === 0x7f) return null
+  return hexBytes(head)
+}
+function sysexHeaderAdd(cap, data) {
+  const h = sysexHeader(data)
+  if (h && !cap.sysexHeaders.includes(h) && cap.sysexHeaders.length < SYSEX_HEADER_MAX) cap.sysexHeaders.push(h)
+}
 // The reducer keeps counts, extremes and which channels or controllers appeared. It has no list,
 // no order and no timing, so there is nothing to play back.
 export function captureAdd(cap, data, ccLimit = 32) {
@@ -73,7 +97,7 @@ export function captureAdd(cap, data, ccLimit = 32) {
   cap.messages++
   if (status === 0xf8) { cap.clock++; return cap }
   if (status === 0xfe) { cap.activeSensing++; return cap }
-  if (status === 0xf0) { cap.sysex++; return cap }
+  if (status === 0xf0) { cap.sysex++; sysexHeaderAdd(cap, data); return cap }
   if (status >= 0xf0) { cap.other++; return cap }
   const type = status & 0xf0, ch = (status & 0x0f) + 1
   const d1 = (data[1] || 0) & 0x7f, d2 = (data[2] || 0) & 0x7f
@@ -121,6 +145,7 @@ export function normalizeCapture(c, depth = 0) {
   for (const k of Object.keys(c.channels || {})) { const ch = int(Number(k), 1, 16); if (ch != null) n.channels[ch] = true }
   for (const k of Object.keys(c.noteChannels || {})) { const ch = int(Number(k), 1, 16); if (ch != null) n.noteChannels[ch] = true }
   n.mpeSeen = c.mpeSeen === true; n.multi = c.multi === true
+  if (Array.isArray(c.sysexHeaders)) for (const h of c.sysexHeaders) if (typeof h === 'string' && SYSEX_HEX.test(h) && !n.sysexHeaders.includes(h) && n.sysexHeaders.length < SYSEX_HEADER_MAX) n.sysexHeaders.push(h)
   if (depth < 1) for (const k of Object.keys(c.ports || {}).slice(0, MAX_CAPTURE_PORTS)) if (/^p:/.test(k)) n.ports[k] = normalizeCapture(c.ports[k], depth + 1)
   return n
 }
@@ -128,7 +153,9 @@ const span = (r) => (r.count ? { count: r.count, min: r.min, max: r.max } : null
 export function captureSummary(cap) {
   if (!cap) return null
   const ccs = Object.keys(cap.cc).map(Number).sort((a, b) => a - b)
+  const headers = Array.isArray(cap.sysexHeaders) ? cap.sysexHeaders.slice(0, SYSEX_HEADER_MAX) : []
   return {
+    ...(headers.length ? { sysexHeaders: headers } : {}),
     noteOn: cap.noteOn, noteOff: cap.noteOff, lowestNote: cap.low, highestNote: cap.high,
     velocity: cap.velocity.count ? { min: cap.velocity.min, max: cap.velocity.max } : null,
     polyAftertouch: span(cap.polyAftertouch), channelPressure: span(cap.channelPressure), pitchBend: span(cap.pitchBend),
@@ -180,6 +207,39 @@ export function portSummaries(cap, inputs = []) {
   inputs.forEach((p, i) => add(portKey(p.id), ids[i], p.name || ''))
   for (const key of Object.keys(cap.ports || {})) add(key, idHash(key.slice(2)), '')
   return rows
+}
+
+/* ---------- the live checklist in step 2: what the keyboard has shown so far ---------- */
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+export const noteName = (n) => (Number.isInteger(n) && n >= 0 && n <= 127 ? NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 1) : '')
+export const CHECKLIST = [
+  ['keys', 'Keys and velocity', 'Press a few keys, some softly and some hard'],
+  ['sustain', 'Sustain pedal', 'Press and release the pedal'],
+  ['bend', 'Pitch bend or mod wheel', 'Move a wheel or lever'],
+  ['controls', 'Extra buttons and controls', 'Press any other button, or turn a knob or slider'],
+  ['channels', 'MIDI channels', 'Shows up as soon as anything arrives']
+]
+const upFirst = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t)
+// One row per CHECKLIST entry: { id, label, done, detail }. `detail` says what was heard, or what to do while it is not done.
+export function checklistItems(cap) {
+  const c = cap || newCapture()
+  const s = captureSummary(c)
+  const hint = Object.fromEntries(CHECKLIST.map(([id, , h]) => [id, h]))
+  const out = []
+  const add = (id, done, detail) => out.push({ id, label: CHECKLIST.find((x) => x[0] === id)[1], done: !!done, detail: done ? detail : hint[id] })
+  const keysDone = s.noteOn > 0 && s.lowestNote != null && s.velocity
+  const span = keysDone ? s.highestNote - s.lowestNote + 1 : 0
+  add('keys', keysDone, keysDone ? `${s.lowestNote === s.highestNote ? noteName(s.lowestNote) : noteName(s.lowestNote) + ' to ' + noteName(s.highestNote)} (${span} ${span === 1 ? 'key' : 'keys'}), velocity ${s.velocity.min} to ${s.velocity.max}` : '')
+  add('sustain', !!s.sustainPedal, 'Pedal heard')
+  add('bend', !!s.pitchBend || !!s.modWheel, upFirst([s.pitchBend && 'pitch bend', s.modWheel && 'mod wheel'].filter(Boolean).join(' and ')) + ' heard')
+  const more = s.otherControllers.map((x) => x.cc)
+  // only real controls and sound changes tick this row: a system message alone is not a button or a dial
+  const extras = [more.length ? 'controls ' + more.slice(0, 6).join(', ') + (more.length > 6 ? ' and more' : '') : '', s.programChange ? 'sound change' : ''].filter(Boolean)
+  add('controls', extras.length > 0, upFirst(extras.join(', ')) + ' heard')
+  if (!extras.length && s.sysexMessages) out[out.length - 1].detail = 'System message heard; press a button or turn a dial'
+  const chans = s.channels
+  add('channels', chans.length > 0, `${chans.length} ${chans.length === 1 ? 'channel' : 'channels'} (${chans.slice(0, 16).join(', ')})` + (mpeLike(c) ? ', one note per channel' : ''))
+  return out
 }
 
 /* ---------- the report ---------- */
@@ -239,7 +299,8 @@ export function reportData(input = {}) {
     lights: {
       route: s(lights.route, 40), tested: !!lights.tested,
       result: ['yes', 'partly', 'no'].includes(lights.result) ? lights.result : '',
-      colours: pickList(lights.colours, LIGHT_COLOURS)
+      colours: pickList(lights.colours, LIGHT_COLOURS),
+      probe: lightProbeData(lights.probe)
     },
     keyLights: keyLightsData(input.keyLights, s)
   }
@@ -264,6 +325,25 @@ function keyLightsData(input, s) {
     units: Number.isInteger(input.units) && input.units >= 0 && input.units <= 8 ? input.units : 0,
     frames: Number.isInteger(input.frames) && input.frames >= 0 ? input.frames : 0
   }
+}
+// The guided light probe (Support my device, step 2): which of the fixed probe ids were sent and which one the person said lit their keys.
+// Only ids from the fixed list get through, so nothing typed can reach the report.
+const PROBE_IDS = LIGHT_PROBES.map((p) => p.id)
+function lightProbeData(input) {
+  const o = input && typeof input === 'object' ? input : {}
+  const tested = PROBE_IDS.filter((id) => Array.isArray(o.tested) && o.tested.includes(id))
+  const matched = PROBE_IDS.includes(o.matched) ? o.matched : ''
+  const lit = PROBE_IDS.filter((id) => Array.isArray(o.lit) && o.lit.includes(id))
+  return { tested, lit, matched }
+}
+const probeLabel = (id) => (LIGHT_PROBES.find((p) => p.id === id) || { label: id }).label
+// When several lines lit, the most specific one is the mode that gets used (a finger line implies the plainer ones would also light something)
+export const SOFT_SYNTH = /microsoft gs wavetable|wavetable synth|fluidsynth|timidity/i
+export const PROBE_PRIORITY = ['finger-channels', 'split-ch1-2', 'note-ch4', 'aftertouch-ch3-off3', 'note-ch1']
+export function pickLitProbe(lit) {
+  const ids = Array.isArray(lit) ? lit : []
+  const id = PROBE_PRIORITY.find((x) => ids.includes(x)) || LIGHT_PROBES.map((p) => p.id).find((x) => ids.includes(x))
+  return LIGHT_PROBES.find((p) => p.id === id) || null
 }
 export const LIGHT_COLOURS = ['More than one colour', 'One colour only', 'Some keys stayed lit afterwards']
 
@@ -311,6 +391,7 @@ export function buildReport(input) {
     line(`  mod wheel: ${c.modWheel ? c.modWheel.min + '-' + c.modWheel.max : 'not seen'} | sustain pedal: ${c.sustainPedal ? c.sustainPedal.min + '-' + c.sustainPedal.max : 'not seen'}`)
     line('  other controllers: ' + (c.otherControllers.map((x) => `CC${x.cc} ${x.min}-${x.max}`).join(', ') || 'none') + ' | channels: ' + (c.channels.join(', ') || 'none'))
     line(`  clock: ${c.sendsClock ? 'yes' : 'no'} | active sensing: ${c.sendsActiveSensing ? 'yes' : 'no'}`)
+    if (c.sysexHeaders && c.sysexHeaders.length) line('  system exclusive starts (first bytes only): ' + c.sysexHeaders.join(' | '))
     line('Per input port (the same test, counted separately):')
     for (const p of c.ports) {
       line(`  ${dash(md(p.name))} | id: ${p.id} | messages: ${p.messages}`)
@@ -320,6 +401,7 @@ export function buildReport(input) {
       line('    controllers: ' + (p.controllers.map((x) => `CC${x.cc} ${x.min}-${x.max}`).join(', ') || 'none') + ` | program changes: ${p.programChange} | system exclusive: ${p.sysexMessages}`)
     }
   } else line('Key press test: skipped')
+  if (d.lights.probe.tested.length) line(`Light probe: tried ${d.lights.probe.tested.join(', ')} | lit my keys: ${d.lights.probe.matched ? d.lights.probe.matched + ' (' + probeLabel(d.lights.probe.matched) + ')' : 'none of them'}${d.lights.probe.lit.length > 1 ? ' | ticked as lit: ' + d.lights.probe.lit.join(', ') : ''}`)
   line('Lights check: ' + (d.lights.tested ? `${d.lights.result || 'no answer'}${d.lights.colours.length ? ' (' + d.lights.colours.join(', ') + ')' : ''}` : 'skipped') + ` | route: ${dash(md(d.lights.route))}`)
   if (d.keyLights) {
     const k = d.keyLights
@@ -351,6 +433,7 @@ export function summaryLines(input) {
   if (d.usb && d.usb.devices.length) lines.push(`USB: ${d.usb.devices[0].vendorId}:${d.usb.devices[0].productId}`)
   lines.push('Key press test: ' + (d.capture ? `${d.capture.noteOn} notes` : 'skipped'))
   lines.push('Lights check: ' + (d.lights.tested ? d.lights.result || 'no answer' : 'skipped'))
+  if (d.lights.probe.tested.length) lines.push(`Light probe: ${d.lights.probe.tested.length} tried, lit: ${d.lights.probe.lit.length > 1 ? d.lights.probe.lit.join(', ') : d.lights.probe.matched || 'none'}`)
   return lines
 }
 
@@ -447,6 +530,7 @@ export function mountDeviceSupport(ctx) {
   const st = {
     step: 0, detected: false, busy: false, ports: { inputs: [], outputs: [] }, identity: [], sysex: false, usb: null, os: null, redact: [],
     usbPick: new Set(), usbChoice: new Map(), usbReason: '', nameTouched: false, capture: null, capturing: null, lights: { tested: false, result: '', colours: [] }, keys: 'auto',
+    probe: { port: '', running: '', tested: [], lit: [], applied: '' },
     about: { name: '', goals: [], works: [], doesNotWork: [], note: '' }
   }
   const fake = !!ctx.fake
@@ -557,6 +641,7 @@ export function mountDeviceSupport(ctx) {
       usb.append(list)
       if (st.usb.devices.length > USB_MAX) usb.append(el('p', 'ds-muted', `Showing the first ${USB_MAX} of ${st.usb.devices.length} USB devices.`))
     }
+    paintProbe()
     say('dsDetectState', `${st.ports.inputs.length} input${st.ports.inputs.length === 1 ? '' : 's'}, ${st.ports.outputs.length} output${st.ports.outputs.length === 1 ? '' : 's'}`)
   }
 
@@ -604,11 +689,35 @@ export function mountDeviceSupport(ctx) {
   function paintLive() {
     const c = capture.cap
     say('dsCaptureLive', c ? `${c.noteOn} key presses, ${c.messages} messages so far` : '')
+    scheduleChecklist()
+  }
+  // The checklist ticks as messages arrive. A burst (a wheel sends hundreds a second) repaints once per frame.
+  let checklistQueued = false
+  function scheduleChecklist() {
+    if (checklistQueued) return
+    checklistQueued = true
+    const run = () => { checklistQueued = false; if (typeof document !== 'undefined') paintChecklist() }
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run); else setTimeout(run, 16)
+  }
+  function paintChecklist() {
+    const list = $('dsChecklist')
+    if (!list) return
+    const items = checklistItems(st.capturing ? capture.cap : st.capture)
+    const rows = items.map((it) => {
+      const li = el('li', 'ds-item' + (it.done ? ' done' : ''))
+      li.dataset.item = it.id
+      const text = el('span', 'ds-item-text')
+      text.append(el('strong', '', it.label), el('span', 'ds-muted', it.detail))
+      li.append(el('span', 'ds-tick'), text, el('span', 'sr-only', it.done ? 'Done' : 'Not yet'))
+      return li
+    })
+    list.replaceChildren(...rows)
   }
   function paintCapture() {
     const s = captureSummary(st.capture)
     const box = $('dsCaptureResult')
     box.replaceChildren()
+    paintChecklist()
     if (!s) { say('dsCaptureState', 'Optional. Takes 10 seconds. Only counts and ranges are kept, never the notes you play.'); return }
     if (!s.messages) { say('dsCaptureState', 'Nothing arrived from any input. Is it switched on and chosen?'); return }
     say('dsCaptureState', 'Done. This is all that will be in the report:')
@@ -634,17 +743,143 @@ export function mountDeviceSupport(ctx) {
   function lightsReady() { return !!(ctx.canTestLights && ctx.canTestLights()) }
   function paintLights() {
     const ready = lightsReady()
-    $('dsLightsBtn').disabled = !ready
+    const busy = ready && !!(ctx.lightsBusy && ctx.lightsBusy())
+    $('dsLightsBtn').disabled = !ready || busy
     const why = ctx.lightsNote ? ctx.lightsNote() : ''
-    say('dsLightsState', ready ? 'Optional. A light runs across the keys. Nothing new is sent to your keyboard: this is the same test as Test lights in Settings.' : why ? 'Not available: ' + why : 'Not available: Keylight has no way to light this keyboard yet, which is exactly what the report helps with.')
+    say('dsLightsState', busy ? 'Testing the lights now. Watch your keys.' : ready ? 'Optional. A light runs across the keys. Nothing new is sent to your keyboard: this is the same test as Test lights in Settings.' : why ? 'Not available: ' + why : 'Not available: Keylight has no way to light this keyboard yet, which is exactly what the report helps with.' + (outputsNow().length ? ' Try Probe key lights below.' : ''))
     $('dsLightsAsk').hidden = !st.lights.tested
     for (const r of document.querySelectorAll('input[name="dsLights"]')) r.checked = r.value === st.lights.result
     for (const c of document.querySelectorAll('input[name="dsColour"]')) c.checked = st.lights.colours.includes(c.value)
   }
-  function runLights() { if (!lightsReady()) return; st.lights.tested = true; ctx.testLights(); paintLights(); const first = document.querySelector('input[name="dsLights"]'); if (first) first.focus() }
+  // the test greys its own button for a moment (Settings' Test lights does too): come back to a ready button when it is over
+  function repaintWhenIdle(tries = 0) {
+    if (!ctx.lightsBusy || !ctx.lightsBusy() || tries > 60) { paintLights(); return }
+    setTimeout(() => repaintWhenIdle(tries + 1), 300)
+  }
+  function runLights() { if (!lightsReady()) return; st.lights.tested = true; ctx.testLights(); paintLights(); repaintWhenIdle(); const first = document.querySelector('input[name="dsLights"]'); if (first) first.focus() }
   function paintKeys() {
     const sel = $('dsKeys')
     sel.value = String(st.keys)
+  }
+
+  /* ----- step 2: guided light probe. It works for any output port, also on keyboards Keylight does not know yet ----- */
+  const probeRun = { id: 0, wake: null }
+  const probeRows = new Map()     // probe id -> { test, lit }
+  const outputsNow = () => st.ports.outputs.filter((p) => p.state !== 'disconnected')
+  const probePortObject = () => ports('out').find((p) => p.id === st.probe.port) || null
+  const probeBlock = () => { const port = probePortObject(); return port && ctx.probeBlocked ? ctx.probeBlocked(port) || '' : '' }
+  const probeLabel = (id) => (LIGHT_PROBES.find((p) => p.id === id) || { label: id }).label
+  function buildProbe() {
+    const box = $('dsProbeList')
+    if (!box) return
+    probeRows.clear()
+    box.replaceChildren(...LIGHT_PROBES.map((probe) => {
+      const row = el('div', 'ds-probe-row')
+      const test = el('button', 'mini-btn', 'Test'); test.type = 'button'
+      test.setAttribute('aria-label', 'Test: ' + probe.label)
+      test.onclick = () => runProbe(probe)
+      const label = el('label', 'ds-check ds-probe-lit'); const lit = el('input'); lit.type = 'checkbox'
+      lit.setAttribute('aria-label', 'Keys lit up for: ' + probe.label)
+      lit.onchange = () => { st.probe.lit = LIGHT_PROBES.filter((p) => (p.id === probe.id ? lit.checked : st.probe.lit.includes(p.id))).map((p) => p.id); st.probe.applied = ''; paintProbe() }
+      label.append(lit, el('span', '', 'Lit up'))
+      row.append(el('span', 'ds-probe-name', probe.label), test, label)
+      probeRows.set(probe.id, { test, lit })
+      return row
+    }))
+  }
+  function paintProbe() {
+    const wrap = $('dsProbeWrap')
+    if (!wrap) return
+    const outs = outputsNow()
+    wrap.hidden = outs.length === 0
+    if (!outs.length) return
+    const sel = $('dsProbePort')
+    if (!outs.some((p) => p.id === st.probe.port)) {
+      // another output now: what was tried and what lit belonged to the one that left
+      if (st.probe.port) { st.probe.tested = []; st.probe.lit = []; st.probe.applied = '' }
+      const keyboard = guessDeviceName(st.ports.inputs, st.identity)
+      // a software synth would play the notes out loud: it is only the default when nothing else is there
+      st.probe.port = ((outs.find((p) => keyboard && p.name === keyboard) || outs.find((p) => !SOFT_SYNTH.test(p.name || '')) || outs[0]) || {}).id
+    }
+    const sig = outs.map((p) => p.id + '|' + p.name).join('\n')
+    if (sel.dataset.sig !== sig) {
+      sel.dataset.sig = sig
+      sel.replaceChildren(...outs.map((p) => { const o = el('option', '', p.name || 'Unnamed port'); o.value = p.id; return o }))
+    }
+    sel.value = st.probe.port
+    sel.disabled = !!st.probe.running
+    const blocked = probeBlock()
+    for (const probe of LIGHT_PROBES) {
+      const r = probeRows.get(probe.id)
+      if (!r) continue
+      r.test.disabled = !!st.probe.running || !!blocked
+      r.test.textContent = st.probe.running === probe.id ? 'Testing…' : st.probe.tested.includes(probe.id) ? 'Test again' : 'Test'
+      r.lit.disabled = !st.probe.tested.includes(probe.id)
+      r.lit.checked = st.probe.lit.includes(probe.id)
+    }
+    const first = pickLitProbe(st.probe.lit)
+    const use = $('dsProbeUse')
+    use.hidden = !first
+    use.disabled = !!st.probe.running
+    if (first) use.textContent = 'Use ' + first.label      // says which mode a multi-ticked list will switch on
+    const actions = $('dsProbeActions')
+    if (actions) actions.hidden = !first
+    if (!st.probe.running) {
+      if (blocked) say('dsProbeState', blocked)
+      else if (!st.probe.tested.length) say('dsProbeState', 'Optional. Pick the port your keyboard or light strip is on, press Test on each line, and watch your keys. Tick Lit up for any that worked.')
+      else if (!first) say('dsProbeState', 'If a test lights nothing, try the next one. The report records which ones you tried.')
+    }
+    say('dsProbeUseState', st.probe.applied)
+  }
+  function cancelProbe() {
+    probeRun.id++
+    if (probeRun.wake) { probeRun.wake(); probeRun.wake = null }
+    // only a probe of this wizard: a Test lights run in Settings has its own cancel
+    if (st.probe.running) { if (ctx.cancelMidiProbe) ctx.cancelMidiProbe(); st.probe.running = ''; if ($('dsProbeWrap')) paintProbe() }
+  }
+  async function runProbe(probe) {
+    if (st.probe.running || probeBlock()) return
+    const port = probePortObject()
+    if (!port) { say('dsProbeState', 'That output is not connected any more. Pick another one.'); return }
+    const run = ++probeRun.id
+    st.probe.running = probe.id
+    st.probe.applied = ''
+    paintProbe()
+    say('dsProbeState', `Sending "${probe.label}" for a moment. Watch your keys.`)
+    let sent = false, busy = false
+    try {
+      if (port.open && port.connection !== 'open') await port.open()
+      if (run === probeRun.id) {
+        const holdMs = fake ? 40 : 1200
+        // the app's runner keeps the live key lights off the output while the probe runs; without one, the chord is sent here
+        const res = ctx.runLightProbe ? await ctx.runLightProbe(port, probe.id, holdMs)
+          : await runLightProbeStep(port, probe.id, {
+            holdMs,
+            sleep: (ms) => new Promise((resolve) => { const t = setTimeout(resolve, ms); probeRun.wake = () => { clearTimeout(t); resolve() } })
+          })
+        sent = !!(res && res.ok); busy = !!(res && res.busy)
+      }
+    } catch (_e) { sent = false }
+    if (run !== probeRun.id) return           // closed or left the step: its keys were already let go
+    probeRun.wake = null
+    st.probe.running = ''
+    if (sent && !st.probe.tested.includes(probe.id)) st.probe.tested.push(probe.id)
+    paintProbe()
+    say('dsProbeState', sent ? `Sent "${probe.label}". Did your keys light? If so, tick Lit up.` : busy ? 'Another light test is still running. Wait a moment and try again.' : 'Could not send to that output. Is it switched on and free?')
+    const next = ((r) => r && !r.disabled ? r : null)(probeRows.get(probe.id)?.lit)
+    if (sent && next) next.focus()
+  }
+  async function useProbe() {
+    const first = pickLitProbe(st.probe.lit)
+    if (!first || !ctx.applyMidiLights || st.probe.running) return
+    let res = null
+    try { res = await ctx.applyMidiLights(first.mode, st.probe.port) } catch (_e) { res = null }
+    const name = (outputsNow().find((p) => p.id === st.probe.port) || {}).name || 'that output'
+    st.probe.applied = !res || res.ok === false ? 'Could not turn the key lights on. You can choose them in Settings, Keyboard lights.'
+      : res.active === false ? (res.refused === false ? 'Saved, but that output is not connected right now. Reconnect it, or choose another output in Settings, Keyboard lights.' : 'Saved. Keylight already lights this keyboard itself, so choose a different output in Settings, Keyboard lights to use this.')
+      : `Done. Key lights are on, using "${first.label}" on ${name}. You can change this in Settings, Keyboard lights.`
+    paintProbe()
+    paintLights()      // the Lights check card above now knows whether a way to light the keys exists
   }
 
   /* ----- step 3: about you ----- */
@@ -665,7 +900,7 @@ export function mountDeviceSupport(ctx) {
   const input = () => ({
     app: { version: ctx.version, platform: ctx.platform }, os: st.os || { platform: ctx.platform, release: '', arch: '' }, redact: st.redact,
     ports: st.ports, identity: st.identity, sysex: st.sysex, usb: usbForReport(), capture: st.capture,
-    lights: { ...st.lights, route: ctx.lightRoute ? ctx.lightRoute() : '' }, keyLights: ctx.keyLights ? ctx.keyLights() : null, keys: { chosen: st.keys, app: ctx.appKeys ? ctx.appKeys() : null },
+    lights: { ...st.lights, route: ctx.lightRoute ? ctx.lightRoute() : '', probe: { tested: st.probe.tested, lit: st.probe.lit, matched: (pickLitProbe(st.probe.lit) || {}).id || '' } }, keyLights: ctx.keyLights ? ctx.keyLights() : null, keys: { chosen: st.keys, app: ctx.appKeys ? ctx.appKeys() : null },
     about: st.about, date: new Date().toISOString().slice(0, 10)
   })
   const preview = () => { readAbout(); return buildReport(input()) }
@@ -722,6 +957,7 @@ export function mountDeviceSupport(ctx) {
   /* ----- navigation ----- */
   function go(n) {
     if (st.capturing) stopCapture(false)
+    if (STEPS[st.step] === 'test' && n !== st.step) cancelProbe()
     readAbout()
     st.step = Math.max(0, Math.min(STEPS.length - 1, n))
     const name = STEPS[st.step]
@@ -730,7 +966,7 @@ export function mountDeviceSupport(ctx) {
     $('dsBack').hidden = st.step === 0
     $('dsNext').hidden = st.step === STEPS.length - 1
     $('dsNext').textContent = ['Next: tests', 'Next: about you', 'Next: review', 'Next: send', ''][st.step]
-    if (name === 'test') { paintCapture(); paintLights(); paintKeys() }
+    if (name === 'test') { paintCapture(); paintLights(); paintKeys(); paintProbe() }
     if (name === 'review') paintReview()
     $('dsHeading').focus({ preventScroll: true })
     const body = dialog.querySelector('.ds-body'); if (body) body.scrollTop = 0
@@ -741,7 +977,7 @@ export function mountDeviceSupport(ctx) {
     if (!st.detected && !st.busy) detect()
   }
   dialog.addEventListener('keydown', (e) => e.stopPropagation())
-  dialog.addEventListener('close', () => { cancelDetect(); if (st.capturing) stopCapture(false); if (ctx.cancelLights) ctx.cancelLights() })
+  dialog.addEventListener('close', () => { cancelDetect(); cancelProbe(); if (st.capturing) stopCapture(false); if (ctx.cancelLights) ctx.cancelLights() })
   $('dsDetectBtn').onclick = detect
   $('dsBack').onclick = () => go(st.step - 1)
   $('dsNext').onclick = () => go(st.step + 1)
@@ -750,6 +986,9 @@ export function mountDeviceSupport(ctx) {
   $('dsLightsBtn').onclick = runLights
   for (const r of document.querySelectorAll('input[name="dsLights"]')) r.onchange = () => { st.lights.result = r.value }
   for (const c of document.querySelectorAll('input[name="dsColour"]')) c.onchange = () => { st.lights.colours = [...document.querySelectorAll('input[name="dsColour"]:checked')].map((x) => x.value) }
+  if ($('dsProbePort')) $('dsProbePort').onchange = (e) => { st.probe.port = e.target.value; st.probe.tested = []; st.probe.lit = []; st.probe.applied = ''; paintProbe() }
+  if ($('dsProbeUse')) $('dsProbeUse').onclick = useProbe
+  buildProbe()
   $('dsKeys').onchange = (e) => { st.keys = e.target.value === 'auto' ? 'auto' : Number(e.target.value) }
   $('dsName').oninput = () => { st.nameTouched = true; if ($('dsNameHint')) $('dsNameHint').hidden = true }
   $('dsNote').oninput = paintCounters
@@ -779,5 +1018,5 @@ export function mountDeviceSupport(ctx) {
   $('dsNote').maxLength = NOTE_MAX
   paintCounters()
 
-  return { open, go, detect, cancelDetect, feed, preview, copyReport, saveReport, openIssue, emailReport, shareReport, state: () => st, usbForReport, startCapture, stopCapture, readAbout, runLights }
+  return { open, go, detect, cancelDetect, feed, preview, copyReport, saveReport, openIssue, emailReport, shareReport, state: () => st, usbForReport, startCapture, stopCapture, readAbout, runLights, runProbe, cancelProbe, useProbe, paintProbe, paintChecklist, paintLights }
 }

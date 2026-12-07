@@ -328,6 +328,72 @@ async function main() {
     await w.detect(); assert.deepEqual([...w.state().usbPick], [3], 'a kept choice for a device that is still there')
     w.cancelDetect()
   }
+  // the guided light probe in the wizard: rows are built, Test sends the chord and lets every key go, Use applies the chosen mode
+  {
+    class Dom extends Stub {
+      constructor() { super(); this.className = '' }
+      replaceChildren(...n) { this.children = n.flat() } append(...n) { this.children.push(...n) }
+    }
+    const probeEls = new Map()
+    global.document = { getElementById: (id) => { if (!probeEls.has(id)) probeEls.set(id, new Dom()); return probeEls.get(id) }, createElement: () => new Dom(), querySelectorAll: () => [] }
+    const sent = []
+    const out = new Dom(); Object.assign(out, { id: 'strip', name: 'LED Strip', manufacturer: '', state: 'connected', connection: 'open', send: (b) => sent.push([...b]) })
+    const inn = port('Keys')
+    const applied = []
+    let lightsPainted = 0
+    const w = ds.mountDeviceSupport({ canTestLights: () => { lightsPainted++; return false }, getMidi: () => ({ inputs: new Map([['Keys', inn]]), outputs: new Map([['strip', out]]), sysexEnabled: false }), boundInputs: () => [], platform: 'Mac', version: 't', copy() {}, openLink() {},
+      applyMidiLights: (mode, id) => { applied.push([mode, id]); return { ok: true, active: true } } })
+    const get = (id) => probeEls.get(id)
+    assert.equal(get('dsProbeList').children.length, 5, 'one row per probe (the rows survive the build)')
+    assert.ok(get('dsProbeList').children.every((r) => r.children.length === 3), 'name, Test and Lit up in each row')
+    await w.detect()
+    w.go(1)
+    assert.equal(get('dsProbeWrap').hidden, false, 'an output exists: the probe shows')
+    assert.equal(w.state().probe.port, 'strip')
+    await w.runProbe({ id: 'note-ch1', label: 'Standard Note On (Channel 1)' })
+    assert.equal(w.state().probe.tested[0], 'note-ch1')
+    assert.equal(sent.filter((m) => (m[0] & 0xf0) === 0x90).length, 3); assert.equal(sent.filter((m) => (m[0] & 0xf0) === 0x80).length, 3, 'every key let go')
+    const rowOf = (i) => get('dsProbeList').children[i]
+    assert.equal(rowOf(0).children[2].children[0].disabled, false, 'Lit up opens after its test'); assert.equal(rowOf(1).children[2].children[0].disabled, true)
+    assert.equal(get('dsProbeActions').hidden, true, 'nothing ticked: no empty toolbar under the list')
+    rowOf(0).children[2].children[0].checked = true; rowOf(0).children[2].children[0].onchange()
+    assert.equal(get('dsProbeUse').hidden, false); assert.equal(get('dsProbeActions').hidden, false)
+    assert.equal(get('dsProbeUse').textContent, 'Use Standard Note On (Channel 1)', 'the button names the mode it switches on')
+    await w.useProbe()
+    assert.deepEqual(applied, [['note-ch1', 'strip']]); assert.match(get('dsProbeUseState').textContent, /^Done\./)
+    assert.equal(JSON.parse(/```json\n([\s\S]*?)\n```/.exec(w.preview())[1]).lights.probe.matched, 'note-ch1')
+    // several ticked: the most specific mode is applied, named on the button, and all of them reach the report
+    await w.runProbe({ id: 'finger-channels', label: 'Finger channels (LED strips)' })
+    const fingerRow = get('dsProbeList').children[3].children[2].children[0]
+    fingerRow.checked = true; fingerRow.onchange()
+    assert.deepEqual(w.state().probe.lit, ['note-ch1', 'finger-channels'])
+    assert.equal(get('dsProbeUse').textContent, 'Use Finger channels (LED strips)')
+    await w.useProbe()
+    assert.deepEqual(applied[1], ['finger-channels', 'strip'])
+    const probeJson = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(w.preview())[1]).lights.probe
+    assert.deepEqual([probeJson.lit, probeJson.matched], [['note-ch1', 'finger-channels'], 'finger-channels'])
+    assert.equal(lightsPainted > 0, true, 'applying the lights repaints the Lights check above')
+    // the output leaves: results do not carry over to another one
+    const other = new Dom(); Object.assign(other, { id: 'b', name: 'Other', state: 'connected', connection: 'open', send() {} })
+    const mm = { inputs: new Map([['Keys', inn]]), outputs: new Map([['b', other]]), sysexEnabled: false }
+    w.state().ports.outputs = [{ id: 'b', name: 'Other', state: 'connected' }]
+    w.paintProbe()
+    assert.deepEqual([w.state().probe.tested, w.state().probe.lit, w.state().probe.port], [[], [], 'b'])
+    w.cancelDetect(); w.cancelProbe()
+    // a software synth plays the notes out loud: it is not the default output while another one is there
+    const synth = new Dom(); Object.assign(synth, { id: 'gs', name: 'Microsoft GS Wavetable Synth', state: 'connected', connection: 'open', send() {} })
+    const strip2 = new Dom(); Object.assign(strip2, { id: 'strip2', name: 'LED Strip', state: 'connected', connection: 'open', send() {} })
+    const mount2 = (outs) => ds.mountDeviceSupport({ getMidi: () => ({ inputs: new Map([['Keys', inn]]), outputs: new Map(outs.map((o) => [o.id, o])), sysexEnabled: false }), boundInputs: () => [], platform: 'Mac', version: 't', copy() {}, openLink() {} })
+    const w2 = mount2([synth, strip2]); await w2.detect(); w2.go(1)
+    assert.equal(w2.state().probe.port, 'strip2', 'the synth is skipped')
+    w2.cancelDetect(); w2.cancelProbe()
+    const w3 = mount2([synth]); await w3.detect(); w3.go(1)
+    assert.equal(w3.state().probe.port, 'gs', 'only a synth: it is still offered')
+    w3.cancelDetect(); w3.cancelProbe()
+    for (const name of ['Microsoft GS Wavetable Synth', 'Wavetable Synth', 'FluidSynth virtual port', 'TiMidity port 0']) assert.ok(ds.SOFT_SYNTH.test(name), name)
+    assert.ok(!ds.SOFT_SYNTH.test('USB MIDI Interface'))
+    delete global.document
+  }
   delete global.document
 
 
@@ -491,6 +557,95 @@ async function main() {
   const many = Array.from({ length: 30 }, (_v, i) => ({ vendorId: '0x1111', productId: '0x' + (i + 1).toString(16).padStart(4, '0'), product: 'Gadget ' + i, manufacturer: 'Maker', bcdDevice: '', class: '' }))
   assert.equal(ds.USB_MAX, 24)
   assert.equal(JSON.parse(/```json\n([\s\S]*?)\n```/.exec(ds.buildReport({ usb: { ok: true, source: 's', shown: 24, devices: many } }))[1]).usb.devices.length, 24)
+
+  // 8. system exclusive starts: a short prefix only, never the payload, capped, no identity replies
+  {
+    const c = ds.newCapture()
+    assert.deepEqual(ds.captureSummary(c).sysexHeaders, undefined, 'no header, no field')
+    ds.captureAdd(c, [0xf0, 0x43, 0x10, 0x4c, 0x00, 0x01, 0x02, 0x53, 0x45, 0x52, 0x49, 0x41, 0x4c, 0xf7])   // payload carries "SERIAL"
+    assert.deepEqual(ds.captureSummary(c).sysexHeaders, ['f0 43 10 4c 00'], 'five bytes at most')
+    assert.ok(!JSON.stringify(c).includes('53 45 52') && !JSON.stringify(ds.captureSummary(c)).includes('53 45 52'), 'the payload is not kept')
+    ds.captureAdd(c, [0xf0, 0x43, 0x10, 0x4c, 0x00, 0x09, 0xf7])
+    assert.equal(ds.captureSummary(c).sysexHeaders.length, 1, 'the same prefix is kept once')
+    ds.captureAdd(c, [0xf0, 0x7e, 0x00, 0x06, 0x02, 0x00, 0x21, 0x10, 0x04, 0x00, 0x15, 0x00, 0x02, 0x01, 0x00, 0x03, 0xf7])
+    ds.captureAdd(c, [0xf0, 0x7f, 0x7f, 0x04, 0x01, 0x00, 0x7f, 0xf7])
+    assert.equal(ds.captureSummary(c).sysexHeaders.length, 1, 'universal messages (identity replies) are left out')
+    ds.captureAdd(c, [0xf0, 0x41, 0xf7]); ds.captureAdd(c, [0xf0, 0xf7]); ds.captureAdd(c, [0xf0])
+    assert.deepEqual(ds.captureSummary(c).sysexHeaders, ['f0 43 10 4c 00', 'f0 41'], 'a short message keeps what it has; empty ones keep nothing')
+    assert.equal(c.sysex, 7, 'every system exclusive message is still counted')
+    for (let i = 0; i < 40; i++) ds.captureAdd(c, [0xf0, 0x20 + (i % 0x40), i, 1, 2, 3, 4, 0xf7])
+    assert.equal(ds.captureSummary(c).sysexHeaders.length, 8, 'at most eight prefixes')
+    assert.ok(ds.captureSummary(c).sysexHeaders.every((h) => /^f0( [0-7][0-9a-f]){1,4}$/.test(h)), 'only short hex prefixes')
+    // a hostile capture handed to the report is rebuilt: bad strings, long strings and extra entries are dropped
+    const hostile = ds.newCapture(); hostile.messages = 1
+    hostile.sysexHeaders = ['f0 7e 7f', 'f0 7f 00', 'f0 43 10 4c 00', 'f0 43 10 4c 00 01 02 03', 'hello', '/Users/jane/x', 'f0 80', ...Array.from({ length: 20 }, (_v, i) => 'f0 ' + (0x30 + i).toString(16))]
+    const sum = ds.captureSummary(ds.normalizeCapture(hostile))
+    assert.ok(sum.sysexHeaders.length <= 8 && sum.sysexHeaders.includes('f0 43 10 4c 00') && !sum.sysexHeaders.some((h) => /hello|Users|01 02|f0 7[ef]/.test(h) || h === 'f0 80'), JSON.stringify(sum.sysexHeaders))
+    const withHeaders = { capture: c }
+    const text = ds.buildReport(withHeaders)
+    assert.match(text, /system exclusive starts \(first bytes only\): f0 43 10 4c 00 \| f0 41/)
+    assert.deepEqual(JSON.parse(/```json\n([\s\S]*?)\n```/.exec(text)[1]).capture.sysexHeaders.slice(0, 2), ['f0 43 10 4c 00', 'f0 41'])
+    assert.ok(!/system exclusive starts/.test(ds.buildReport({ capture: ds.newCapture() })), 'nothing to say, nothing said')
+    assert.ok(!('sysexHeaders' in JSON.parse(/```json\n([\s\S]*?)\n```/.exec(ds.buildReport({ capture: ds.newCapture() }))[1]).capture), 'old reports keep their exact shape')
+  }
+  // 9. the light probe in the report and the summary lines
+  {
+    assert.deepEqual(ds.reportData({}).lights.probe, { tested: [], lit: [], matched: '' })
+    const probe = { tested: ['finger-channels', 'note-ch1', 'bogus', 'note-ch1'], matched: 'finger-channels' }
+    const d = ds.reportData({ lights: { probe } })
+    assert.deepEqual(d.lights.probe, { tested: ['note-ch1', 'finger-channels'], lit: [], matched: 'finger-channels' }, 'only known ids, once each, in the probe order')
+    assert.deepEqual(ds.reportData({ lights: { probe: { tested: ['note-ch1'], matched: '/Users/jane' } } }).lights.probe, { tested: ['note-ch1'], lit: [], matched: '' }, 'a typed matched id never gets through')
+    assert.deepEqual(ds.reportData({ lights: { probe: 'x' } }).lights.probe, { tested: [], lit: [], matched: '' })
+    // several ticked: every one is reported, and the most specific mode is the one that is used
+    const multi = { tested: ['note-ch1', 'note-ch4', 'finger-channels'], lit: ['note-ch4', 'bogus', 'note-ch1', 'finger-channels'], matched: 'finger-channels' }
+    assert.deepEqual(ds.reportData({ lights: { probe: multi } }).lights.probe.lit, ['note-ch1', 'note-ch4', 'finger-channels'], 'only known ids, in the probe order')
+    assert.match(ds.buildReport({ lights: { probe: multi } }), /ticked as lit: note-ch1, note-ch4, finger-channels/)
+    assert.ok(ds.summaryLines({ lights: { probe: multi } }).includes('Light probe: 3 tried, lit: note-ch1, note-ch4, finger-channels'))
+    assert.deepEqual(['note-ch1', 'note-ch4', 'aftertouch-ch3-off3', 'split-ch1-2', 'finger-channels'].map((x, i, a) => ds.pickLitProbe(a.slice(i)).id), ['finger-channels', 'finger-channels', 'finger-channels', 'finger-channels', 'finger-channels'])
+    assert.equal(ds.pickLitProbe(['note-ch1', 'note-ch4']).id, 'note-ch4'); assert.equal(ds.pickLitProbe(['note-ch1', 'aftertouch-ch3-off3']).id, 'aftertouch-ch3-off3')
+    assert.equal(ds.pickLitProbe(['note-ch1']).id, 'note-ch1'); assert.equal(ds.pickLitProbe([]), null)
+    const text = ds.buildReport({ lights: { probe } })
+    assert.match(text, /Light probe: tried note-ch1, finger-channels \| lit my keys: finger-channels \(Finger channels \(LED strips\)\)/)
+    assert.match(ds.buildReport({ lights: { probe: { tested: ['note-ch4'], matched: '' } } }), /Light probe: tried note-ch4 \| lit my keys: none of them/)
+    assert.ok(!/Light probe:/.test(ds.buildReport({})), 'no probe, no line')
+    assert.ok(ds.summaryLines({ lights: { probe } }).includes('Light probe: 2 tried, lit: finger-channels'))
+    assert.ok(ds.summaryLines({ lights: { probe: { tested: ['note-ch1'], matched: '' } } }).includes('Light probe: 1 tried, lit: none'))
+    assert.ok(!ds.summaryLines({}).some((l) => /probe/i.test(l)))
+    assert.ok(/Light probe: 2 tried/.test(decodeURIComponent(ds.buildIssueUrl({ device: { name: 'X' }, lights: { probe } }))), 'the issue starts with the probe line')
+    assert.ok(!/[\u2014\u2013]/.test(ds.buildReport({ lights: { probe } })), 'no dashes')
+  }
+  // 10. the live checklist: names, spans and what ticks it
+  {
+    assert.equal(ds.noteName(21), 'A0'); assert.equal(ds.noteName(108), 'C8'); assert.equal(ds.noteName(60), 'C4'); assert.equal(ds.noteName(61), 'C#4'); assert.equal(ds.noteName(200), '')
+    assert.deepEqual(ds.checklistItems(null).map((i) => i.id), ['keys', 'sustain', 'bend', 'controls', 'channels'])
+    assert.ok(ds.checklistItems(null).every((i) => !i.done && i.detail), 'nothing ticked, each says what to do')
+    const c = ds.newCapture()
+    for (const m of [[0x90, 21, 30], [0x80, 21, 0], [0x90, 108, 120], [0x80, 108, 0]]) ds.captureAdd(c, m)
+    let items = Object.fromEntries(ds.checklistItems(c).map((i) => [i.id, i]))
+    assert.equal(items.keys.done, true); assert.equal(items.keys.detail, 'A0 to C8 (88 keys), velocity 30 to 120')
+    assert.equal(items.channels.done, true); assert.equal(items.channels.detail, '1 channel (1)')
+    assert.ok(!items.sustain.done && !items.bend.done && !items.controls.done)
+    ds.captureAdd(c, [0xb0, 64, 127]); ds.captureAdd(c, [0xe0, 0, 64])
+    items = Object.fromEntries(ds.checklistItems(c).map((i) => [i.id, i]))
+    assert.ok(items.sustain.done && items.bend.done && !items.controls.done, 'the pedal and a bend, nothing else yet')
+    ds.captureAdd(c, [0xb0, 1, 10]); assert.match(Object.fromEntries(ds.checklistItems(c).map((i) => [i.id, i])).bend.detail, /Pitch bend and mod wheel heard/)
+    assert.ok(!Object.fromEntries(ds.checklistItems(c).map((i) => [i.id, i])).controls.done, 'the mod wheel and pedal are not extra controls')
+    const only = (m) => { const x = ds.newCapture(); ds.captureAdd(x, m); return Object.fromEntries(ds.checklistItems(x).map((i) => [i.id, i])).controls }
+    assert.ok(only([0xb0, 7, 90]).done && /^Controls 7 heard$/.test(only([0xb0, 7, 90]).detail), 'another controller')
+    assert.ok(only([0xc0, 5]).done, 'a sound change')
+    assert.ok(!only([0xf0, 0x43, 0x10, 0xf7]).done, 'a system message alone is not a button or a dial')
+    assert.equal(only([0xf0, 0x43, 0x10, 0xf7]).detail, 'System message heard; press a button or turn a dial')
+    assert.equal(only([0xb0, 74, 90]).detail, 'Controls 74 heard', 'capitalised like the other rows')
+    const sx = ds.newCapture(); ds.captureAdd(sx, [0xf0, 0x43, 0xf7]); ds.captureAdd(sx, [0xb0, 7, 9])
+    assert.ok(Object.fromEntries(ds.checklistItems(sx).map((i) => [i.id, i])).controls.done, 'a real control plus a system message')
+    const wheels = ds.newCapture(); ds.captureAdd(wheels, [0xe0, 0, 64])
+    assert.equal(Object.fromEntries(ds.checklistItems(wheels).map((i) => [i.id, i])).bend.detail, 'Pitch bend heard')
+    const mpe = ds.newCapture(); for (const m of [[0x90, 60, 80], [0x91, 62, 80], [0x92, 64, 80]]) ds.captureAdd(mpe, m)
+    assert.match(Object.fromEntries(ds.checklistItems(mpe).map((i) => [i.id, i])).channels.detail, /3 channels \(1, 2, 3\), one note per channel/)
+    const one = ds.newCapture(); ds.captureAdd(one, [0x90, 60, 80])
+    assert.match(Object.fromEntries(ds.checklistItems(one).map((i) => [i.id, i])).keys.detail, /^C4 \(1 key\), velocity 80 to 80$/)
+    assert.ok(!ds.checklistItems(c).some((i) => /[\u2014\u2013]/.test(i.label + i.detail)), 'no dashes')
+  }
 
   // ---- IPC argument validation ----
   let collected = 0

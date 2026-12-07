@@ -469,7 +469,14 @@
         <div class="settings-card hidden" id="setLights">
           <h3 tabindex="-1">Keyboard lights</h3>
           <div class="kl-group">
-            <label class="setting">Brightness <span class="range-wrap"><input id="brightness" type="range" min="30" max="255" value="255"><output class="range-out" for="brightness" data-for="brightness" data-unit="pct255">100%</output></span></label>
+            <label class="setting" id="brightnessRow">Brightness <span class="range-wrap"><input id="brightness" type="range" min="30" max="255" value="255"><output class="range-out" for="brightness" data-for="brightness" data-unit="pct255">100%</output></span></label>
+            <label class="setting" id="midiLightModeRow" data-kw="midi key lights light guide led strip lighted keyboard channel 4 finger channels note on aftertouch diy">MIDI key lights
+              <select id="midiLightMode"></select>
+            </label>
+            <label class="setting hidden" id="midiLightPortRow" data-kw="midi key lights output port led strip light output keyboard port">Light output port
+              <select id="midiLightPort"></select>
+            </label>
+            <p class="cam-help" id="midiLightHint">Sends standard MIDI key lights to lighted keyboards and LED strips. Use Support my device to test which mode fits your setup.</p>
             <label class="setting" id="kbdModeRow">Light style
               <select id="kbdMode">
                 <option value="Piano">Piano: white</option>
@@ -1044,6 +1051,7 @@
         <div class="ds-toolbar"><button class="mini-btn" type="button" id="dsCaptureBtn">Start</button><span id="dsCaptureLive" aria-live="polite"></span></div>
         <p class="ds-muted" id="dsSensorHint">If you have a hand-tracking sensor, also move a hand above it for the whole 10 seconds.</p>
         <div class="ds-bar" id="dsCaptureBar" aria-hidden="true"><i></i></div>
+        <ul class="ds-checklist" id="dsChecklist" aria-label="What your keyboard has shown so far"></ul>
         <div class="ds-result" id="dsCaptureResult"></div>
       </div>
       <div class="ds-card">
@@ -1062,6 +1070,15 @@
             <label class="ds-check"><input type="checkbox" name="dsColour" value="Some keys stayed lit afterwards"><span>Some keys stayed lit afterwards</span></label>
           </fieldset>
         </div>
+      </div>
+      <div class="ds-card" id="dsProbeWrap" hidden>
+        <h3>Probe key lights</h3>
+        <p class="ds-muted" id="dsProbeState" role="status"></p>
+        <label class="ds-field"><span>Send the test to this output</span><select id="dsProbePort"></select></label>
+        <div class="ds-probe-list" id="dsProbeList"></div>
+        <p class="ds-muted" id="dsProbeNote">If your keyboard plays the notes out loud instead of lighting them, it does not use this mode.</p>
+        <div class="ds-toolbar" id="dsProbeActions" hidden><button class="mini-btn" type="button" id="dsProbeUse" hidden>Use this for my key lights</button></div>
+        <p class="ds-muted" id="dsProbeUseState" role="status"></p>
       </div>
       <div class="ds-card">
         <h3>Number of keys</h3>

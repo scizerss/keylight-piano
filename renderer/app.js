@@ -17,6 +17,7 @@ import { SheetStrip, playedTimeline, timelineX } from './sheet.js'
 import { LedDaemon, bundledDaemon, daemonStart } from './daemon.js'
 import { mountDiagnostics } from './diagnostics.js'
 import { mountDeviceSupport, fakeMidiAccess, fakeUsb, mpeLike } from './device-support.js'
+import { MIDI_LIGHT_MODES, LIGHT_PROBES, normalizeMidiLightMode, createMidiLights, resolveLightPort, runLightProbeStep } from './midi-lights.js'
 import { mountGuided } from './guided.js'
 import { mountInstrumentControls } from './instrument-controls.js'
 import { mountPerformanceControls } from './performance-controls.js'
@@ -170,7 +171,9 @@ const DEFAULTS = {
   tourDone: false,         // the first-lesson spotlight tour (tour.js) has been seen or skipped
   experience: '',          // the setup's "How much piano have you played?": '' (not asked or skipped) | 'new' | 'some' | 'experienced'
   handGuide: 'off',        // "Place your hands" before a song: 'auto' (the setup sets it for brand new players) | 'always' | 'off'
-  handGuideRuns: 0         // 'auto': good runs in a row; five switch it off (hand-guide.js autoOffUpdate)
+  handGuideRuns: 0,        // 'auto': good runs in a row; five switch it off (hand-guide.js autoOffUpdate)
+  midiLightMode: 'off',    // Settings > Keyboard lights > MIDI key lights (midi-lights.js): 'off' sends nothing
+  midiLightPort: ''        // the output those lights go to; '' is the keyboard's own output
 }
 
 const diagnosticFailures = []
@@ -287,6 +290,7 @@ let deviceSupport = null   // the 'Support my device' wizard (device-support.js)
 let kbWasOn = false      // the keyboard chip's last state: a new connection plays the key-light sweep (Home)
 let homeLight = null     // the Home hero's key-light rail (home-light.js) (the desktop window rests it on a lit chord)
 let midi = null, midiInput = null, midiOutput = null
+let midiLightPortNow = null         // the output the generic MIDI key lights use right now (see <midi-lights>)
 let midiInput2 = null, midiOutput2 = null    // the second keyboard, on its own USB cable
 // Joined blocks on two Bluetooth links (two LUMI Keys snapped together, each block connected): each link carries only its own
 // block's keys and lights only its own keys (measured on an iPhone with two LUMI Keys). So the row is one keyboard read from both
@@ -594,7 +598,7 @@ function boot() {
     .catch((e) => console.log('Bluetooth pairing setup failed: ' + e.message))
   if (IS_NATIVE_HOST) document.addEventListener('visibilitychange', () => {
     if (!document.hidden) { tvLink.resnapshot(true); return }
-    pauseRecording(); stopBacking()
+    pauseRecording(); stopBacking(); stopMidiLightTests()
     player?.pause(); stopAll(); setSustain(false); performanceControls?.panic(); clearNoteLights(); held.clear(); tvKeys(); syncHudButtons()
   })
   renderLibrary()
@@ -864,7 +868,7 @@ function openSetup(step = 'welcome', { connectOnly = false } = {}) {
   closeTour({ markDone: false, resume: false })   // first, so focus is back on a real control before it is remembered
   if (!setup.open) setup.returnFocus = document.activeElement
   if (viewMenuOpen()) closeViewMenu()
-  if (player && player.active) { player.pause(); stopBacking(); pauseRecording() }
+  if (player && player.active) { player.pause(); clearMidiLights(); stopBacking(); pauseRecording() }
   if (handGuideRun) endHandGuide('cancel')   // nothing floats over the setup
   if (jamUi) { try { jamUi.releaseNotes() } catch (_e) { /* already gone */ } }   // keys held in Jam must not keep sounding over the test
   ble.since.clear()   // a Connect tap from an earlier visit is not pending now
@@ -1460,7 +1464,7 @@ function syncKeyboardChoice() {
   const live = info && info.connected ? [info.name, keysText(info)].filter(Boolean).join(', ') : ''
   setText($('kbChoiceValue'), live || (p ? p.name : 'Not chosen yet'))
   const noLights = settings.kbChoice === 'screen' || settings.kbChoice === 'midi' || settings.kbChoice === 'other'
-  const hideLights = noLights && !midiOutput && !midiOutput2 && !daemon?.ready
+  const hideLights = noLights && !midiOutput && !midiOutput2 && !daemon?.ready && !(typeof genericLightsVisible === 'function' && genericLightsVisible())
   $('setLights').classList.toggle('hidden', hideLights)
   document.querySelector('#settingsJump [data-jump="setLights"]').classList.toggle('hidden', hideLights)
 }
@@ -1702,8 +1706,8 @@ function wireUI() {
     midiStatus: midiConnectionStatus(),
     inputs: midi ? [...midi.inputs.values()] : [], outputs: midi ? [...midi.outputs.values()] : [],
     keyboard: midiInput?.name, keyboard2: midiInput2?.name,
-    range: keysRange(), lightOutput: midiOutput?.name,
-    lights: { transport: pageDrives() ? 'Full colour (in app)' : daemonFrames() ? 'Full colour frames' : partyBound() ? partyDetailText() : midiOutput || midiOutput2 ? 'MIDI notes' : 'No active transport', state: daemonIssue() || lightFallbackMessage() || (partyBound() ? partyStateText() : '') || daemonState, boards: daemon?.count || 0 },
+    range: keysRange(), lightOutput: midiOutput?.name || (midiLightPortNow ? midiLightPortNow.name : undefined),
+    lights: { transport: diagTransport(), state: daemonIssue() || genericLightsStatus() || lightFallbackMessage() || (partyBound() ? partyStateText() : '') || daemonState, boards: daemon?.count || 0 },
     audio: latencyInfo(), camera: { running: cameraOn(), calibrated: !!tracker?.calib },
     failures: [...diagnosticFailures], ...performanceControls.describe()
   }), { share: IS_IOS, getNativeLog: IS_IOS ? tvNativeLog : null })
@@ -1716,10 +1720,16 @@ function wireUI() {
       usbProbe: () => (fakeSupportMidi ? fakeUsb() : usbProbe()),
       boundInputs: () => [midiInput, midiInput2],
       appKeys: () => kbKeys(),
-      lightRoute: () => (pageDrives() ? 'full colour (in app)' : framesDrive() ? 'full colour frames' : partyBound() ? (partyUsable() ? 'key lights (' + partyDiagnostics().profile + ')' : 'none') : hasNoteLightPort() ? 'MIDI notes' : 'none'),
+      lightRoute: () => (pageDrives() ? 'full colour (in app)' : framesDrive() ? 'full colour frames' : partyBound() ? (partyUsable() ? 'key lights (' + partyDiagnostics().profile + ')' : 'none') : hasNoteLightPort() ? 'MIDI notes' : midiLightPortNow ? 'MIDI key lights (' + settings.midiLightMode + ')' : 'none'),
       keyLights: () => (partyBound() ? partyDiagnostics() : null),
       lightsNote: () => (partyBound() && !partyUsable() ? lightFallbackMessage() || partyStateText() : ''),
-      canTestLights: () => (hasNoteLightPort() || framesDrive() || partyUsable()) && !$('testLights').disabled,
+      canTestLights: () => hasNoteLightPort() || framesDrive() || partyUsable() || !!midiLightPortNow,
+      lightsBusy: () => !!$('testLights').disabled || midiLightBusy,
+      // the guided light probe: never a Note On to a key-light keyboard (it would be heard as a key press)
+      probeBlocked: (port) => (isPartyOut(port) || ownedMidiLightPorts().includes(port) ? 'Keylight already lights this keyboard itself. Use Light the keys above.' : ''),
+      runLightProbe: (port, probeId, holdMs) => runMidiProbe(port, probeId, holdMs),
+      cancelMidiProbe: () => cancelMidiProbe(),
+      applyMidiLights: (mode, portId) => applyMidiLights(mode, portId),
       testLights: () => runLightTest(),
       cancelLights: () => cancelLightTest(),
       copy: (text) => copyText(text),
@@ -1902,6 +1912,22 @@ function wireUI() {
   if (kbdSel) {
     kbdSel.value = settings.keyboardMode
     kbdSel.onchange = (e) => setLightStyle(e.target.value)
+  }
+  // generic MIDI key lights: the two rows in Keyboard lights (midi-lights.js)
+  if ($('midiLightMode')) {
+    syncMidiLightUi()
+    $('midiLightMode').onchange = (e) => {
+      settings.midiLightMode = normalizeMidiLightMode(e.target.value)
+      if (settings.midiLightMode === 'off') settings.midiLightPort = ''
+      saveSettings()
+      syncMidiLights()
+      const label = (MIDI_LIGHT_MODES.find((m) => m.id === settings.midiLightMode) || {}).label
+      status(settings.midiLightMode === 'off' ? 'MIDI key lights are off' : midiLightPortNow ? 'MIDI key lights: ' + label : midiLightPortRefused() ? 'This output is already lit by Keylight.' : 'MIDI key lights: ' + label + '. Choose an output below, or connect your keyboard')
+    }
+    $('midiLightPort').onchange = (e) => {
+      settings.midiLightPort = e.target.value; saveSettings(); syncMidiLights()
+      if (settings.midiLightMode !== 'off' && !midiLightPortNow && midiLightPortRefused()) status('This output is already lit by Keylight.')
+    }
   }
   $('userColor').value = settings.userColor
   $('userColor').oninput = (e) => { settings.userColor = e.target.value; saveSettings(); stylePreviewAt = performance.now() }
@@ -2312,7 +2338,7 @@ function showScreenNow(name) {
     playerLive?.replaceChildren()
     endTake('left the player')
     clearNoteLights()
-    if (player && player.active) { player.pause(); stopBacking(); pauseRecording() }
+    if (player && player.active) { player.pause(); clearMidiLights(); stopBacking(); pauseRecording() }
   }
   const prevScreen = screen
   if (prevScreen !== name && motionKind !== 'back') cameFrom[name] = prevScreen    // where a back swipe from here reveals
@@ -3663,7 +3689,7 @@ function fiveFingerTargets(c, hand) {
 // ----- the course item -----
 function startHandIntro(run) {
   if (handGuideRun) endHandGuide('cancel')
-  if (player && player.active) { player.pause(); stopBacking(); syncHudButtons() }
+  if (player && player.active) { player.pause(); clearMidiLights(); stopBacking(); syncHudButtons() }
   const hand = run.item.params.hand === 'left' ? 'left' : 'right'
   const start = kbBase(), count = kbKeys()
   const c = fitHandC(start, count, hand === 'left' ? 48 : 60)
@@ -4508,6 +4534,10 @@ function lightTestFrames(base = kbBase()) {
 // current picture back. A key still marked as held (its note-off got lost) is let go too.
 function runLightTest() {
   if (partyBound() && !framesDrive()) { runPartyLightTest(); return }
+  // only generic MIDI key lights can run this test: a chord, then every key let go
+  if (midiLightPortNow && settings.midiLightMode !== 'off' && !framesDrive() && !hasNoteLightPort() && !partyBound()) { void runGenericLightTest(); return }
+  // generic MIDI key lights are on but have no usable output: say that, not that the keyboard is unknown
+  if (genericLightsOwnState() && !midiLightPortNow) { status(midiLightPortRefused() ? 'This output is already lit by Keylight.' : 'Choose a light output port first, or connect your keyboard.'); return }
   if (noteLightsOnly()) { runMidiLightTest(); return }
   // camera set-up lights one key at a time to find them; a sweep would spoil it
   if (performance.now() < ledOverrideUntil && !ceremonyTimers.length) { status('The keys are busy with the camera. Try again in a moment'); return }
@@ -5309,6 +5339,199 @@ function resetBand(pos) {
   bandPos = Math.max(0, pos)
   for (const ev of bandEvents) if (ev.time >= bandPos - 0.02 && ev.pitch && ev.time < bandPos + 0.02) { bandPos = ev.time; break }
 }
+// <midi-lights>
+// Generic MIDI key lights (renderer/midi-lights.js) for lighted keyboards and LED strips that the ROLI and key-light paths do not
+// cover. It reads the same sources as the key-light keyboard (partyTargetBase) but sends plain MIDI, and it never shares a port with
+// another light path: a port that full colour frames, a key-light keyboard or the note lights above already drive stays theirs,
+// unless the person chose a different output for these lights.
+const midiLights = createMidiLights({ send: (port, bytes) => { try { port.send(bytes) } catch (_e) {} } })
+let midiLightBusy = false            // a Test lights run or a wizard probe is using the output: the live lights wait
+let midiLightWake = null
+function midiLightOutputs() { return midi ? [...midi.outputs.values()].filter((p) => p && p.state !== 'disconnected') : [] }
+// "Same as keyboard": the keyboard's light output, or else the output that has the keyboard's own name
+function midiLightKeyboardOutput() {
+  if (midiOutput) return midiOutput
+  if (!midiInput || midiOpening) return null          // ports are being rebound: nothing is known to be free yet
+  // a ROLI or key-light keyboard keeps its own light paths, also while one of them has let go of the port for a moment
+  return midiLightOutputs().find((p) => p.name === midiInput.name && !isPartyOut(p) && !KB_PORT.test(portLabel(p)) && !KB_MAKER.test(portLabel(p))) || null
+}
+// Every output another light path drives or is about to drive: the bound ones (and both ports of a joined row), the ones being
+// bound right now, every key-light keyboard, and every port with a BLOCKS link
+function ownedMidiLightPorts() {
+  const list = [midiOutput, midiOutput2, ...portsBehind(midiOutput), ...portsBehind(midiOutput2), ...blockLinks.keys()]
+  if (midiOpening) list.push(midiOpening.output, midiOpening.output2, ...portsBehind(midiOpening.output), ...portsBehind(midiOpening.output2))
+  for (const p of midiLightOutputs()) if (isPartyOut(p)) list.push(p)
+  // the light service holds a ROLI board: no other sender may share its port, chosen by hand or probed
+  if (daemonOwnsKeyboard() || daemon?.ready) for (const p of midiLightOutputs()) if (KB_PORT.test(portLabel(p)) || KB_MAKER.test(portLabel(p))) list.push(p)
+  return list.filter(Boolean)
+}
+// The Diagnostics line for how the keys are lit; generic MIDI key lights are named too when they drive an output of their own
+function diagTransport() {
+  const main = pageDrives() ? 'Full colour (in app)' : daemonFrames() ? 'Full colour frames' : partyBound() ? partyDetailText() : midiOutput || midiOutput2 ? 'MIDI notes' : ''
+  const generic = midiLightPortNow ? 'MIDI key lights (' + settings.midiLightMode + ') on ' + (midiLightPortNow.name || 'an output') : ''
+  return [main, generic].filter(Boolean).join(' + ') || 'No active transport'
+}
+// A ROLI board (or its light service) is connected: it owns the colour-light settings
+function isRoliConnected() {
+  return !!daemon?.ready || hasNoteLightPort() ||
+    [midiInput, midiInput2, midiOutput, midiOutput2].some((p) => p && !isPartyOut(p) && (KB_PORT.test(portLabel(p)) || KB_MAKER.test(portLabel(p))))
+}
+// The generic MIDI key lights are the only light path that is on: they alone explain the Key lights line and which rows apply
+function genericLightsOnly() { return !framesDrive() && !partyBound() && !isRoliConnected() }
+function genericLightsOwnState() {
+  if (settings.midiLightMode === 'off' || framesDrive() || partyBound()) return false
+  return genericLightsOnly() || (!!midiLightPortNow && !midiOutput)
+}
+// The chosen output exists but another light path drives it
+function midiLightPortRefused() {
+  const id = settings.midiLightPort
+  if (midiLightPortNow) return false
+  const port = id ? midiLightOutputs().find((p) => p.id === id) : midiLightKeyboardOutput()     // '' is the keyboard's own output
+  return !!port && ownedMidiLightPorts().includes(port)
+}
+// What the Key lights line says while the generic lights are the path: on, or exactly why not
+function genericLightsStatus() {
+  if (!genericLightsOwnState()) return ''
+  if (midiLightPortNow) return 'On: ' + ((MIDI_LIGHT_MODES.find((m) => m.id === settings.midiLightMode) || {}).label || 'MIDI key lights')
+  if (midiLightPortRefused()) return 'Off: this output is already lit by Keylight'
+  if (settings.midiLightPort) return 'Off: saved output not connected'
+  return 'Off: choose a light output above'
+}
+function resolveMidiLightPort() {
+  return resolveLightPort({
+    mode: settings.midiLightMode, portId: settings.midiLightPort, outputs: midiLightOutputs(), keyboardOutput: midiLightKeyboardOutput(),
+    owned: ownedMidiLightPorts()
+  })
+}
+// Called when the setting, the ports or the keyboard change: lights go out on the old port before the new one is used
+function syncMidiLights() {
+  settings.midiLightMode = normalizeMidiLightMode(settings.midiLightMode)
+  const port = resolveMidiLightPort()
+  // the generic Test lights is running on a port that is no longer the lights' output (or the lights went off): end it
+  if (genericTestOn && (settings.midiLightMode === 'off' || port !== midiLightPortNow)) cancelLightTest()
+  midiLights.setMode(settings.midiLightMode)
+  if (port !== midiLightPortNow) {
+    midiLights.setPort(port)
+    midiLightPortNow = port
+    if (port && port.open && port.connection !== 'open') { try { Promise.resolve(port.open()).catch(() => {}) } catch (_e) {} }
+  }
+  syncMidiLightUi()
+  showDaemonState()      // the "Key lights" line in Settings says On: MIDI key lights, or goes back to what it said
+}
+// What the generic lights show: the keys to play now, as { pitch, hand, finger }. The hint, hand guide and Jam sources match
+// partyTargetBase; the keys coming up next are not lit (a lighted keyboard shows one set of keys at a time).
+function midiLightNotes(snap) {
+  const out = []
+  const put = (pitch, hand, finger) => out.push({ pitch, hand: hand === 'left' || hand === 'right' ? hand : null, finger })
+  if (handGuideRun) {
+    const map = handGuideOverlay(0.5)
+    if (map) for (const [pitch, e] of map) if (e.kind !== 'placed' && e.on) put(pitch, e.hand, e.finger)
+    return out
+  }
+  if (snap && screen === 'play' && player && song && !freeplay) {
+    if (!player.active && !player.armed) return out            // paused: dark
+    if (player.armed) { for (const n of player.firstWaitNotes()) put(n.pitch, n.hand, n.finger); return out }
+    for (const n of snap.activeNotes) put(n.pitch, n.hand, n.finger)
+    if (snap.waiting) for (const n of snap.waitNotes || []) if (snap.needPitches.has(n.pitch)) put(n.pitch, n.hand, n.finger)
+    return out
+  }
+  for (const pitch of quizHintPitches()) put(pitch, null)
+  for (const pitch of jamLitPitches()) put(pitch, null)
+  return out
+}
+// Every frame (a song) and every idle frame (anywhere else): leaving the player, a quiz or Jam sends an empty list, so keys go dark.
+function updateMidiLights(snap) {
+  if (midiLightBusy) return
+  if (settings.midiLightMode === 'off' || !midiLightPortNow) { midiLights.clear(); return }
+  if (midiLightPortNow.state === 'disconnected') { syncMidiLights(); return }
+  midiLights.update(document.hidden ? [] : midiLightNotes(snap))
+}
+function clearMidiLights() { midiLights.clear() }
+// Test lights and the wizard's probe: one fixed chord on a port, then every key let go. Ends at once on cancel.
+let midiProbeClear = null            // lets every key of the running probe go, at once
+async function runMidiProbe(port, probeId, holdMs = 1200) {
+  if (midiLightBusy) return { ok: false, busy: true, probeId, sent: 0 }
+  if (!port || (port.state === 'disconnected')) return { ok: false, probeId, sent: 0 }
+  midiLightBusy = true
+  midiLights.clear()
+  try {
+    return await runLightProbeStep(port, probeId, { holdMs, onStart: (clear) => { midiProbeClear = clear }, sleep: (ms) => new Promise((resolve) => { const t = setTimeout(resolve, ms); midiLightWake = () => { clearTimeout(t); resolve() } }) })
+  } finally {
+    midiLightWake = null
+    midiProbeClear = null
+    midiLightBusy = false
+  }
+}
+// The keys go off in this call (a hiding page runs no more timers), and the waiting probe ends
+function cancelMidiProbe() { if (midiProbeClear) midiProbeClear(); if (midiLightWake) midiLightWake() }
+// The page is hiding or closing: a Test lights run and a wizard probe end now, with every key let go
+function stopMidiLightTests() {
+  deviceSupport?.cancelProbe()
+  cancelMidiProbe()
+  if (genericTestOn) cancelLightTest()
+}
+// Settings > Test lights when only the generic lights can run it (no full colour, key-light or ROLI note lights on this test)
+let genericTestOn = false, genericTestGen = 0
+async function runGenericLightTest() {
+  const port = midiLightPortNow
+  const probe = LIGHT_PROBES.find((p) => p.mode === settings.midiLightMode)
+  if (!port || !probe || midiLightBusy) return false
+  const btn = $('testLights')
+  const gen = ++genericTestGen
+  lightTestActive = true
+  genericTestOn = true
+  btn.disabled = true
+  btn.textContent = 'Testing…'
+  status('Testing the lights: a chord lights for a moment')
+  let res = null
+  try {
+    if (port.open && port.connection !== 'open') await port.open()      // a closed port would drop the chord, as in the wizard's probe
+    if (gen !== genericTestGen) return true                              // cancelled while the port opened: no chord, the button is already back
+    res = await runMidiProbe(port, probe.id)
+  } catch (_e) { res = null }
+  if (gen !== genericTestGen) return true              // cancelled, or another test took over: it owns the button now
+  genericTestOn = false
+  if (!lightTestActive) { deviceSupport?.paintLights?.(); return true }       // cancelLightTest already put everything back
+  lightTestActive = false
+  btn.disabled = false
+  btn.textContent = 'Test lights'
+  deviceSupport?.paintLights?.()                       // the wizard's Lights check button comes back too
+  status(res && res.ok ? 'Light test done: three keys should have lit up, and stuck lights are cleared' : 'Could not send to that output. Is it switched on and free?')
+  return true
+}
+// "Use this for my key lights" in the wizard: the same two settings the rows in Settings change
+function applyMidiLights(mode, portId) {
+  settings.midiLightMode = normalizeMidiLightMode(mode)
+  settings.midiLightPort = settings.midiLightMode === 'off' ? '' : String(portId || '')
+  saveSettings()
+  syncMidiLights()
+  return { ok: true, active: !!midiLightPortNow, refused: midiLightPortRefused() }
+}
+function fillMidiLightPorts() {
+  const sel = $('midiLightPort')
+  if (!sel) return
+  const outs = midiLightOutputs()
+  const options = [['', 'Same as keyboard'], ...outs.map((p) => [p.id, p.name || 'Unnamed output'])]
+  if (settings.midiLightPort && !outs.some((p) => p.id === settings.midiLightPort)) options.push([settings.midiLightPort, 'Saved output (not connected)'])
+  const sig = JSON.stringify(options)
+  if (sel.dataset.sig !== sig) {
+    sel.dataset.sig = sig
+    sel.replaceChildren(...options.map(([value, text]) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o }))
+  }
+  sel.value = settings.midiLightPort || ''
+}
+function syncMidiLightUi() {
+  const mode = $('midiLightMode')
+  if (!mode) return
+  if (!mode.options.length) mode.replaceChildren(...MIDI_LIGHT_MODES.map((m) => { const o = document.createElement('option'); o.value = m.id; o.textContent = m.label; o.title = m.desc; return o }))
+  mode.value = normalizeMidiLightMode(settings.midiLightMode)
+  fillMidiLightPorts()
+  $('midiLightPortRow').classList.toggle('hidden', settings.midiLightMode === 'off')
+  syncKeyboardChoice()
+}
+// The Keyboard lights card shows whenever there is an output to light, or the lights are already on (also for keyboards Keylight does not light itself)
+function genericLightsVisible() { return settings.midiLightMode !== 'off' || midiLightOutputs().length > 0 }
+// </midi-lights>
 /* ============================== Tier-B light fallback ============================== */
 // If the blocksd daemon is absent the stock Littlefoot program still lights keys
 // from plain MIDI note-ons (velocity indexes a fixed colour table). midiOutput is
@@ -5610,8 +5833,13 @@ function cancelPartyTest(sendOff = true) {
 // a PartyKeys showing the screen's colours ignores the ROLI light style, so the control is not offered
 function syncLightStyleRow() {
   const partyScreenColours = partyBound() && partyColorMode() === 'rgb'
-  if ($('kbdModeRow')) $('kbdModeRow').classList.toggle('hidden', partyScreenColours)
-  if ($('userColorRow')) $('userColorRow').classList.toggle('hidden', partyScreenColours || settings.keyboardMode !== 'User')
+  // the card is up only for MIDI key lights (no ROLI, no key-light keyboard, no full colour): brightness, the light style and the Wait
+  // and Next styles belong to the ROLI colour lights and do not apply, whatever keyboard was chosen in setup
+  const midiLightsOnly = typeof genericLightsOnly === 'function' && genericLightsOnly()     // (typeof: test slices of this file omit the midi-lights block)
+  if ($('brightnessRow')) $('brightnessRow').classList.toggle('hidden', midiLightsOnly)
+  if ($('kbdModeRow')) $('kbdModeRow').classList.toggle('hidden', partyScreenColours || midiLightsOnly)
+  if ($('userColorRow')) $('userColorRow').classList.toggle('hidden', partyScreenColours || midiLightsOnly || settings.keyboardMode !== 'User')
+  for (const id of ['waitStyleRow', 'nextStyleRow', 'lightStyleHint']) if ($(id)) $(id).classList.toggle('hidden', !framesDrive() || midiLightsOnly)
 }
 function syncPartySettings() {
   syncLightStyleRow()
@@ -5865,6 +6093,7 @@ function releaseOwnColours() {
   for (const { link } of blockLinks.values()) { try { link.stopLights(); link.setDark(false); link.flush() } catch (_e) {} }
 }
 window.addEventListener('pagehide', () => {
+  stopMidiLightTests()
   lyricsEditor.pause()
   disposeParty()      // the page may be gone: dispose clears the key-light keyboard once, and pageshow builds it again
   clearNoteLights()
@@ -5875,7 +6104,7 @@ window.addEventListener('pageshow', (e) => { if (e.persisted) syncPartyLights() 
 // clearNoteLights also leaves API mode, and forgets what was lit, so coming back relights it.
 // Back on screen: the page's program goes up again (hiding ended it) and gets the current picture.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { lyricsEditor.pause(); clearNoteLights(); releaseOwnColours(); syncPageLights(); return }
+  if (document.hidden) { stopMidiLightTests(); lyricsEditor.pause(); clearNoteLights(); releaseOwnColours(); syncPageLights(); return }
   resetPageLightsTry()
   lightSink.resend()
   syncPageLights()
@@ -6044,6 +6273,7 @@ function addHeldNoteLights(desired) {
   for (const pitch of held) if (!desired.has(pitch)) desired.set(pitch, noteLightColour(pressRgb(pitch, pitch - base)))
 }
 function clearNoteLights() {
+  if (typeof clearMidiLights === 'function') clearMidiLights()     // generic MIDI key lights: every key off (hidden page, port change)
   partyClear()     // a key-light keyboard: its own clear frame, and the next target is sent again
   // an Identify flash cut short: its own turn-off never runs, so plain note-lit keys are switched off here (API ports go dark below)
   for (const [port, t] of identifyTimers) {
@@ -6087,6 +6317,8 @@ function midiLightSweep(port = hasNoteLightPort() ? midiOutput || midiOutput2 : 
 // wizard closes or music starts: its timers, the sweep and any key it left lit.
 let lightTestActive = false, lightTestTimers = []
 function cancelLightTest() {
+  // the generic Test lights ends with its chord let go; a wizard probe is not this test's to end
+  if (typeof genericTestOn !== 'undefined' && genericTestOn) { genericTestOn = false; genericTestGen++; if (typeof cancelMidiProbe === 'function') cancelMidiProbe() }
   if (!lightTestActive) return false
   lightTestActive = false
   for (const t of lightTestTimers) clearTimeout(t)
@@ -6140,7 +6372,7 @@ function togglePlay() {
   // Play during "Place your hands" skips it and plays; a fresh start may show it first (then plays)
   if (!player.active && handGuideRun && handGuideRun.kind === 'song') endHandGuide('skip', false)
   else if (!player.active && maybeGuideHands(() => togglePlay())) { syncHudButtons(); return }
-  if (player.active) { player.pause(); stopBacking() }
+  if (player.active) { player.pause(); clearMidiLights(); stopBacking() }      // the generic MIDI key lights go dark now, not on the next frame
   else { cancelLightTest(); cancelCeremony(); player.play(); syncBacking() }
   pumpAudio()
   syncHudButtons()
@@ -7911,6 +8143,7 @@ function applyMidiPorts({ input, output, input2 = null, output2 = null, rowInput
   }
   if (output !== midiOutput || output2 !== midiOutput2) { leaveApiMode(); clearNoteLights(); midiOutput = output; midiOutput2 = output2; syncOwnColours(performance.now()) }
   syncPartyLights()      // after the ports above; idempotent, so an open or a first send (both fire onstatechange) rebuilds nothing
+  syncMidiLights()       // generic MIDI key lights: the output may have appeared, left, or become a light keyboard's own
   syncKeyboardChoice()
   performanceControls?.updateMidi(midi, [midiInput, midiInput2], [midiOutput, midiOutput2])
   applyKeyCount()
@@ -8008,13 +8241,13 @@ function lightFallbackMessage() {
 function showLightState() {
   const ready = framesDrive()
   const el = $('daemonState')
-  if (el) el.textContent = daemonIssue() || lightFallbackMessage() || (partyBound() ? partyStateText() : '') || (ready ? (pageDrives() ? 'Full colour (in app)' : 'Full colour (blocksd)') : midiOutput ? 'On: only the keys to play' : midiInput ? (canChooseLights() ? 'Off: choose your keyboard below' : 'Off for this keyboard') : midi ? (kbAsk ? 'Choose your keyboard below' : 'No keyboard found') : 'checking…')
+  if (el) el.textContent = daemonIssue() || (typeof genericLightsStatus === 'function' ? genericLightsStatus() : '') || lightFallbackMessage() || (partyBound() ? partyStateText() : '') || (ready ? (pageDrives() ? 'Full colour (in app)' : 'Full colour (blocksd)') : midiOutput ? 'On: only the keys to play' : midiInput ? (canChooseLights() ? 'Off: choose your keyboard below' : 'Off for this keyboard') : midi ? (kbAsk ? 'Choose your keyboard below' : 'No keyboard found') : 'checking…')
   const b = $('brightness')
   if (b) {
     b.disabled = !ready
     b.title = ready ? '' : 'The keyboard sets its own brightness'
   }
-  // these two styles only exist on full-colour frames, so they are hidden without them
+  // these two styles only exist on full-colour frames, so they are hidden without them (syncLightStyleRow also hides them for generic lights)
   for (const id of ['waitStyleRow', 'nextStyleRow', 'lightStyleHint']) if ($(id)) $(id).classList.toggle('hidden', !ready)
   syncPartySettings()
 }
@@ -8458,7 +8691,8 @@ function checkOctaveMismatch(pitch, need) {
 function showDaemonState() {
   showLightState()
   const retry = $('daemonRetry')
-  if (!EXPECT_DAEMON || daemonOwnsKeyboard() || pageDrives() || lightFallbackMessage() || partyBound()) {
+  if (!EXPECT_DAEMON || daemonOwnsKeyboard() || pageDrives() || lightFallbackMessage() || partyBound() || (typeof genericLightsOwnState === 'function' && genericLightsOwnState()) ||
+      (typeof genericLightsOnly === 'function' && genericLightsOnly() && !!(midiInput || ['screen', 'midi', 'other'].includes(settings.kbChoice)))) {   // a plain MIDI keyboard has no light service to wait for
     retry?.classList.add('hidden')
     return
   }
@@ -8508,6 +8742,7 @@ function initDaemon() {
       serviceCountsTwo = false
       if (midi) bindMidiPorts()
     } else if (state === was) return
+    syncMidiLights()      // the light service now owns, or lets go of, a ROLI output the generic lights must not share
     syncOwnColours()
     syncKeyboardChoice()
     applyKeyCount()
@@ -9024,7 +9259,7 @@ function frame(ts) {
   syncOwnColours()
   if (screen === 'settings') drawCamera($('camSetupCanvas'))
   if (screen === 'quiz') updateQuiz()
-  if (screen !== 'play' || freeplay) { idleNoteLights(); tvTick() }
+  if (screen !== 'play' || freeplay) { idleNoteLights(); updateMidiLights(null); tvTick() }   // generic MIDI key lights: quiz hints and Jam only, dark everywhere else
   if (screen !== 'play') {
     if (performance.now() > ledOverrideUntil) sendKeys(restFrame())
     return
@@ -9117,6 +9352,7 @@ function frame(ts) {
 
   // lights
   updatePartyLights(snap)     // a key-light keyboard: paused is dark, playing lights the notes to play
+  updateMidiLights(snap)      // generic MIDI key lights on their own output
   if (!framesDrive()) {
     const desired = new Map()
     if (hasNoteLightPort() && handGuideRun) { addHandGuideNoteLights(desired); addHeldNoteLights(desired) }

@@ -67,6 +67,7 @@
 #obSupportDevice { margin: 6px 0 10px; }
 @media (max-width: 700px) {
   .device-dialog { padding: 20px 18px 16px; }
+  .device-dialog .ds-head { padding-top: calc(var(--dp-y, 0px) + 12px); }   /* the sheet's drag handle sits above the eyebrow, not on it */
   .device-dialog h2 { font-size: 24px; }
   .ds-steps button { padding-right: 10px; font-size: 12px; }
   .ds-ports, .ds-checks { grid-template-columns: 1fr; }
@@ -84,3 +85,23 @@
 .ds-usb-text .ds-muted, .ds-port-stats .ds-muted { font-size: 13px; margin: 0; }
 .ds-port-stats { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); overflow-wrap: anywhere; }
 .ds-port-stats .ds-muted { font-size: 13px; }
+/* step 2: live checklist and light probe */
+.ds-checklist { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+.ds-item { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.ds-item:first-child { border-top: 0; }
+.ds-tick { flex: none; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--muted); box-sizing: border-box; position: relative; }
+.ds-item.done .ds-tick { background: var(--ok); border-color: var(--ok); }
+.ds-item.done .ds-tick::after { content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.ds-item-text { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.ds-item.done .ds-item-text strong { color: var(--ok); }
+.ds-item-text .ds-muted { margin: 0; font-size: 13px; }
+.ds-probe-list { display: grid; gap: 8px; margin: 0 0 12px; }
+.ds-probe-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.ds-probe-row:first-child { border-top: 0; }
+.ds-probe-name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.ds-probe-lit { min-height: 44px; padding: 0 12px; }
+.ds-probe-row .mini-btn { min-height: 44px; }
+.ds-probe-row .ds-check:has(input:disabled) { opacity: 0.55; cursor: default; }
+#dsProbeUseState:empty { display: none; }
+#dsProbeUseState { color: var(--ok); margin: 0; }
+@media (forced-colors: active) { .ds-tick { border-color: CanvasText; } .ds-item.done .ds-tick { background: Highlight; border-color: Highlight; } .ds-item.done .ds-tick::after { border-color: HighlightText; } }
