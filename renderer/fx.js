@@ -4,6 +4,10 @@
 // (settings.fx = 'full' | 'lite'); with none made, Android runs Lite and the desktop Full. A system request for
 // reduced transparency always means Lite. app.js calls window.keylightSetFx(value) when the setting changes.
 const root = document.documentElement
+// Illuminated Studio ships as class="studio" on <html> (index.html). It is taken off here, before the first paint, for ?studio=0
+// (before/after screenshots and the regression self-test) and for Android, which keeps its own look (the Android build strips it too).
+const params = new URLSearchParams(location.search)
+if (params.get('studio') === '0' || params.get('platform') === 'android' || /Android/i.test(navigator.userAgent)) root.classList.remove('studio')
 const readChoice = () => { try { return (JSON.parse(localStorage.getItem('lumi.settings')) || {}).fx } catch (_e) { return undefined } }
 const transparencyOff = matchMedia('(prefers-reduced-transparency: reduce)')
 let chosen = readChoice()

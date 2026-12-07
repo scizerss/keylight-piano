@@ -11,7 +11,8 @@ function readTokens(file, selector) {
   return Object.fromEntries(Array.from(block.matchAll(/--([\w-]+):\s*([^;]+?);/g), (m) => [m[1], m[2].trim()]))
 }
 const desktop = readTokens('tokens.css', ':root')
-const ios = { ...desktop, ...readTokens('ios.css', 'html.ios') }
+// the Illuminated Studio tokens: html.studio is on the iPhone, the iPad, the Mac and Windows app (studio.css); html.ios only adds the type scale
+const studio = { ...desktop, ...readTokens('studio.css', 'html.studio') }
 function parse(raw, v, depth = 0) {
   v = String(v).trim()
   const ref = v.match(/^var\(--([\w-]+)\)$/)
@@ -37,7 +38,7 @@ const pairs = [
   ['right', 'bg', 3, 'right-hand colour (graphics)'], ['left', 'bg', 3, 'left-hand colour (graphics)'], ['accent', 'surface-3', 3, 'switch and radio on a raised control'],
   ['star', 'surface', 3, 'earned star (graphics)']
 ]
-const iosPairs = [
+const studioPairs = [
   // Illuminated Studio tokens (docs/DESIGN-ILLUMINATED-STUDIO.md)
   ['text', 'surface-2', 7, 'ivory on a raised key'], ['text', 'surface-3', 7, 'ivory on the segment thumb'],
   ['muted', 'surface-3', 4.5, 'secondary text on the segment thumb'],
@@ -51,10 +52,19 @@ const iosPairs = [
   ['switch-on', 'surface', 3, 'on switch track in a group'],
   ['control-outline', 'surface', 3, 'off switch boundary in a group']
 ]
+// the desktop surfaces (studio.css, the DESKTOP section): the ebony sidebar, its raised active item and hover tint, the chassis keyboard chip
+const desktopPairs = [
+  ['muted', 'ebony', 4.5, 'sidebar item on the ebony sidebar'], ['faint', 'ebony', 4.5, 'sidebar caption on the ebony sidebar'],
+  ['ivory', 'raised', 7, 'active sidebar item on the raised key'], ['muted', 'raised', 4.5, 'secondary text on the raised key'],
+  ['ivory', 'chassis', 7, 'keyboard chip text on the chassis'], ['muted', 'chassis', 4.5, 'keyboard chip caption on the chassis'],
+  ['left', 'ebony', 3, 'cobalt focus ring on the ebony sidebar (graphics)'], ['left', 'raised', 3, 'cobalt focus ring on the active item (graphics)'],
+  ['ok', 'chassis', 3, 'emerald connected dot on the chassis (graphics)'], ['ink', 'ivory', 7, 'ink on the ivory key']
+]
 let bad = 0
 for (const [label, raw, checks, base] of [
   ['Default', desktop, pairs, 'bg'],
-  ['iOS', ios, [...pairs, ...iosPairs], 'surface-3']
+  ['Studio (iPhone, iPad, Mac, Windows)', studio, [...pairs, ...studioPairs], 'surface-3'],
+  ['Studio desktop surfaces', studio, desktopPairs, 'surface-3']
 ]) {
   console.log(label)
   for (const [fg, bg, min, what] of checks) {
@@ -66,31 +76,31 @@ for (const [label, raw, checks, base] of [
   }
 }
 // Home key-light rail: the hero's words sit over the strongest light a plume can leave there. A plume is drawn at the engine cap
-// (home-light.js) and the canvas mask lets a third through where the title sits (ios.css); both hand colours are tried, on the page and on
+// (home-light.js) and the canvas mask lets a third through where the title sits (studio.css); both hand colours are tried, on the page and on
 // the raised card colour, and the title (ivory), the subtitle (muted) and the caption (faint) must keep their ratios.
 {
   const lightSrc = readFileSync(path.join(__dirname, '..', 'renderer', 'home-light.js'), 'utf8')
-  const iosCss = readFileSync(path.join(__dirname, '..', 'renderer', 'ios.css'), 'utf8')
+  const studioCss = readFileSync(path.join(__dirname, '..', 'renderer', 'studio.css'), 'utf8')
   const cap = Number((lightSrc.match(/cap: ([\d.]+)/) || [])[1])
-  const mask = Number((iosCss.match(/\.key-light-canvas \{[^}]*?rgba\(0, 0, 0, (\.\d+)\) 62%/) || [])[1])
+  const mask = Number((studioCss.match(/\.key-light-canvas \{[^}]*?rgba\(0, 0, 0, (\.\d+)\) 62%/) || [])[1])
   if (!(cap > 0 && cap <= 1 && mask > 0 && mask <= 1)) throw new Error('cannot read the rail cap or mask')
-  console.log('iOS Home rail (plume alpha at the title: ' + (cap * mask).toFixed(2) + ', limit .35)')
+  console.log('Studio Home rail (plume alpha at the title: ' + (cap * mask).toFixed(2) + ', limit .35)')
   if (cap * mask > 0.35) { bad++; console.log('FAIL plume alpha behind the title is over .35') }
   for (const [name, rgb] of [['cobalt', [134, 182, 255]], ['amber', [255, 138, 61]]]) {
-    const page = parse(ios, ios.bg), plumed = over([...rgb, cap * mask], page)
-    // the Home light field (#ambient) sits under the plume: its strongest pool (ios.css) plus the plume on top is the worst case
-    const peak = Number((iosCss.match(/var\(--c1, #86b6ff\) (\d+)%/) || [])[1]) / 100
+    const page = parse(studio, studio.bg), plumed = over([...rgb, cap * mask], page)
+    // the Home light field (#ambient) sits under the plume: its strongest pool (studio.css) plus the plume on top is the worst case
+    const peak = Number((studioCss.match(/var\(--c1, #86b6ff\) (\d+)%/) || [])[1]) / 100
     const both = over([...rgb, cap * mask], over([...rgb, peak], page))
     for (const [fg, min, what, back, label] of [
       ['text', 7, 'title', plumed, ' plume'], ['muted', 4.5, 'subtitle', plumed, ' plume'], ['muted', 4.5, 'caption (hero meta)', plumed, ' plume'],
       ['text', 7, 'title', both, ' plume on its ambient pool'], ['muted', 4.5, 'subtitle', both, ' plume on its ambient pool'], ['muted', 4.5, 'caption (hero meta)', both, ' plume on its ambient pool']
     ]) {
-      const r = ratio(tok(ios, fg, back), back)
+      const r = ratio(tok(studio, fg, back), back)
       const ok = r >= min
       if (!ok) bad++
       console.log((ok ? 'ok   ' : 'FAIL ') + r.toFixed(2).padStart(5) + ' (min ' + min + ')  ' + what + ' over a ' + name + label)
     }
   }
 }
-console.log(bad ? bad + ' pair(s) under target' : 'contrast: all ' + (pairs.length * 2 + iosPairs.length) + ' pairs pass')
+console.log(bad ? bad + ' pair(s) under target' : 'contrast: all ' + (pairs.length * 2 + studioPairs.length + desktopPairs.length) + ' pairs pass')
 process.exit(bad ? 1 : 0)

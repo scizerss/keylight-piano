@@ -213,7 +213,7 @@ test('Reduce Motion Results lights the last key once without starting rail or sc
   const rail = { keys: [{ pc: 0 }, { pc: 1 }, { pc: 2 }], showChord: (on, keys) => lit.push([on, ...keys]) }
   const classList = { contains: (value) => value === 'reduce-motion', add() {}, remove() {} }
   const playResults = vm.runInNewContext(source.replaceAll('export ', '') + 'playResults', {
-    IS_IOS: true, haptic() {}, document: { documentElement: { classList }, hidden: false, createElement: () => ({ setAttribute() {} }) },
+    STUDIO: true, haptic() {}, document: { documentElement: { classList }, hidden: false, createElement: () => ({ setAttribute() {} }) },
     getComputedStyle: () => ({ getPropertyValue: () => '' }), createKeyLight: () => rail,
     clearTimeout() {}, cancelAnimationFrame() {}, requestAnimationFrame: () => assert.fail('still results must not animate')
   })

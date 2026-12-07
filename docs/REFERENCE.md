@@ -51,7 +51,7 @@ Full videos with sound: [app tour (65 s)](https://github.com/scizerss/keylight-p
   numbers
 - 76 songs (19 easy ones and 57 advanced piano pieces), 5 lessons (Watch, Practise, Play), exercises in every key (major, natural and
   harmonic minor scales, five-finger patterns, arpeggios, I–IV–V–I chords), a Playground with
-  19 scales and live chord names, 4 arcade games, 3 note-reading games, stars, streaks and
+  19 scales and live chord names, 4 arcade games, 3 note-reading games, three-star ratings, streaks and
   achievements
 - Play with feeling: 8 instruments and the sustain pedal; on sustained sounds such as
   strings, press into a key to swell it and wiggle it for vibrato

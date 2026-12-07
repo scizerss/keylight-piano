@@ -11,10 +11,17 @@ export function matchUnits(units, query) {
 }
 
 // Move grouped help text out of the inset surface, keeping each group's footer together.
-export function moveSettingsFooters(root) {
+// trailingOnly (the desktop window): only the help that ends a group moves; help between rows stays beside the row it explains.
+export function moveSettingsFooters(root, { trailingOnly = false } = {}) {
   // Groups with an id are shown and hidden by the app (the TV card), so their footers stay inside them.
   for (const group of root.querySelectorAll('#screen-settings .settings-card > .kl-group:not([id])')) {
-    group.after(...group.querySelectorAll(':scope > p.cam-help'))
+    let help = [...group.querySelectorAll(':scope > p.cam-help')]
+    if (trailingOnly) {
+      const tail = []
+      for (let el = group.lastElementChild; el && el.matches('p.cam-help'); el = el.previousElementSibling) tail.unshift(el)
+      help = tail
+    }
+    if (help.length) group.after(...help)
   }
 }
 
@@ -36,7 +43,7 @@ export function mountSettingsSearch(root = document) {
       const own = hidden(card)
       const title = norm((card.querySelector('h3, summary') || {}).textContent)
       const groups = [...card.querySelectorAll(':scope > .kl-group')]
-      if (root.documentElement?.classList.contains('ios')) {
+      if (root.documentElement?.classList.contains('studio')) {
         for (const footer of card.querySelectorAll(':scope > p.cam-help')) footer.classList.toggle('s-off', !!q)
       }
       const all = !q || title.includes(q)

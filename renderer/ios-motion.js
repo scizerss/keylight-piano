@@ -1,10 +1,11 @@
-// Navigation motion for the iPhone/iPad app (Illuminated Studio A3, v3 P5). Presentation only; a no-op everywhere else.
+// Navigation motion for the Studio look (Illuminated Studio A3, v3 P5): iPhone, iPad, Mac and Windows. Presentation only; a no-op everywhere else.
+// The screen arrival and the segmented thumb run wherever the Studio look does (STUDIO); the back swipe and the sheet depth are the phone shell and stay IS_IOS.
 //   drill in (Course to a lesson, Practice to an exercise, a song to the player): the incoming screen slides 24px and fades in, 280ms
 //   back:  it slides in from -16px, 220ms; the iOS curve cubic-bezier(.32, .72, 0, 1) for both
 //   tabs:  a 120ms opacity fade, no slide
 //   reduced motion / reduced transparency stays calm: a 100ms fade
 // One Web Animation per screen, transform and opacity only (compositor), cancelled by the next one, so nothing stacks. The legacy
-// mScreenIn / mNavPop animations and the --sx tab slide are switched off under html.ios (ios.css, motion.js).
+// mScreenIn / mNavPop animations and the --sx tab slide are switched off under html.studio (studio.css, motion.js).
 //
 // P5, native-feeling navigation (all of it is a small hand-written stepper, no library):
 //   installBackSwipe(host)  an interactive back swipe from the left 24px edge on a phone. The current screen follows the finger 1:1,
@@ -14,7 +15,7 @@
 //   sheet depth             while a sheet is open the ACTIVE screen (never #app, so #nav and #ambient stay put) scales to .95 with
 //                           16px corners (340ms), and follows a sheet being dragged down (sheet-drag.js sets the sheet's transform).
 //   segmented controls      one thumb, equal-width segments, translateX only, and it can be scrubbed by dragging.
-import { IS_IOS } from './platform.js'
+import { IS_IOS, STUDIO } from './platform.js'
 
 const root = document.documentElement
 const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'
@@ -24,7 +25,7 @@ const running = new WeakMap()
 let skipOnce = false          // a back swipe already moved the screen: the next enterScreen must not play its slide again
 
 export function enterScreen(el, kind = 'tab') {
-  if (!IS_IOS || !el || typeof el.animate !== 'function' || still()) return null
+  if (!STUDIO || !el || typeof el.animate !== 'function' || still()) return null
   if (skipOnce) { skipOnce = false; running.get(el)?.cancel(); return null }
   running.get(el)?.cancel()
   let frames, duration, easing = EASE
@@ -214,7 +215,8 @@ function installSheetDepth() {
 }
 
 /* ---------------------------------------------------------------- segmented controls: one thumb, equal-width segments, translateX only */
-const SEGMENTS = '.song-segments, .seg:not(#tbType), .kl-seg'   // #tbType is a wrapping row of pill chips on a phone: it keeps its own look
+// #tbType is a wrapping row of pill chips on a phone: it keeps its own look. .song-segments is a real box only in the iPhone/iPad Songs header (the desktop keeps display: contents)
+const SEGMENTS = (IS_IOS ? '.song-segments, ' : '') + '.seg:not(#tbType), .kl-seg'
 const selected = (box) => box.querySelector('button.on, button[aria-selected="true"]')
 const segButtons = (box) => [...box.querySelectorAll(':scope > button')]
 function place(box, jump) {
@@ -282,14 +284,14 @@ function attach(box) {
   place(box, true)
 }
 export function scanSegments(scope = document) {
-  if (!IS_IOS) return
+  if (!STUDIO) return
   for (const box of scope.querySelectorAll(SEGMENTS)) attach(box)
 }
 
-if (IS_IOS) {
+if (STUDIO) {
   scanSegments()
   // a screen that mounts its segments later is picked up when it is shown
   new MutationObserver(() => { scanSegments(); for (const box of document.querySelectorAll('.has-thumb')) if (box.offsetWidth) place(box, true) })
     .observe(document.body, { attributes: true, attributeFilter: ['data-screen'] })
-  installSheetDepth()
 }
+if (IS_IOS) installSheetDepth()   // the sheet depth and the back swipe are the phone shell: they stay iOS only

@@ -1,0 +1,1369 @@
+/* Illuminated Studio: one stylesheet for the iPhone/iPad app, the Mac app and the Windows app (docs/DESIGN-ILLUMINATED-STUDIO.md).
+   index.html links it last, after paywall.css, and ios/scripts/bundle-renderer.sh checks it stays last, so the cascade is the one the iOS app had.
+   Every top-level rule sits under a tag comment, and scripts/test-studio-scope.js enforces the split:
+     LOOK    colour, surface, type, motion and layout of the look. Written as html.studio, which the desktop and iOS both carry.
+     SHELL   what only a phone or tablet needs: the safe area, the tab bar, sheets, 44px touch sizes, orientation, Dynamic Type. Written as html.ios.
+     DESKTOP the Mac and Windows refinements at the end, written as html.studio:not(.ios).
+   html.studio and html.ios are both (0,1,1), and iOS has both classes, so a LOOK rule moved here from html.ios cascades exactly as it did.
+   Layout fixes that need the real safe area: WKWebView can report env(safe-area-inset-*) as 0 on its first layout and after a
+   rotation, so the host also sets --kl-top/right/bottom/left (WebViewController.pushSafeArea) and every rule here uses the larger. */
+/* LOOK: the colour, surface, shadow and motion tokens. Safe-area variables are 0 on the desktop. */
+html.studio {
+  /* Illuminated Studio (docs/DESIGN-ILLUMINATED-STUDIO.md): ebony lacquer, ivory keys, and the only light is the music
+     (left hand cobalt, right hand amber). Mint is retired here; emerald and felt red are semantic only. */
+  --ebony: #0a0b0f;
+  --chassis: #14161d;
+  --raised: #1e212b;
+  --ivory: #f2efe8;
+  --stage-top: #0d0f15;
+  --stage-bottom: #07080b;
+  --key-bed: #07080c;
+  --key-white: #d9d3c7;
+  --key-white-off: #c2bbae;
+  --key-black: #15161d;
+  --key-black-scale: #262833;
+  --chrome: #0d0f15;
+  --chrome-raised: #14161d;
+  --chrome-line: rgba(242, 239, 232, .12);
+  --chrome-text: rgba(242, 239, 232, .92);
+  --chrome-muted: rgba(242, 239, 232, .72);
+  --chrome-ink: #f2efe8;
+  --play-glass: linear-gradient(180deg, rgba(28, 30, 38, .88), rgba(20, 22, 29, .86));
+  --bg: var(--ebony);
+  --bg-deep: #07080b;
+  --bg-dark: var(--ebony);
+  --surface: var(--chassis);
+  --surface-2: var(--raised);
+  --surface-3: #262a36;
+  --list: #0d0e13;
+  --pane: var(--surface);
+  --tooltip: var(--surface-2);
+  --onboarding: var(--bg);
+  --glass: rgba(20, 22, 29, .88);
+  --scrim: rgba(5, 6, 9, .68);
+  --line: rgba(242, 239, 232, .07);
+  --line-strong: rgba(242, 239, 232, .16);
+  --outline: rgba(242, 239, 232, .22);
+  --pane-line: var(--line);
+  --hover: rgba(242, 239, 232, .06);
+  --highlight: rgba(242, 239, 232, .04);
+  --text: var(--ivory);
+  --white: var(--ivory);
+  --muted: rgba(242, 239, 232, .66);
+  --faint: rgba(242, 239, 232, .56);
+  --ink: var(--ebony);
+  --mint: var(--ivory);
+  --mint-2: #c9c4b8;
+  --accent: var(--ivory);
+  --accent-rgb: 242, 239, 232;
+  --accent-hi: #ffffff;
+  --accent-2: #ffffff;
+  --accent-hover: #fbf9f4;
+  --accent-deep: #dad5c8;
+  --accent-night: var(--chassis);
+  --accent-soft: rgba(242, 239, 232, .10);
+  --accent-line: rgba(242, 239, 232, .30);
+  --accent-ink: var(--ebony);
+  --glow: rgba(0, 0, 0, .4);
+  --glow-soft: rgba(0, 0, 0, .2);
+  --glow-rgb: 0, 0, 0;
+  --glow-mint: 0 0 0 0 transparent;
+  --grad-accent: none;
+  --grad-accent-hi: none;
+  --focus-ring: 0 0 0 3px rgba(134, 182, 255, .55);
+  --ok: #3ec982;
+  --ok-rgb: 62, 201, 130;
+  --bad: #e0585f;
+  --felt: #d94f57;
+  --alert-text: #f08a91;
+  --info: var(--left);
+  --star: #ffb866;
+  --star-off: rgba(242, 239, 232, .16);
+  --switch-on: #3ec982;
+  --control-outline: #7c7f88;
+  --e1: inset 0 1px 0 rgba(242, 239, 232, .08);
+  --card-edge: inset 0 0 0 1px var(--line), inset 0 1px 0 rgba(242, 239, 232, .08);
+  --key-grain: url("data:image/png;base64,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");
+  --title-serif: "New York", ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --serif: var(--font);
+  --press: 90ms cubic-bezier(.2, 0, 0, 1);
+  --sheet-in: 340ms cubic-bezier(.32, .72, 0, 1);
+  --sheet-out: 220ms cubic-bezier(.4, 0, 1, 1);
+  --sat: max(env(safe-area-inset-top, 0px), var(--kl-top, 0px));
+  --sar: max(env(safe-area-inset-right, 0px), var(--kl-right, 0px));
+  --sab: max(env(safe-area-inset-bottom, 0px), var(--kl-bottom, 0px));
+  --sal: max(env(safe-area-inset-left, 0px), var(--kl-left, 0px));
+}
+/* SHELL: the iPhone/iPad type scale (17px body, Dynamic Type); the desktop keeps the 14px mouse scale in tokens.css */
+html.ios {
+  --fs-display-0: 34px;
+  --fs-title-0: 22px;
+  --fs-headline-0: 17px;
+  --fs-body-0: 17px;
+  --fs-sub-0: 15px;
+  --fs-caption-0: 13px;
+  --fs-hero-0: 34px;
+  --fs-display: calc(var(--fs-display-0) * var(--ts));
+  --fs-title: calc(var(--fs-title-0) * var(--ts));
+  --fs-headline: calc(var(--fs-headline-0) * var(--ts));
+  --fs-body: calc(var(--fs-body-0) * var(--ts));
+  --fs-sub: calc(var(--fs-sub-0) * var(--ts));
+  --fs-caption: calc(var(--fs-caption-0) * var(--ts));
+  --fs-hero: calc(var(--fs-hero-0) * var(--ts));
+}
+
+/* SHELL: safe area, tab bar column, dialog sheets and onboarding insets */
+/* the shell: the page starts below the status bar / Dynamic Island, and the tab bar clears the home indicator */
+html.ios #app { padding-top: var(--sat); }
+html.ios body[data-screen="play"] #app { padding-left: var(--sal); padding-right: var(--sar); }
+
+/* a phone on its side (and iPad): the tab bar is a column down the left edge (tokens.css); the grid starts after the safe area */
+html.ios #app { padding-left: var(--sal); padding-right: var(--sar); }
+
+/* dialogs and the first-run setup stay clear of the status bar and home indicator */
+@media (min-width: 700px) {
+  html.ios dialog[open] {
+    max-height: calc(100dvh - 24px - var(--sat) - var(--sab));
+    margin-top: calc(12px + var(--sat)); margin-bottom: calc(12px + var(--sab));
+  }
+}
+/* iPhone: dialogs are bottom sheets (tokens.css); the grabber sits below the status bar, the content above the home indicator */
+@media (max-width: 699px) {
+  html.ios dialog[open]:not(.confirm-dialog) { margin: auto 0 0; max-height: calc(100dvh - var(--sat) - 12px); }
+  html.ios .confirm-dialog[open] { margin: auto; max-height: calc(100dvh - 48px - var(--sat) - var(--sab)); }
+}
+/* the bottom inset is padded inside the pinned button bar, not on #onboarding: padding the layer left a strip of its gradient under
+   the bar's solid fill, a band of a different colour over the home indicator */
+html.ios #onboarding { padding: var(--sat) var(--sar) 0 var(--sal); }
+html.ios #onboarding .ob-actions { padding-bottom: calc(var(--s4) + var(--sab)); }
+
+/* the Settings jump chips stay put under the status bar while the page scrolls; page text must not show through them */
+/* LOOK: the Settings jump chips background */
+html.studio .settings-jump { background: var(--bg); }
+/* SHELL: the first-tap :hover fix and the import sheet insets */
+
+/* Scales & chords: the type pills are styled in practice/practice.css (v2 chips, 44px), not here */
+
+/* the setup (onboarding.css) centres its own column on every size: no iPad override here */
+
+/* taps: on a touch screen the first tap on a tile used to be spent on :hover (it lifts, grows a shadow and fades one in), and WebKit
+   then treats the tap as "content changed" and does not send the click: the second tap was needed. Nothing hover-only on touch. */
+@media (hover: none) {
+  html.ios .cover-tile:hover, html.ios .lesson-tile:not(.locked):hover, html.ios .game-card:hover, html.ios .explore-card:hover,
+  html.ios .lesson-tile:hover, html.ios .primary:hover:not(:disabled), html.ios .ghost:hover:not(:disabled), html.ios .mini-btn:hover:not(:disabled),
+  html.ios .chips button:hover, html.ios .chip-btn:hover, html.ios .settings-jump button:hover, html.ios .tonics button:hover, html.ios .cr-opt:hover { transform: none; }
+  html.ios .cover-tile:hover::before, html.ios .lesson-tile:not(.locked):hover::before, html.ios .game-card:hover::before, html.ios .explore-card:hover::before { opacity: 0; }
+}
+
+/* Keep the import sheet clear of the status bar and the landscape side insets. */
+html.ios #importSheet { padding-inline: var(--sal) var(--sar); }
+@media (max-width: 699px) {
+  html.ios #importSheet .sheet { max-height: min(92dvh, calc(100dvh - var(--sat) - var(--s3))); }
+}
+@media (min-width: 700px) {
+  html.ios #importSheet .sheet { max-height: calc(100dvh - 48px - var(--sat) - var(--sab)); }
+}
+
+/* LOOK: the page: ebony lacquer, a sheen, a little grain */
+/* Neutral chrome and scalable system type. */
+/* the page: ebony lacquer, a soft sheen from above, a little grain (all static; the grain and the ambient light are off in Lite and reduced transparency) */
+html.studio body { background: transparent; }   /* the page colour is on <html>; an opaque body would hide the layers painted behind it */
+html.studio body::before {
+  background:
+    var(--key-grain) 0 0 / 128px 128px repeat,
+    radial-gradient(120% 38% at 50% -10%, rgba(242, 239, 232, .055), rgba(242, 239, 232, .015) 45%, transparent 72%),
+    linear-gradient(180deg, #101219 0%, #0a0b0f 48%, #07080b 100%);
+  animation: none;
+}
+html.studio .greeting { font-weight: 700; }
+/* SHELL: Dynamic Type sizes of the welcome and the title */
+html.ios body:not(.scrolled):not([data-screen="play"]) #title { font-size: var(--fs-display); }
+html.ios #onboarding .ob-step-title { font-size: var(--fs-title); }
+html.ios #onboarding[data-step="welcome"] .ob-step-title { font-size: var(--fs-display); }
+html.ios #onboarding .ob-note-chip small { font-size: calc(13px * min(var(--ts), 1.2)); }
+html.ios #onboarding .ob-note-chip b { font-size: calc(30px * min(var(--ts), 1.2)); font-weight: 700; }
+html.ios #onboarding .kb-opt .kb-glyph b { font-size: calc(22px * min(var(--ts), 1.2)); }
+
+/* LOOK: badges on tiles, the connection banner, Lite */
+html.studio :is(.lib-dots, .lib-flag, .lib-len) { background: rgba(0, 0, 0, .82); }
+html.studio .lib-tile :is(.heart, .lib-del)::before { background: rgba(0, 0, 0, .72); }
+html.studio .lib-tile .lib-del:hover::before { background: var(--bad); }
+html.studio #connBanner { background: var(--glass); }
+html.studio.fx-lite {
+  --glass: var(--pane);
+}
+/* SHELL: Lite drops the tab bar glass */
+html.ios.fx-lite #nav { background: var(--pane); box-shadow: none; }
+/* LOOK: Lite drops the glass */
+html.studio.fx-lite .cr-hero { background: var(--pane); box-shadow: none; }
+html.studio.fx-lite .settings-jump::before { background: none; }
+html.studio.fx-lite #importSheet, html.studio.fx-lite .guided, html.studio.fx-lite .support-dialog::backdrop, html.studio.fx-lite .ed::backdrop { background: var(--scrim); }
+@media (prefers-reduced-transparency: reduce) {
+  html.studio { --glass: var(--pane); --glass-blur: none; }
+}
+@media (prefers-contrast: more) {
+  html.studio { --muted: rgba(235, 235, 245, .9); --faint: rgba(235, 235, 245, .82); --line: rgba(255, 255, 255, .28); }
+}
+
+/* LOOK: filled primary actions, tinted alternatives, gray utilities and plain links */
+/* Filled primary actions, tinted alternatives, gray utilities and plain links. */
+html.studio :is(.primary, .ghost, .mini-btn, .link):not(#importSheet *) {
+  font-weight: 600;
+}
+/* SHELL: touch size */
+html.ios :is(.primary, .ghost, .mini-btn, .link):not(#importSheet *) { min-height: 44px; }
+/* SHELL: type scale on the buttons */
+html.ios :is(.primary, .ghost):not(#importSheet *) { font-size: var(--fs-headline); }
+/* LOOK: tinted ghost, gray mini buttons */
+html.studio .ghost:not(:is(.danger, :disabled, #importSheet *)) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+html.studio .ghost:not(:is(.danger, :disabled, #importSheet *)):hover { background: rgba(var(--accent-rgb), .16); }
+html.studio :is(.mini-btn, .chip-btn):not(:is(.is-primary, .danger, .on, #importSheet *)) { box-shadow: none; }
+/* SHELL: touch size of the hero, sheet and results actions */
+html.ios :is(.hero-actions, .fs-foot, .results-actions) :is(.primary, .ghost),
+html.ios #screen-home .hero-actions :is(.primary, .ghost) { height: auto; min-height: 50px; }
+/* LOOK: switch and results ring */
+html.studio .setting input[type="checkbox"] { box-shadow: inset 0 0 0 1px var(--control-outline); }
+html.studio .setting input[type="checkbox"]:checked { background: var(--switch-on); box-shadow: none; }
+html.studio #results .ring-fg.glow, html.studio #results.is-best .results-ring { filter: none; }
+/* SHELL: a phone on its side */
+@media (max-height: 520px) and (orientation: landscape) {
+  html.ios #results .results-actions .primary { min-height: 46px; font-size: var(--fs-body); }
+  html.ios #results .results-actions .ghost { min-height: 44px; font-size: var(--fs-sub); }
+}
+
+/* LOOK: the welcome: one run of light along the keys, the key mark, the call to action on the chassis */
+html.studio #onboarding { --ob-left: var(--left); --ob-right: var(--right); background: var(--onboarding); }
+html.studio #onboarding .ob-keys { box-shadow: inset 0 1px 0 var(--line); }
+/* the welcome: nothing loops. The first time, light runs along the keys once (app.js setupIntro adds .intro for under 1.0s, a tap ends it) and
+   the three middle keys stay lit, the Keylight mark; every later visit shows the mark at rest. */
+html.studio #onboarding .ob-rain { display: none; }
+html.studio #onboarding[data-step="welcome"] .ob-keys i { animation: none; }
+html.studio #onboarding[data-step="welcome"] .ob-keys i:is(.mk-l, .mk-r) { transform: translateY(2px); }
+html.studio #onboarding[data-step="welcome"] .ob-keys i.mk-l::before { opacity: .95; }
+html.studio #onboarding[data-step="welcome"] .ob-keys i.mk-r::before { opacity: .95; background: radial-gradient(60% 70% at 50% 100%, var(--ob-right), transparent 72%); }
+html.studio #onboarding.intro .ob-keys i::before { animation: ob-run 360ms cubic-bezier(.22, 1, .36, 1) calc(var(--i, 0) * var(--step, 30ms)) both; }
+html.studio #onboarding.intro .ob-keys i.hr:not(.mk-l)::before { background: radial-gradient(60% 70% at 50% 100%, var(--ob-right), transparent 72%); }
+html.studio #onboarding.intro .ob-keys i:is(.mk-l, .mk-r)::before { animation-name: ob-run-hold; }
+@keyframes ob-run { 0% { opacity: 0; } 30% { opacity: .8; } 100% { opacity: 0; } }
+@keyframes ob-run-hold { 0% { opacity: 0; } 30% { opacity: .85; } 100% { opacity: .95; } }
+@media (prefers-reduced-motion: reduce) { html.studio #onboarding.intro .ob-keys i::before { animation: none; } }
+html.studio.reduce-motion #onboarding.intro .ob-keys i::before, html.studio.shot #onboarding.intro .ob-keys i::before { animation: none; }
+/* P9 the call to action sits on the instrument's chassis: a lip of the same lacquer as the key bed above it, not a fade into the page */
+html.studio #onboarding .ob-actions { background: var(--chassis); border-radius: 18px 18px 0 0; box-shadow: inset 0 1px 0 rgba(242, 239, 232, .08); margin-top: var(--s3); }
+html.studio #onboarding .ob-rain i.l { box-shadow: 0 0 24px rgba(134, 182, 255, .7); }
+html.studio #onboarding .ob-side-pick { background: var(--left-soft); }
+/* SHELL: touch size of the goal chips */
+html.ios #onboarding .ob-goal-chips button, html.ios .hg-skip { min-height: 44px; }
+/* LOOK: reduced motion: no screen or sheet animation */
+html.studio.reduce-motion :is(#onboarding .ob-card.enter, .screen, .cr-sheet, .guided-panel, .lib-filters, .hud-actions, dialog[open]) { animation-name: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  html.studio :is(.screen, .cr-sheet, .guided-panel, .lib-filters, .hud-actions, dialog[open]) { animation-name: none !important; }
+}
+
+/* SHELL: the tab bar and its glyphs */
+/* Navigation glyphs. The outline and fill share the same 24px box. */
+html.ios #nav button > svg:not(.ios-tab-icon),
+html.ios :is(#kbStatus, #btnView) use:not(.ios-symbol) { display: none; }
+html.ios #nav button .ios-tab-icon { display: block; width: 24px; height: 24px; }
+/* outline and fill are both drawn and swap by opacity, 140ms: a crossfade, no path morph */
+html.ios #nav button .ios-tab-icon use { transition: opacity 140ms linear; }
+html.ios #nav button .ios-tab-icon use:not(.ios-tab-fill) { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; opacity: 1; }
+html.ios #nav button .ios-tab-icon .ios-tab-fill { fill: currentColor; stroke: none; opacity: 0; }
+html.ios #nav button.on .ios-tab-icon use:not(.ios-tab-fill) { opacity: 0; }
+html.ios #nav button.on .ios-tab-icon .ios-tab-fill { opacity: 1; }
+html.ios #nav button.on .ios-tab-icon { fill-opacity: 1; }   /* tokens.css tints the desktop's active icon at .18; the iOS filled glyph is solid */
+@media (prefers-reduced-motion: reduce) { html.ios #nav button .ios-tab-icon use { transition-duration: 0s; } }
+html.ios.reduce-motion #nav button .ios-tab-icon use, html.ios.shot #nav button .ios-tab-icon use { transition: none; }
+html.ios #nav button { min-height: 44px; }
+@media (max-width: 699px) and (orientation: portrait), (max-width: 699px) and (min-height: 601px) {
+  html.ios #nav button { justify-content: center; padding: 4px 2px; }
+  html.ios #nav { border-top: .5px solid var(--line); }
+}
+@media (min-width: 700px), (max-height: 600px) and (orientation: landscape) {
+  html.ios #nav { background: var(--list); border-right: .5px solid var(--line); }
+}
+
+/* SHELL: Songs on iPhone/iPad: one title row, a search field, two sets of filters */
+/* Songs uses one title row, a search field, then the two sets of filters. */
+html.ios body[data-screen="search"] #topbar {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: var(--s2);
+  padding-bottom: var(--s2);
+}
+html.ios body[data-screen="search"] .top-left { grid-column: 1; grid-row: 1; }
+html.ios body[data-screen="search"] .top-actions { grid-column: 2; grid-row: 1; }
+html.ios body[data-screen="search"] .top-search {
+  grid-column: 1 / -1; grid-row: 2; position: static; transform: none; width: 100%;
+}
+html.ios body[data-screen="search"] .search-wrap { background: var(--surface-2); border-radius: var(--r-sm); }
+html.ios body[data-screen="search"] #screen-search.screen { padding-top: var(--s2); }
+html.ios body[data-screen="search"] #openImport:not(.hidden) {
+  display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; flex: none;
+  background: var(--accent-soft); color: var(--accent); border-radius: 50%; padding: 0; margin: 0; box-shadow: none;
+}
+html.ios body:not([data-screen="search"]) #openImport { display: none; }
+html.ios #openImport :is(.lib-add-txt, .lib-add-chev) { display: none; }
+html.ios #openImport .lib-add-ico { background: none; color: inherit; }
+html.ios #searchChips {
+  display: flex; flex-direction: column; gap: var(--s2); padding: 0; margin: 0;
+  overflow: visible; -webkit-mask-image: none; mask-image: none;
+}
+html.ios #searchChips .song-segments {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px;
+  border-radius: var(--r-sm); background: var(--surface);
+}
+html.ios #searchChips .song-segments button {
+  height: auto; min-height: 44px; padding: 4px; justify-content: center;
+  border-radius: var(--r-xs); font-size: var(--fs-sub); background: transparent;
+  color: var(--muted); box-shadow: none; white-space: normal; overflow-wrap: anywhere;
+}
+html.ios #searchChips .song-segments button.on { background: var(--surface-3); color: var(--text); font-weight: 700; }
+html.ios #searchChips .song-shortcuts { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+html.ios #searchChips .song-shortcuts button:not(.hidden) { min-height: 44px; min-width: 44px; font-size: var(--fs-caption); }
+html.ios #searchChips #openFilters:not(.hidden) { display: inline-flex; width: auto; padding: 0 var(--s3); }
+html.ios #openFilters span:not(.lib-badge) { position: static; width: auto; height: auto; clip-path: none; }
+html.ios #libBrowse:not(.hidden) {
+  display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; padding: 4px;
+}
+html.ios #libBrowse :is(.lb-sect, .lb-row) { display: contents; }
+html.ios #libBrowse .kl-caption { display: none; }
+html.ios #libBrowse button { flex: none; min-height: 44px; }
+html.ios .lib-meta :is(#sortBtn, .lib-view button) { min-width: 44px; min-height: 44px; }
+@media (max-width: 699px) and (orientation: portrait), (max-width: 699px) and (min-height: 601px) {
+  html.ios body.scrolled[data-screen="search"] .titles {
+    position: absolute; inset: 0 max(104px, 27%) auto; min-height: 44px; display: grid; place-items: center;
+    padding: 0; pointer-events: none;
+  }
+}
+
+/* Settings values, dividers, and footers follow the inset groups. */
+/* LOOK: Settings values, dividers and footers */
+html.studio #screen-settings .kl-group { box-shadow: none; }
+html.studio #screen-settings .kl-group > :is(.setting, .setting-row, .kl-row) {
+  position: relative; height: auto; gap: var(--s2); border: 0; box-shadow: none;
+}
+/* SHELL: touch size */
+html.ios #screen-settings .kl-group > :is(.setting, .setting-row, .kl-row) { min-height: 52px; }
+/* LOOK: Settings dividers, selects and sliders */
+html.studio #screen-settings .kl-group > :not(.hidden, .s-off, [hidden], [aria-hidden="true"]) ~
+  :is(.setting, .setting-row, .kl-row):not(.hidden, .s-off, [hidden], [aria-hidden="true"])::before {
+  content: ""; position: absolute; inset: 0 var(--s4) auto; height: .5px; background: var(--line); pointer-events: none;
+}
+html.studio #screen-settings .settings-card > p.cam-help {
+  color: var(--muted); font-size: var(--fs-caption); margin: var(--s1) var(--s4) var(--s4);
+}
+html.studio #screen-settings .setting select {
+  appearance: none; color: var(--muted); text-align: right; text-align-last: right;
+  padding: 4px 22px 4px 4px; border-radius: var(--r-xs); box-shadow: none;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 16'%3E%3Cpath d='m3 6 3-3 3 3m-6 4 3 3 3-3' fill='none' stroke='%23b8b8bf' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 3px center / 12px 16px no-repeat;
+}
+/* SHELL: touch size */
+html.ios #screen-settings .setting select { min-height: 44px; }
+/* LOOK: Settings range sliders */
+html.studio #screen-settings input[type="range"] {
+  appearance: none; max-width: 100%; background: none; margin: 0;
+}
+/* SHELL: touch size */
+html.ios #screen-settings input[type="range"] { min-height: 44px; }
+/* LOOK: Settings range slider track and thumb */
+html.studio #screen-settings input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; background: var(--control-outline); border-radius: var(--r-pill);
+}
+html.studio #screen-settings input[type="range"]::-webkit-slider-thumb {
+  appearance: none; width: 26px; height: 26px; margin-top: -11px;
+  border: 0; border-radius: 50%; background: var(--text);
+}
+html.studio #screen-settings :is(.reminder-controls, .range-wrap) { max-width: 100%; }
+html.studio #reminderTime { color: var(--text); background: var(--surface-2); }
+/* SHELL: touch size */
+html.ios #reminderTime { min-height: 44px; }
+/* SHELL: big text in Settings */
+html.ios.ts-large #screen-settings .setting { align-items: flex-start; }
+html.ios.ts-large #screen-settings .setting select { max-width: 100%; }
+/* LOOK: Settings rows wrap long words */
+html.studio #screen-settings :is(.setting-row, .setting-text, .setting) { overflow-wrap: anywhere; }
+
+/* SHELL: touch drag starts at the sheet header */
+/* Touch drag starts at the header. The body of a sheet can still scroll. */
+@media (max-width: 699px) {
+  html.ios dialog[open]:not(.confirm-dialog) > :is(.kl-dlg-head, .diagnostics-heading, .ds-head, header, h2),
+  html.ios #importSheet .kl-dlg-head,
+  html.ios :is(.fs-head, .hud-sheet-head, .guided-head, .cr-sheet-t) {
+    touch-action: none; -webkit-user-select: none; user-select: none;
+  }
+  html.ios body.filters-open #filterBar:not(.hidden),
+  html.ios body[data-screen="play"].hud-more .hud-actions.play-only,
+  html.ios .guided-panel, html.ios #importSheet .sheet { animation-fill-mode: backwards; }
+  html.ios .sheet-dragging { transition: none !important; }
+}
+
+/* LOOK: Home: the greeting and its actions share row one */
+/* Home: the greeting and its actions share row one, the subtitle spans row two. */
+html.studio #screen-home:not(.hidden) :is(.hero, .home-today) { animation: none; }
+html.studio #screen-home .home-head {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto;
+  gap: var(--s2); padding: 0;
+}
+html.studio #screen-home .home-greet { display: contents; }
+html.studio #screen-home .greeting { grid-area: 1 / 1; overflow-wrap: anywhere; }
+html.studio #screen-home .home-acts { grid-area: 1 / 2; position: static; }
+html.studio #screen-home .home-head .greeting-sub { grid-area: 2 / 1 / 3 / -1; margin: 0; max-width: 60ch; }
+html.studio #screen-home .hero-actions { align-items: stretch; }
+/* SHELL: Home on a phone */
+@media (max-width: 699px) and (orientation: portrait), (max-width: 699px) and (min-height: 601px) {
+  html.ios #screen-home .home-head { grid-template-columns: minmax(0, 1fr) auto 44px; }
+}
+
+/* SHELL: Course and exercise use the navigation bar Back on iPhone/iPad */
+/* Course subpages and exercises use the navigation bar's existing Back action. */
+html.ios body[data-screen="course"]:has(#screen-course[data-view]:not([data-view="map"])) #topbar,
+html.ios body[data-screen="exercise"] #topbar { align-items: center; }
+html.ios body[data-screen="course"]:has(#screen-course:is([data-view="lesson"], [data-view="exam"], [data-view="theory"])) #topbar .titles,
+html.ios body[data-screen="exercise"] #topbar .titles,
+html.ios #screen-course:is([data-view="lesson"], [data-view="exam"], [data-view="theory"]) .cr-back,
+html.ios #screen-exercise .cr-back { display: none; }
+html.ios body[data-screen="course"]:has(#screen-course:is([data-view="lesson"], [data-view="exam"], [data-view="theory"])) #back,
+html.ios body[data-screen="exercise"] #back {
+  display: inline-flex; gap: var(--s1); align-items: center; justify-content: center;
+  width: auto; min-width: 44px; min-height: 44px; padding: 0 var(--s3) 0 var(--s2);
+  border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent);
+  font-size: var(--fs-sub); font-weight: 600;
+}
+html.ios #back svg { flex: none; }
+html.ios body[data-screen="course"]:has(#screen-course:is([data-view="lesson"], [data-view="exam"], [data-view="theory"])) #back .ios-course-back,
+html.ios body[data-screen="exercise"] #back .ios-exercise-back { display: inline; }
+html.ios body[data-screen="course"] #screen-course:is([data-view="lesson"], [data-view="exam"], [data-view="theory"]),
+html.ios body[data-screen="exercise"] #screen-exercise { padding-top: var(--s2) !important; }
+
+/* LOOK: Player TV look: ebony stage, charcoal glass HUD, console bottom bar, ivory Play pill, amber Wait */
+/* Player in Illuminated Studio (TV look): ebony stage, charcoal glass HUD, console bottom bar, ivory Play pill, amber active Wait. */
+html.studio body[data-screen="play"] {
+  background: var(--stage-bottom);
+  --muted: rgba(242, 239, 232, .72);
+  --faint: rgba(242, 239, 232, .72);
+  --hud-pill: rgba(20, 22, 29, .86);
+  --hud-pill-blur: blur(16px);
+}
+html.studio body[data-screen="play"] .hand-legend.is-quiet { visibility: hidden; }
+html.studio body[data-screen="play"] .titles { flex: 0 1 auto; }
+html.studio body[data-screen="play"] #topbar {
+  background: linear-gradient(180deg, rgba(20, 22, 29, .86), rgba(13, 15, 21, .55) 58%, transparent);
+}
+html.studio body[data-screen="play"] .sheet-strip::before {
+  background: var(--hud-pill);
+  border: 1px solid var(--chrome-line);
+}
+html.studio body[data-screen="play"] .toast {
+  background: var(--hud-pill);
+  -webkit-backdrop-filter: var(--hud-pill-blur); backdrop-filter: var(--hud-pill-blur);
+  box-shadow: inset 0 0 0 1px rgba(242, 239, 232, .12), 0 10px 26px rgba(0, 0, 0, .48);
+}
+html.studio body[data-screen="play"] :is(#back, #hudMore),
+html.studio body[data-screen="play"] :is(.hudbtn:not(.on), .speed-track:not(.open), .score-float, .hand-legend, .hand-intro, .arm-pill) {
+  background-color: var(--hud-pill);
+  box-shadow: inset 0 0 0 1px rgba(242, 239, 232, .12);
+  -webkit-backdrop-filter: var(--hud-pill-blur); backdrop-filter: var(--hud-pill-blur);
+}
+html.studio body[data-screen="play"] .hand-legend {
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+}
+html.studio body[data-screen="play"]:not(.tv-on) .hand-intro {
+  top: calc(var(--sat, 0px) + 100px);
+}
+@media (min-height: 521px) {
+  html.studio body[data-screen="play"]:has(.hand-intro.show) .toast {
+    top: calc(var(--sat, 0px) + 150px);
+  }
+}
+/* SHELL: a short phone window */
+@media (max-height: 520px) {
+  html.ios body[data-screen="play"]:not(.tv-on) .hand-intro {
+    top: calc(var(--sat, 0px) + 94px);
+  }
+}
+/* LOOK: Player TV look */
+html.studio body[data-screen="play"] :is(.hl-left, .hi-left) i { background: var(--left); }
+html.studio body[data-screen="play"] :is(.hl-right, .hi-right) i { background: var(--right); }
+html.studio body[data-screen="play"] .arm-pill {
+  box-shadow: inset 0 0 0 1px rgba(255, 138, 61, .5), 0 6px 20px rgba(0, 0, 0, .4);
+}
+html.studio.reduce-motion body[data-screen="play"] .arm-pill,
+html.studio.shot body[data-screen="play"] .arm-pill { animation: none; }
+html.studio body[data-screen="play"] .speed-track.compact.open {
+  background: var(--chassis);
+  box-shadow: inset 0 0 0 1px rgba(242, 239, 232, .14), var(--e3);
+}
+html.studio body[data-screen="play"] .speed-track button[data-speed="wait"].on,
+html.studio body[data-screen="play"] .speed-track.compact.open button[data-speed="wait"].on {
+  background: var(--right);
+  color: var(--ink);
+  box-shadow: none;
+  font-weight: 650;
+}
+html.studio body[data-screen="play"] #speedTrack.compact:not(.open):has(button[data-speed="wait"].on) {
+  background-color: var(--right);
+  box-shadow: none;
+}
+html.studio body[data-screen="play"] #speedTrack.compact:not(.open) button[data-speed="wait"].on {
+  background: transparent;
+  color: var(--ink);
+}
+html.studio body[data-screen="play"] #speedTrack.compact:not(.open) button[data-speed="wait"].on::after {
+  border-color: var(--ink);
+}
+html.studio body[data-screen="play"] .fp-bar label { color: var(--muted); }
+html.studio body[data-screen="play"] .fp-bar select {
+  background-color: var(--hud-pill);
+  color: var(--ivory);
+  box-shadow: inset 0 0 0 1px rgba(242, 239, 232, .14);
+}
+html.studio body[data-screen="play"] .player-bottom,
+html.studio body.tv-on[data-screen="play"] .player-bottom,
+html.studio body.tv-on[data-screen="play"].hud-idle .player-bottom {
+  background: linear-gradient(180deg, #24252b, #16171c);
+  border-top: 0;
+  box-shadow: inset 0 1px 0 rgba(242, 239, 232, .18);
+}
+html.studio body.stage-follows[data-screen="play"]:not(.tv-on).hud-idle .player-bottom {
+  background: transparent;
+  box-shadow: none;
+}
+/* LOOK: Player TV look: the transport. The HUD heights here (play, edit, guided: 44px) are on purpose: one console on every screen, and a good mouse target too */
+html.studio body[data-screen="play"]:not(.tv-on) .play-btn {
+  width: 58px;
+  height: 44px;
+  border-radius: var(--r-pill);
+  background: var(--ivory);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 8px rgba(0, 0, 0, .42);
+}
+html.studio body[data-screen="play"]:not(.tv-on) .play-btn:active {
+  background: var(--accent-deep);
+  transform: scale(.96);
+}
+html.studio body[data-screen="play"]:not(.tv-on) :is(#editSong, .guided-btn) {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: #14161d;
+  color: var(--ivory);
+  font-size: var(--fs-sub);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(242, 239, 232, .14);
+}
+html.studio body[data-screen="play"]:not(.tv-on) :is(#editSong, .guided-btn):hover { background: #1e212b; }
+html.studio body[data-screen="play"]:not(.tv-on) :is(#editSong, .guided-btn):active { background: #262a36; }
+html.studio body.tv-on[data-screen="play"] #btnPlay {
+  box-shadow: inset 0 1px 0 #fff, 0 2px 10px rgba(0, 0, 0, .45);
+}
+html.studio body.tv-on[data-screen="play"] .tv-extra {
+  background: #14161d;
+  color: var(--ivory);
+  box-shadow: inset 0 0 0 1px rgba(242, 239, 232, .14);
+}
+html.studio body.tv-on[data-screen="play"] .tv-extra:active { background: #262a36; }
+html.studio body.tv-on[data-screen="play"] .tv-extra[aria-pressed="true"] {
+  background: var(--ivory);
+  color: var(--ink);
+  box-shadow: none;
+}
+html.studio body.tv-on[data-screen="play"] #tvWait[aria-pressed="true"] {
+  background: var(--right);
+  color: var(--ink);
+  box-shadow: none;
+}
+html.studio.fx-lite body[data-screen="play"] { --hud-pill: #14161d; --hud-pill-blur: none; }
+@media (prefers-reduced-transparency: reduce) {
+  html.studio body[data-screen="play"] { --hud-pill: #14161d; --hud-pill-blur: none; }
+}
+html.studio body.tv-on[data-screen="play"]:not(.hud-more) :is(#btnHands, #btnView, #btnLoop) { display: none; }
+html.studio body.tv-on[data-screen="play"] #tvChip { flex: none; }
+html.studio body.tv-on[data-screen="play"] #topbar { flex-wrap: nowrap; }
+
+/* LOOK: exercise layout: the keyboard at the bottom, the actions directly above it */
+/* Keep the keyboard at the bottom and the exercise actions directly above it. */
+html.studio #screen-exercise { padding-bottom: max(var(--s4), var(--sab)); }
+html.studio #screen-exercise :is(.ex-page, .ex-card, .ex-stage) {
+  display: flex; flex-direction: column; min-height: 0;
+}
+html.studio #screen-exercise .ex-page { min-height: 100%; }
+html.studio #screen-exercise :is(.ex-card, .ex-stage) { flex: 1 0 auto; }
+html.studio #screen-exercise .ex-prog {
+  appearance: none; flex: none; width: 100%; height: 5px; border: 0;
+  border-radius: var(--r-pill); overflow: hidden; background: var(--surface-3);
+}
+html.studio #screen-exercise .ex-prog::-webkit-progress-bar { background: var(--surface-3); }
+html.studio #screen-exercise .ex-prog::-webkit-progress-value { background: var(--accent); border-radius: var(--r-pill); }
+html.studio #screen-exercise .ex-card .ex-acts:not(:empty) {
+  position: static; margin: var(--s3) 0; padding: 0; background: none; box-shadow: none;
+}
+html.studio #screen-exercise .ex-stage:has(> .ex-pad) > .ex-acts:not(:empty),
+html.studio #screen-exercise .ex-stage:has(> .ex-acts:empty) > .ex-pad { margin-top: auto; }
+html.studio #screen-exercise .ex-stage:has(.ex-result) > .ex-acts:not(:empty) {
+  position: sticky; bottom: 0; z-index: 5; margin-top: auto; padding-block: var(--s3) max(var(--s3), var(--sab));
+  background: var(--surface);
+}
+html.studio #screen-exercise .ex-hint { margin-bottom: var(--s4); }
+html.studio #screen-exercise .ex-pad { flex: none; }
+html.studio #screen-exercise .ex-chip { height: auto; min-height: 32px; }
+html.studio #screen-exercise .er-prompt { font-size: var(--fs-title); }
+
+/* SHELL: big text: titles and controls grow instead of clipping */
+/* Big text: titles and controls grow with the text size instead of clipping or breaking inside words. */
+html.ios #screen-home .greeting { font-size: calc(var(--fs-display-0) * min(var(--ts), 1.3)); overflow-wrap: break-word; }
+html.ios .cr-title { font-size: calc(30px * min(var(--ts), 1.4)); }
+html.ios .btn-l { height: auto; min-height: 52px; padding-block: var(--s2); }
+html.ios.ts-large :is(.primary, .ghost, .mini-btn):not(#importSheet *) { height: auto; }
+html.ios.ts-large .lib-meta { flex-wrap: wrap; }
+html.ios #screen-settings .setting select { font-size: var(--fs-body); }
+html.ios #screen-exercise .ex-title { padding: 0; }
+
+/* LOOK: reduced motion: the welcome notes sit still */
+/* Reduced motion: the welcome notes sit still where they would fall, instead of vanishing with their opacity:0 start. */
+html.studio.reduce-motion #onboarding .ob-rain i { animation: none !important; opacity: .9; top: 20%; }
+html.studio.reduce-motion #onboarding .ob-rain i:nth-child(2n) { top: 42%; }
+html.studio.reduce-motion #onboarding .ob-rain i:nth-child(3n) { top: 62%; }
+@media (prefers-reduced-motion: reduce) {
+  html.studio #onboarding .ob-rain i { animation: none !important; opacity: .9; top: 20%; }
+  html.studio #onboarding .ob-rain i:nth-child(2n) { top: 42%; }
+  html.studio #onboarding .ob-rain i:nth-child(3n) { top: 62%; }
+}
+
+
+/* ======================================================================================================================
+   Illuminated Studio (docs/DESIGN-ILLUMINATED-STUDIO.md): surfaces, type, Home, the song tile, lit keys and motion.
+   The light is the music: cobalt (left hand) and amber (right hand) appear only as light. Everything else is ebony and ivory.
+   ====================================================================================================================== */
+/* LOOK: tokens, focus ring and the page in Lite and reduced transparency */
+html.studio { --d-slow: 340ms; --ease-sheet: cubic-bezier(.32, .72, 0, 1); }
+html.studio :focus-visible { outline-color: var(--left) !important; }   /* a11y.css sets the accent (ivory here) with !important */
+html.studio :is(.primary, .mini-btn.is-primary):focus-visible { outline-offset: 2px; }
+
+/* page: Lite and reduced transparency drop the grain; the sheen and the gradient stay */
+html.studio.fx-lite body::before {
+  background:
+    radial-gradient(120% 38% at 50% -10%, rgba(242, 239, 232, .055), rgba(242, 239, 232, .015) 45%, transparent 72%),
+    linear-gradient(180deg, #101219 0%, #0a0b0f 48%, #07080b 100%);
+}
+@media (prefers-reduced-transparency: reduce) {
+  html.studio body::before {
+    background:
+      radial-gradient(120% 38% at 50% -10%, rgba(242, 239, 232, .055), rgba(242, 239, 232, .015) 45%, transparent 72%),
+      linear-gradient(180deg, #101219 0%, #0a0b0f 48%, #07080b 100%);
+  }
+}
+/* LOOK: Home's light field and the 90ms press feedback */
+
+/* Home's light field: two soft pools, coloured from the lesson or song on the hero (app.js ambientCrossfade). Two static layers,
+   #ambient .a and .b; a change of colours crossfades them by opacity once, 500ms. No drift, no @property, nothing loops. Home only
+   (Course has none; Results has its own, below). */
+html.studio #ambient { display: none; position: fixed; inset: -24px -24px auto -24px; height: 62vh; z-index: -1; pointer-events: none; }
+html.studio body[data-screen="home"] #ambient { display: block; }
+html.studio #ambient i {
+  position: absolute; inset: 0; opacity: 0; transition: opacity 500ms cubic-bezier(.22, 1, .36, 1);
+  background:
+    radial-gradient(56% 64% at 16% 6%, color-mix(in srgb, var(--c1, #86b6ff) 22%, transparent), transparent 70%),
+    radial-gradient(52% 60% at 90% 12%, color-mix(in srgb, var(--c2, #ff8a3d) 22%, transparent), transparent 70%);
+}
+html.studio body[data-amb-front="a"] #ambient .a, html.studio body[data-amb-front="b"] #ambient .b { opacity: 1; }
+html.studio #ambient.still i { transition: none; }
+html.studio.fx-lite #ambient i, html.studio.shot #ambient i { transition: none; }
+@media (prefers-reduced-motion: reduce) { html.studio #ambient i { transition-duration: 100ms; } }
+@media (prefers-reduced-transparency: reduce) { html.studio #ambient { display: none !important; } }
+
+/* press feedback: 90ms, scale .975, on touch-down */
+html.studio :is(.primary, .ghost, .mini-btn, .chip-btn, .iconbtn, .hudbtn, .link, .chips button, .seg button, .song-segments button,
+  .pr-chip, button.today-tile, .course-card, .game-card, #nav button, .lesson-tile, .cr-level .cr-card, .kb-opt, .cr-opt) {
+  transition: transform var(--press), background-color 160ms var(--ease-out), color 160ms var(--ease-out), opacity 160ms var(--ease-out);
+}
+html.studio :is(.primary, .ghost, .mini-btn, .chip-btn, .iconbtn, .hudbtn, .chips button, .seg button, .song-segments button,
+  .pr-chip, button.today-tile, .course-card, .game-card, #nav button, .lesson-tile, .kb-opt, .cr-opt):active:not(:disabled) { transform: scale(.975); }
+html.studio .lib-tile { transition: transform var(--press); }
+html.studio .lib-tile:active { transform: scale(.975); }
+/* LOOK: buttons: the primary is an ivory key */
+
+/* buttons: the primary is an ivory key (a real key is a rounded rectangle, not a pill) */
+html.studio :is(.primary, .ghost, .mini-btn.is-primary) { border-radius: 14px; }
+html.studio :is(.primary, .mini-btn.is-primary) {
+  background: var(--ivory); background-image: none; color: var(--ink);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 8px rgba(0, 0, 0, .45);
+}
+html.studio :is(.primary, .mini-btn.is-primary):active:not(:disabled) { background: var(--accent-deep); }
+html.studio .primary:disabled { background: var(--surface-3); color: var(--faint); box-shadow: none; }
+html.studio .ghost:not(:is(.danger, :disabled)) { background: rgba(242, 239, 232, .09); color: var(--ivory); }
+html.studio .ghost:not(:is(.danger, :disabled)):active { background: rgba(242, 239, 232, .15); }
+html.studio .link { color: var(--ivory); }
+html.studio .ghost.danger, html.studio .mini-btn.danger { color: var(--bad); box-shadow: inset 0 0 0 1px rgba(217, 79, 87, .45); }
+html.studio :is(.chips button.on, .settings-jump button.on) { color: var(--ivory); box-shadow: none; }
+/* LOOK: the active tab: the tint, no border box (the desktop sidebar restyles it below) */
+html.studio #nav button.on { background: none; box-shadow: none; color: var(--accent); }   /* P5: the active tab is the filled icon plus the tint, no border box */
+/* SHELL: the tab bar indicator */
+html.ios .nav-ind { transition: transform 220ms var(--ease-sheet), width 220ms var(--ease-sheet), opacity 120ms linear; }
+/* LOOK: a segmented control has one thumb */
+/* a segmented control has one thumb (ios-motion.js) that slides under the selected segment, 220ms on the same curve */
+html.studio .has-thumb { position: relative; }
+html.studio .has-thumb > .seg-thumb {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; width: var(--w, 0px); height: var(--h, 0px); border-radius: var(--r-xs);
+  background: var(--surface-3); box-shadow: inset 0 1px 0 rgba(242, 239, 232, .08); opacity: 0;
+  transform: translate(var(--x, 0px), var(--y, 0px));
+  transition: transform 220ms var(--ease-sheet), opacity 120ms linear;   /* translateX only: the segments are equal width, so the width never animates */
+}
+html.studio :is(.seg, .kl-seg).has-thumb { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+html.studio .has-thumb > .seg-thumb.jump { transition: none; }
+html.studio .has-thumb > button { position: relative; z-index: 1; }
+html.studio .has-thumb > button.on, html.studio .has-thumb > button[aria-selected="true"],
+html.studio #searchChips .song-segments.has-thumb > button.on { background: transparent; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { html.studio .has-thumb > .seg-thumb { transition: none; } }
+/* SHELL: the tab bar indicator in reduced motion */
+@media (prefers-reduced-motion: reduce) { html.ios .nav-ind { transition: none; } }
+/* LOOK: the segmented thumb in reduced motion and shot mode */
+html.studio.reduce-motion .has-thumb > .seg-thumb, html.studio.shot .has-thumb > .seg-thumb { transition: none; }
+/* SHELL: the tab bar indicator in reduced motion and shot mode */
+html.ios.reduce-motion .nav-ind, html.ios.shot .nav-ind { transition: none; }
+/* LOOK: type, surfaces and Home */
+html.studio .heart { --heart: var(--ivory); }
+
+/* type: New York only for song and lesson titles and the one big title of a screen; the rest is SF Pro in sentence case */
+html.studio :is(#title, #screen-home .hero-title, .tile-name, .cr-title, .cr-hero-title, .cc-title, .lesson-title, .lesson-tile .l-title, #onboarding .ob-step-title, .cr-lt, .cr-place-t, #homeExperienceTitle) {
+  font-family: var(--title-serif); font-weight: 600; letter-spacing: -.012em;
+}
+html.studio .tile-sub { font-family: var(--font); font-style: normal; }
+html.studio :is(.kicker, .cr-hero .kicker, .cr-order-l, .cr-lk, .ds-sub, .cr-tip b, .cr-opt-tag, .rx-cell.rest b, .sc-grid h3, .about-list dt,
+  .guided .guided-kicker, .guided .guided-pref, .guided .guided-sub, .hg-kicker, .hg-finger small, .danger-zone p, .results-kicker,
+  #screen-settings .settings-card > h3, #screen-settings .settings-group > h3, .kl-caption, .kl-group > h3, .settings-group > h3,
+  .pr-sec, .course-card .kicker, .long-tag, .cover .c-level) { text-transform: none; letter-spacing: 0; }
+html.studio :is(.cr-hero .kicker, .guided .guided-kicker, .sc-grid h3, .about-list dt) { color: var(--muted); }
+
+/* surfaces: chassis cards with a hairline and a catch-light on the top edge */
+html.studio :is(#screen-home .today-tile, #screen-home .pr-chip, #screen-home .course-card, #screen-home .home-experience, .support-reminder) {
+  background: var(--surface); border: 0; box-shadow: var(--card-edge);
+}
+html.studio #screen-home .course-card.fresh { box-shadow: var(--card-edge); }
+html.studio #screen-home .pr-glyph { --tint: var(--accent-rgb); background: var(--raised); color: var(--ivory); }
+html.studio #screen-home .today-tile > svg, html.studio #screen-home .tt-min > svg { color: var(--muted); }
+html.studio #screen-home .tt-streak.lit > svg { color: var(--right); }
+html.studio #screen-home .goal-ring .gr-fill { stroke: var(--ivory); filter: none; }
+html.studio #screen-home .goal-ring.done { box-shadow: var(--card-edge); }
+html.studio #screen-home .goal-ring.done small { color: var(--ok); }
+html.studio #screen-home .course-card .primary { background: rgba(242, 239, 232, .1); color: var(--ivory); box-shadow: none; }
+/* first run: "How much piano have you played?" is a calm inline choice under Up next, never a card above it: a serif question, three quiet rows
+   on hairlines, and Not now. Up next and its rail stay the hero. */
+html.studio #screen-home .home-experience { margin: var(--s7) 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+html.studio #homeExperienceTitle { margin: 0 0 var(--s3); font-size: var(--fs-title); line-height: 1.2; text-wrap: balance; }
+html.studio #screen-home .home-experience-choices { display: block; box-shadow: inset 0 1px 0 var(--line); }
+html.studio #screen-home .home-experience-choices button {
+  display: grid; grid-template-columns: minmax(0, 1fr) 16px; grid-template-rows: auto auto; column-gap: var(--s3); row-gap: 2px; align-items: center;
+  width: 100%; min-height: 60px; padding: var(--s3) var(--s1) var(--s3) 0; border-radius: 0; background: none; color: var(--text);
+  box-shadow: inset 0 -1px 0 var(--line); text-align: start; font-size: var(--fs-body); font-weight: 400;
+}
+html.studio #screen-home .home-experience-choices button:is(:hover, :active) { background: var(--hover); }
+html.studio #screen-home .home-experience-choices b { grid-column: 1; font-weight: 600; }
+html.studio #screen-home .home-experience-choices small { grid-column: 1; color: var(--muted); font-size: var(--fs-sub); line-height: 1.35; }
+html.studio #screen-home .home-experience-choices .hx-ch { display: block; grid-column: 2; grid-row: 1 / span 2; width: 16px; height: 16px; color: var(--faint); }
+html.studio #screen-home .home-experience > .link { margin: var(--s1) 0 0; padding: 0; color: var(--muted); font-weight: 500; font-size: var(--fs-sub); }
+/* SHELL: touch size */
+html.ios #screen-home .home-experience > .link { min-height: 44px; }
+/* LOOK: Home: no greeting, the hero sits on the light field */
+
+/* Home: no greeting. The hero sits straight on the light field: where you are, what to do next, one ivory key to press. */
+html.studio #screen-home .home-greet {
+  display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+html.studio body.first-run #screen-home .hero-actions .ghost, html.studio #screen-home .hero-actions .ghost.hidden { display: none; }
+html.studio #screen-home .hero {
+  display: block; min-height: 0; overflow: visible; border-radius: 0; background: none; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;   /* the glass blur drew a hard-edged box over the light field once the hero sits at the top */
+}
+html.studio #screen-home .hero-art { display: none; }
+html.studio #screen-home .hero-body { padding: var(--s3) 0 0; max-width: 34rem; }
+html.studio #screen-home .hero .kicker { color: var(--muted); font-size: var(--fs-sub); font-weight: 500; font-variant-numeric: tabular-nums; }
+html.studio #screen-home .hero-title {
+  font-size: calc(34px * min(var(--ts), 1.3)); line-height: 1.08; margin: var(--s2) 0 var(--s3);
+  -webkit-line-clamp: 3;
+}
+html.studio #screen-home .hero-sub { font-family: var(--font); font-size: var(--fs-body); line-height: 1.4; color: var(--muted); }
+html.studio #screen-home .hero-meta { display: block; margin: var(--s3) 0 0; font-size: var(--fs-sub); color: var(--muted); }   /* muted, not faint: it sits over the light field and the plumes */
+html.studio #screen-home .hero-meta::before { content: none; }
+html.studio #screen-home .hero-meta .lib-stars { margin: 0; gap: 3px; }
+html.studio #screen-home .hero-meta .lib-stars svg { width: 16px; height: 16px; }
+html.studio #screen-home .hero-actions { margin-top: var(--s5); gap: var(--s3); }
+/* SHELL: touch size of the hero primary */
+html.ios #screen-home .hero-actions .primary { height: auto; min-height: 52px; }
+/* LOOK: Home: the hero and the key-light rail */
+html.studio #screen-home .hero-actions .primary > svg { display: none; }
+html.studio #screen-home .hero-actions .ghost { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(242, 239, 232, .09); }
+html.studio body.no-practice #screen-home .home-today { display: none; }
+html.studio #screen-home .home-today { margin-top: var(--home-gap); }
+html.studio #screen-home .rail-head h2, html.studio #screen-home .home-today-title { font-weight: 600; letter-spacing: -.01em; }
+html.studio #screen-home .rail-section { margin-top: var(--s7); }
+
+/* the Home key-light rail (renderer/home-light.js + key-light-engine.js): one canvas fills the hero, light rises from the keyboard base
+   in its bottom strip, behind the title and the ivory button. The strip is 64px on a phone, 56px in landscape, 84px on an iPad. */
+html.studio #screen-home .hero { --rail-h: 64px; position: relative; isolation: isolate; padding-bottom: calc(var(--rail-h) + var(--s6)); }
+@media (min-width: 700px) { html.studio #screen-home .hero { --rail-h: 84px; } }
+/* SHELL: the rail height on a phone on its side */
+@media (max-height: 600px) and (orientation: landscape) { html.ios #screen-home .hero { --rail-h: 56px; } }
+/* LOOK: the key-light canvas */
+html.studio #screen-home .hero::after { display: none; }
+html.studio #screen-home .hero-body { position: relative; z-index: 2; }
+/* the canvas is masked from the bottom up: full strength over the keys, a third where the title sits, so a plume never costs the
+   title its 4.5:1 (the engine also caps plume alpha at .6; scripts/contrast-check.js checks the worst pixels) */
+html.studio .key-light-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to top, #000 0, #000 30%, rgba(0, 0, 0, .2) 62%, transparent 92%);
+  mask-image: linear-gradient(to top, #000 0, #000 30%, rgba(0, 0, 0, .2) 62%, transparent 92%);
+}
+html.studio .key-light-hit {
+  position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--rail-h) + 12px); z-index: 3;
+  touch-action: pan-y; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+}
+
+/* SHELL: a phone in landscape: the hero is two columns */
+/* Phone in landscape: the keyboard button (icon only, as in portrait) and the trophy share one row at the top right, the hero is two
+   columns (words left, the ivory key right) and the rail runs across the whole content width, 56px tall. */
+@media (max-height: 600px) and (orientation: landscape) {
+  html.ios body[data-screen="home"] #app { position: relative; }
+  html.ios body[data-screen="home"] #topbar {
+    position: absolute; top: var(--s2); right: var(--sar, 0px); left: auto; width: auto; min-height: 44px; height: 44px; padding: 0 var(--gutter) 0 0;
+    background: none !important; border-bottom-color: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  html.ios body[data-screen="home"] #topbar .top-actions { margin: 0; height: 44px; align-items: center; }
+  html.ios body[data-screen="home"] #kbStatus { width: 44px; height: 44px; min-height: 44px; padding: 0; flex: none; justify-content: center; background: var(--surface-2); border-radius: 50%; position: relative; }
+  html.ios body[data-screen="home"] #kbStatusText { position: absolute; width: 1px; height: 1px; min-width: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html.ios body[data-screen="home"] #kbStatus .kb-glyph { display: block; width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  html.ios body[data-screen="home"] #kbStatus .dot { position: absolute; right: 6px; bottom: 8px; width: 9px; height: 9px; border: 2px solid var(--bg); background: var(--faint); box-shadow: none; }
+  html.ios body[data-screen="home"] #kbStatus.on .dot { background: var(--ok); }
+  html.ios body[data-screen="home"] #screen-home { padding-top: var(--s2) !important; }
+  html.ios #screen-home .home-head { position: relative; min-height: 44px; margin: 0 0 var(--s2); display: block; }
+  html.ios #screen-home .home-acts { position: absolute; top: 0; right: calc(44px + var(--s2)); }
+  html.ios #screen-home .hero-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s6); align-items: end; max-width: none; padding-top: 0; }
+  html.ios #screen-home .hero-body > :is(.kicker, .hero-title, .hero-sub) { grid-column: 1; }
+  html.ios #screen-home .hero-body .hero-actions { grid-column: 2; grid-row: 1 / span 3; align-self: end; margin: 0; flex-direction: column; min-width: 190px; }
+  html.ios #screen-home .hero-title { font-size: calc(30px * min(var(--ts), 1.3)); margin: var(--s1) 0 var(--s2); }
+  html.ios #screen-home .hero { padding-bottom: calc(var(--rail-h) + var(--s4)); }
+}
+
+/* LOOK: the song tile, the lesson keyboards, progress colours and screen motion */
+/* the one song tile (Home rails, Recent, the Songs grid): a square cover, heart top right, length bottom right, title, composer, three stars */
+html.studio .lib-tile::before { display: none; }
+html.studio .lib-tile { background: none; border: 0; box-shadow: none; padding: 0; overflow: visible; border-radius: var(--r-md); }
+html.studio .lib-tile:hover { background: none; }
+html.studio .lib-tile .cover { border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(242, 239, 232, .1); }
+html.studio .lib-tile .tile-meta { padding: 0 2px; margin-top: var(--s2); }
+html.studio .lib-tile .tile-name { font-size: calc(var(--fs-body) * .94); line-height: 1.22; }
+html.studio .lib-tile .tile-sub { color: var(--muted); font-size: var(--fs-caption); }
+html.studio .lib-tile .cover > .lib-dots { display: none; }
+html.studio .lib-stars { margin-top: 6px; gap: 2px; }
+html.studio .lib-stars svg { width: 13px; height: 13px; }
+html.studio .lib-tile .heart.on svg { fill: var(--ivory); stroke: var(--ivory); }
+html.studio .is-list .lib-tile { padding: var(--s2) var(--s1) var(--s2) var(--s2); border-radius: var(--r-md); }
+html.studio #screen-home .rail { grid-auto-columns: 152px; }
+html.studio #screen-home .cover-tile { padding: 0; }
+html.studio .cover .c-stars { display: none; }
+
+/* P7 lesson and exercise keyboards: studio ivory (#E8E3D9) and bevelled ebony. A target key is lit by a glow of light at its front edge,
+   an overlay (.dk-glow, drawn right after its key) that fades by opacity over 260ms, instead of a flat orange or navy fill. Amber is the
+   target; emerald when a key is right, felt red when it is wrong. */
+html.studio .dk-w { fill: #E8E3D9; stroke: rgba(10, 11, 15, .34); }
+html.studio .dk-b { fill: url(#klEbony); stroke: #040508; }
+html.studio .dk-w.ex-key:is(:hover, .lit, .ok, .bad) { fill: #E8E3D9; }   /* the base never changes colour: the light is the overlay */
+html.studio .dk-b.ex-key:is(:hover, .lit, .ok, .bad) { fill: url(#klEbony); }
+html.studio .dk-bface { display: inline; fill: url(#klEbonyFace); pointer-events: none; }
+html.studio .dk-glow { display: inline; opacity: 0; pointer-events: none; transition: opacity 260ms cubic-bezier(.22, 1, .36, 1); transform-box: fill-box; }
+html.studio .dk-gw { fill: url(#klGlowW); }
+html.studio .dk-gb { fill: url(#klGlowB); }
+html.studio :is(.dk-w.hl, .dk-w.ex-key.lit, .dk-w.ex-key.down) + .dk-glow,
+html.studio :is(.dk-b.hl, .dk-b.ex-key.lit, .dk-b.ex-key.down) + .dk-bface + .dk-glow { opacity: 1; }
+html.studio .dk-w.ex-key.ok + .dk-glow { fill: url(#klGlowOkW); opacity: 1; }
+html.studio .dk-w.ex-key.bad + .dk-glow { fill: url(#klGlowBadW); opacity: 1; }
+html.studio .dk-b.ex-key.ok + .dk-bface + .dk-glow { fill: url(#klGlowOkW); opacity: 1; }
+html.studio .dk-b.ex-key.bad + .dk-bface + .dk-glow { fill: url(#klGlowBadW); opacity: 1; }
+html.studio .dk-name { fill: #4a4a52; }
+html.studio .dk-name.hl { fill: #2b1200; }
+html.studio .dk-name.bl { fill: #fff3e6; }
+html.studio .dk-fing { stroke: var(--left); }
+/* a key press is 45ms linear and moves 2px (the face and the glow move with it); the light it leaves decays over 260ms (opacity on a small rect, no blur) */
+html.studio .ex-key { transition: fill 260ms cubic-bezier(.22, 1, .36, 1), transform 45ms linear; transform-box: fill-box; }
+html.studio .dk-w.ex-key.down { fill: #d3cdc0; transition-duration: 0s, 45ms; }
+html.studio .dk-b.ex-key.down { transition-duration: 0s, 45ms; }
+html.studio .ex-key.down, html.studio .ex-key.down + .dk-glow, html.studio .dk-b.ex-key.down + .dk-bface, html.studio .dk-b.ex-key.down + .dk-bface + .dk-glow { transform: translateY(2px); }
+html.studio #onboarding .ob-keys i { transition: transform 45ms linear; }
+html.studio #onboarding .ob-keys i::before {
+  content: ""; position: absolute; left: -35%; right: -35%; bottom: 0; height: 130%; border-radius: 50% 50% 0 0 / 40% 40% 0 0; pointer-events: none;
+  background: radial-gradient(60% 70% at 50% 100%, var(--ob-left), transparent 72%); opacity: 0;
+  transition: opacity 260ms cubic-bezier(.22, 1, .36, 1);
+}
+html.studio #onboarding .ob-keys i.down { box-shadow: none; transform: translateY(2px); }
+html.studio #onboarding .ob-keys i.down::before { opacity: .55; transition-duration: 0s; }
+html.studio #onboarding .ob-keys i.down:nth-child(n+8)::before { background: radial-gradient(60% 70% at 50% 100%, var(--ob-right), transparent 72%); }
+html.studio #onboarding .ob-keys { box-shadow: inset 0 1px 0 var(--line); }
+html.studio #onboarding .ob-note-chip.hit { background: rgba(255, 138, 61, .16); box-shadow: inset 0 0 0 1.5px var(--right); }
+html.studio #onboarding .kb-glyph svg .lit { fill: var(--right); }
+
+/* progress, done and complete: ivory for progress, emerald for passed */
+html.studio .setting input[type="checkbox"]:checked { background: var(--switch-on); border-color: transparent; box-shadow: none; }
+html.studio :is(.progress-fill, .cr-bar i) { background: var(--ivory); box-shadow: none; }
+html.studio .cr-ring-fg, html.studio .goal-ring .gr-fill { filter: none; }
+html.studio .cr-ring-fg { stroke: var(--ivory); }
+html.studio .cr-ring.done .cr-ring-fg { stroke: var(--ok); }
+html.studio .lesson-tile .l-steps i.done { background: var(--ok); box-shadow: none; }
+html.studio .lesson-steps .step.done { background: rgba(var(--ok-rgb), .16); border-color: rgba(var(--ok-rgb), .5); }
+html.studio .cr-complete-mark { background: var(--ok); color: var(--ink); box-shadow: none; }
+html.studio .ex-slot.ok { background: rgba(var(--ok-rgb), .14); box-shadow: inset 0 0 0 1.5px rgba(var(--ok-rgb), .6); color: var(--ok); }
+html.studio .ex-slot.bad { background: rgba(217, 79, 87, .14); box-shadow: inset 0 0 0 1.5px rgba(217, 79, 87, .6); color: var(--alert-text); }
+html.studio #onboarding .ob-actions .primary { box-shadow: inset 0 1px 0 #fff, 0 2px 8px rgba(0, 0, 0, .45); }
+html.studio #onboarding .ob-steps li.done { background: rgba(242, 239, 232, .5); }
+
+/* motion: no staggered fade-ups, no stacked screen animations. A screen arrives through ios-motion.js (one Web Animation: drill in
+   24px to 0 in 280ms, back -16px to 0 in 220ms, tabs a 120ms fade, reduced motion a 100ms fade); sheets use the iOS curve. */
+html.studio .screen, html.studio #screen-home:not(.hidden), html.studio #screen-search:not(.hidden), html.studio #screen-play { animation: none; }
+html.studio #nav button.on svg, html.studio #nav button.on .ios-tab-icon { animation: none; }   /* the legacy mNavPop is off */
+html.studio :is(.rcard, .results-actions .primary, body[data-screen="play"] .player-bottom, .cr-fb) { animation-duration: 220ms; animation-delay: 0ms; }
+html.studio { --perfect: var(--ivory); }
+/* SHELL: the back swipe and the sheet depth */
+/* P5 the interactive back swipe (ios-motion.js): a 24px strip on the left edge, live only when the screen on show can go back (phones) */
+html.ios #swipeEdge { display: none; position: fixed; left: 0; top: var(--edge-top, 0); bottom: var(--edge-bottom, 0); width: 24px; z-index: 30; touch-action: none; -webkit-tap-highlight-color: transparent; }
+html.ios #swipeEdge.on { display: block; }
+html.ios.back-swiping #screen > .screen { transition: none !important; }
+html.ios.back-swiping #screen > .screen:not(.hidden) { background: var(--ebony); }   /* two opaque screens: the one leaving must not show the one below through it */
+/* P5 sheet depth: the ACTIVE screen (never #app, so the tab bar and the ambient field stay put) steps back to .95 with 16px corners while a sheet
+   is open, 340ms; --sheet-depth follows a sheet being dragged down (1 open, 0 gone) */
+html.ios #screen > .screen:not(#screen-play) { transition: transform var(--sheet-out), border-radius var(--sheet-out); }
+html.ios.sheet-open #screen > .screen:not(.hidden):not(#screen-play) {
+  transform: scale(calc(1 - .05 * var(--sheet-depth, 1))); transform-origin: 50% 0; border-radius: calc(16px * var(--sheet-depth, 1));
+  transition: transform var(--sheet-in), border-radius var(--sheet-in);
+}
+html.ios.sheet-tracking #screen > .screen { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { html.ios.sheet-open #screen > .screen:not(.hidden):not(#screen-play) { transform: none; border-radius: 0; } }
+html.ios.reduce-motion.sheet-open #screen > .screen:not(.hidden):not(#screen-play) { transform: none; border-radius: 0; }
+/* LOOK: the course light path */
+/* P4 the course is a vertical light path: lessons done glow amber, the next node blooms once (600ms) into a steady halo, what is ahead stays dim.
+   The halo is a layer whose opacity and scale run once; nothing loops. */
+html.studio #screen-course .cr-level.st-done .cr-ring { color: var(--right); }
+html.studio #screen-course .cr-level.st-done .cr-ring-fg { stroke: var(--right); }
+html.studio #screen-course .cr-level.st-done .cr-ring-bg { stroke: rgba(255, 138, 61, .3); }
+html.studio #screen-course .cr-level.st-done:not(:last-child)::after { background: rgba(255, 138, 61, .55); }
+html.studio #screen-course .cr-level.st-ahead:not(:last-child)::after, html.studio #screen-course .cr-level.st-soon:not(:last-child)::after { background: var(--line); }
+html.studio #screen-course .cr-level:is(.st-ahead, .st-soon) .cr-node { opacity: .6; }
+html.studio #screen-course .cr-level.cur .cr-ring { color: var(--right); }
+html.studio #screen-course .cr-level.cur .cr-ring-fg { stroke: var(--right); }
+html.studio #screen-course .cr-level.cur .cr-node::before {
+  content: ""; position: absolute; inset: -12px; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 138, 61, .4), rgba(255, 138, 61, .12) 55%, transparent 72%);
+  animation: cr-bloom 600ms cubic-bezier(.22, 1, .36, 1) both;
+}
+@keyframes cr-bloom { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { html.studio #screen-course .cr-level.cur .cr-node::before { animation: none; } }
+html.studio.reduce-motion #screen-course .cr-level.cur .cr-node::before, html.studio.shot #screen-course .cr-level.cur .cr-node::before { animation: none; }   /* v3 R3-1: the teal "Perfect" is ivory on iPhone/iPad (the desktop keeps its palette) */
+html.studio .cr-hero:not(.rv), html.studio .cr-level:not(.rv), html.studio .cr-page:not(.rv) { animation: none; }
+/* P4 the light path, drawn: one 2px line runs down the node column of the map, from a level's ring through its lessons to the next level.
+   A segment is lit amber when the light has reached the node it leads to (a done lesson, or the next one); what is ahead is a dim hairline.
+   Lesson nodes sit on the line at the level ring's centre (--cr-x), solid and opaque so the line passes behind them; never dashed. */
+/* one ivory primary per screen: the course hero owns it, so the "Already play a little?" offer sits quietly in one row above it */
+/* SHELL: the course on a phone */
+@media (max-width: 699px) {
+  html.ios:not(.ts-large) .cr-place:not(.result, .inline) .cr-place-acts { flex-wrap: nowrap; }
+  html.ios #screen-course .cr-place:not(.result, .inline) .cr-place-acts > button { flex: 1 1 0; min-width: 0; height: auto; min-height: 44px; padding: var(--s2) var(--s3); font-size: var(--fs-sub); }
+}
+/* LOOK: the course light path, drawn */
+html.studio #screen-course .cr-place:not(.result, .inline) .cr-place-acts > .primary { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+html.studio #screen-course { --cr-x: calc(var(--cr-pad) + 22px); --cr-lit: rgba(255, 138, 61, .72); --cr-dim: rgba(242, 239, 232, .14); }
+html.studio #screen-course .cr-level:not(:last-child)::after { left: calc(var(--cr-x) - 1px); top: 100%; height: calc(var(--s3) + var(--cr-pad)); border-radius: 0; background: var(--cr-dim); z-index: 1; }
+html.studio #screen-course .cr-level.st-done:not(:last-child)::after { background: var(--cr-lit); }
+html.studio #screen-course .cr-level:is(.st-ahead, .st-soon):not(:last-child)::after { background: var(--cr-dim); }
+html.studio #screen-course .cr-top { position: relative; }
+html.studio #screen-course .cr-level:not(:last-child) .cr-top::after,
+html.studio #screen-course .cr-level:has(.cr-expand.open) .cr-top::after {
+  content: ""; position: absolute; left: calc(var(--cr-x) - 1px); top: calc(var(--cr-pad) + 44px); bottom: 0; width: 2px; background: var(--cr-dim); pointer-events: none;
+}
+html.studio #screen-course .cr-level:is(.st-done, .cur:has(.cr-expand.open)) .cr-top::after { background: var(--cr-lit); }
+html.studio #screen-course .cr-level:last-child:not(:has(.cr-expand.open)) .cr-top::after { content: none; }
+html.studio #screen-course .cr-lessons { padding: 0 var(--s2) var(--s2); border-top: 0; }
+html.studio #screen-course .cr-lessons li { position: relative; }
+html.studio #screen-course .cr-lessons li + li { border-top: 0; }
+html.studio #screen-course .cr-lessons li::before, html.studio #screen-course .cr-lessons li::after {
+  content: ""; position: absolute; left: calc(var(--cr-x) - var(--s2) - 1px); width: 2px; background: var(--cr-dim); pointer-events: none;
+}
+html.studio #screen-course .cr-lessons li::before { top: 0; height: 50%; }
+html.studio #screen-course .cr-lessons li::after { top: 50%; bottom: calc(-1 * var(--s2)); }
+html.studio #screen-course .cr-lessons li:not(:last-child)::after { bottom: 0; }
+html.studio #screen-course .cr-level:is(.st-done, .cur) .cr-lessons li:first-child::before,
+html.studio #screen-course .cr-lessons li:has(> .cr-lrow.done)::after,
+html.studio #screen-course .cr-lessons li:has(> .cr-lrow.done) + li::before { background: var(--cr-lit); }
+html.studio #screen-course .cr-level:last-child .cr-lessons li:last-child::after { content: none; }
+html.studio #screen-course .cr-lrow { padding-left: calc(var(--cr-x) - 16px - var(--s2)); }
+html.studio #screen-course .cr-si { position: relative; z-index: 1; border: 1.5px solid rgba(242, 239, 232, .22); border-style: solid; background: var(--chassis); color: var(--faint); }
+html.studio #screen-course .cr-lrow:not(.exam) .cr-si.ahead { border: 0; background: transparent; }
+html.studio #screen-course .cr-lrow:not(.exam) .cr-si.ahead::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #55565a; box-shadow: 0 0 0 3px var(--chassis); }
+html.studio #screen-course .cr-si.done { border-color: transparent; background: #3e2b23; color: var(--right); }
+html.studio #screen-course .cr-si.open { border-color: rgba(255, 138, 61, .6); color: var(--right); }
+html.studio #screen-course .cr-lrow.cur .cr-si.open { border-color: transparent; background: var(--right); color: var(--ebony); box-shadow: 0 0 0 4px rgba(255, 138, 61, .16); }
+html.studio #screen-course .cr-lrow.cur .cr-si.open::after {
+  content: ""; position: absolute; inset: -14px; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, transparent 44%, rgba(255, 138, 61, .3) 50%, rgba(255, 138, 61, .08) 64%, transparent 72%);
+  animation: cr-bloom 600ms cubic-bezier(.22, 1, .36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) { html.studio #screen-course .cr-lrow.cur .cr-si.open::after { animation: none; } }
+html.studio.reduce-motion #screen-course .cr-lrow.cur .cr-si.open::after, html.studio.shot #screen-course .cr-lrow.cur .cr-si.open::after { animation: none; }
+@container course-path (min-width: 640px) {
+  html.studio #screen-course .cr-lessons li::before, html.studio #screen-course .cr-lessons li::after { content: none; }
+  html.studio #screen-course .cr-level:has(.cr-expand.open) .cr-top::after { content: none; }
+  html.studio #screen-course .cr-lrow { padding-left: var(--s2); }
+}
+/* a passed level's card is transparent (course.css): its nodes sit on ebony, not the chassis */
+html.studio #screen-course .cr-level.st-done .cr-si:not(.done) { background: var(--ebony); }
+html.studio #screen-course .cr-level.st-done .cr-lrow:not(.exam) .cr-si.ahead::before { box-shadow: 0 0 0 3px var(--ebony); }
+/* SHELL: dialogs are bottom sheets on a phone */
+@media (max-width: 699px) {
+  html.ios dialog:not([open]):not(.confirm-dialog) {
+    transition: transform var(--sheet-out), opacity var(--sheet-out), overlay var(--sheet-out) allow-discrete, display var(--sheet-out) allow-discrete;
+  }
+  html.ios dialog[open]:not(.confirm-dialog) {
+    transition: transform var(--sheet-in), opacity 200ms var(--ease-out), overlay var(--sheet-in) allow-discrete, display var(--sheet-in) allow-discrete;
+  }
+}
+/* LOOK: Results: one choreography, over in 1.02s */
+@media (prefers-reduced-motion: reduce) {
+  html.studio .ex-key, html.studio #onboarding .ob-keys i { transition: none; transform: none !important; }
+  html.studio #onboarding .ob-keys i::before { transition: none; }
+}
+html.studio.reduce-motion .ex-key, html.studio.reduce-motion #onboarding .ob-keys i { transition: none; transform: none !important; }
+/* Results (results-motion.js): one choreography, over in 1.02s. The last struck key's light rises (0 to 200ms), then the ring and the
+   count-up run (200 to 800ms) with the stars landing 120ms apart (the --d on each star, shifted by the 200ms rise), then the stats
+   and the buttons fade in (800 to 1020ms). A tap, Space, Enter or "Skip animation" skips to the end. Nothing here loops; the legacy
+   starPop and rcardIn entrances are off so nothing stacks. */
+html.studio #results { --res-rail-h: 48px; }
+html.studio #results .rstar, html.studio #results .rcard, html.studio #results .results-best.is-new, html.studio #results .results-actions .primary { animation: none; }
+html.studio #results .results-inner { position: relative; z-index: 1; animation: none; }   /* the choreography is the entrance; a transformed parent would also unpin the X */
+/* the field: ebony, a faint cobalt pool; two or more stars warm it to amber over 600ms (opacity of a second static layer, never a colour animation) */
+html.studio #results { background: linear-gradient(180deg, #0d0f15 0%, #0a0b0f 60%, #08090c 100%); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.studio #results::before, html.studio #results::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+html.studio #results::before { background: radial-gradient(62% 44% at 50% 28%, rgba(134, 182, 255, .15), transparent 72%); }
+html.studio #results::after {
+  background: radial-gradient(62% 44% at 50% 28%, rgba(255, 138, 61, .2), transparent 72%); opacity: 0; transition: opacity 600ms cubic-bezier(.22, 1, .36, 1);
+}
+html.studio #results.tone-warm.playing::after, html.studio #results.tone-warm.played::after { opacity: 1; }
+html.studio.reduce-motion #results::after, html.studio.shot #results::after { transition: none; }
+@media (prefers-reduced-motion: reduce) { html.studio #results::after { transition-duration: 100ms; } }
+html.studio #results.playing .rstar.on { animation: ios-star-in 220ms cubic-bezier(.34, 1.56, .64, 1) calc(200ms + var(--d, 0ms)) both; }
+@keyframes ios-star-in { from { transform: scale(.85); color: var(--star-off); } to { transform: scale(1); color: var(--star); } }
+html.studio #results.playing :is(.rcard, .results-actions > :not(#resClose), .results-hands, .results-details) { animation: ios-res-in 220ms cubic-bezier(.22, 1, .36, 1) 800ms both; }
+@keyframes ios-res-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+html.studio #results .results-skip {
+  display: block; height: 0; margin: calc(-1 * var(--s4) + 1px) 0 0; font-size: var(--fs-caption); line-height: 1.2; color: var(--faint); opacity: 0;
+  pointer-events: none; transition: opacity 160ms linear;
+}
+html.studio #results.playing .results-skip { opacity: 1; transition-delay: 120ms; }
+/* SHELL: big text and a phone on its side in Results */
+/* big text: the number and "36 of 42 notes" must fit inside the ring */
+html.ios.ts-large #results .results-ring { width: 210px; height: 210px; }
+@media (max-height: 520px) and (orientation: landscape) { html.ios.ts-large #results .results-ring { width: 190px; height: 190px; } }
+/* LOOK: Results: the dim keyboard rail */
+html.studio #results .ring-fg { transition: stroke-dashoffset 360ms cubic-bezier(.16, 1, .3, 1); }
+/* the dim keyboard at the foot of the screen; light rises from it on a new best or the first three stars */
+html.studio #results .results-rail {
+  position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 220px; display: block; z-index: 0; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to top, #000 0, #000 40%, transparent 100%); mask-image: linear-gradient(to top, #000 0, #000 40%, transparent 100%);
+}
+/* SHELL: Results on a phone on its side */
+@media (max-height: 520px) and (orientation: landscape) {
+  html.ios #results { --res-rail-h: 36px; } html.ios #results .results-rail { height: 140px; }
+  /* a phone on its side: the buttons end above the dim keyboard, never on it */
+  html.ios #results:not(.watched) .results-lead { margin: 0 auto var(--s2); }
+  html.ios #results .results-inner { margin-block: 0 auto; }   /* top-aligned, not centred: no scroll (a scrolling box clips the fixed X in WebKit) */
+}
+/* LOOK: Results: the layout */
+@media (min-width: 700px) { html.studio #results { --res-rail-h: 64px; } }
+html.studio.fx-lite #results .results-rail { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  html.studio #results.playing :is(.rstar.on, .rcard, .results-actions > :not(#resClose), .results-hands, .results-details) { animation: none; }
+  html.studio #results .results-skip { display: none; }
+}
+html.studio.reduce-motion #results .results-skip, html.studio.shot #results .results-skip { display: none; }
+html.studio.shot #results .ring-fg, html.studio #results.skipped .ring-fg, html.studio #results.skipped::after, html.studio #results.skipped .results-skip { transition: none; }
+html.studio #results.skipped :is(.rstar, .rcard, .results-actions > :not(#resClose), .results-hands, .results-details) { animation: none; }
+/* the layout: a serif lead line under the ring, the three stats that matter in hairline columns (the rest behind Details), one ivory
+   primary with Practice and Watch quiet beside it, and an X to close. The eyebrow, the best pill and the accuracy line step aside. */
+html.studio #results .results-kicker, html.studio #results .results-best { display: none; }
+html.studio #results .results-head { margin-bottom: var(--s3); font-family: var(--title-serif); font-weight: 600; letter-spacing: -.015em; }
+/* one focal number: the ring carries the score; the serif line under it is its caption ("Up from 71%"), never the number again */
+html.studio #results:not(.watched) .results-lead {
+  display: block; margin: var(--s1) auto var(--s5); font-family: var(--title-serif); font-size: calc(var(--fs-headline) * 1.12); font-weight: 500;
+  line-height: 1.25; letter-spacing: -.005em; color: var(--muted); text-wrap: balance; max-width: 26ch;
+}
+html.studio #results .results-details { color: var(--muted); font-weight: 500; font-size: var(--fs-sub); }
+html.studio #results:not(.watched) .results-details { display: inline-flex; align-items: center; justify-content: center; }   /* iPad too: the iPhone layout hides Good, Early and Late behind it */
+html.studio #results .results-actions .res-spare { display: none; }   /* app.js openResults: one primary, at most two quiet buttons */
+html.studio #results .results-acc { display: none; }
+html.studio #results.show-details .results-acc { display: block; margin: var(--s1) 0 var(--s3); }
+html.studio #results .results-cards { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 0; margin-bottom: var(--s3); }
+html.studio #results .rcard { background: none; box-shadow: none; border-radius: 0; padding: var(--s2) var(--s2); }
+html.studio #results .rcard:not(.hidden) ~ .rcard:not(.hidden) { box-shadow: inset 1px 0 0 var(--line-strong); }
+html.studio #results .rcard b { font-family: var(--font); font-variant-numeric: tabular-nums; font-weight: 600; }
+html.studio #results:not(.show-details) .rcard:is(.k-good, .k-early, .k-late) { display: none; }
+html.studio #results.show-details .rcard { display: block; }
+html.studio #results.show-details .rcard.hidden { display: none; }
+html.studio #results .results-hands { color: var(--muted); }
+html.studio #results .results-hands.hidden { display: none; }
+html.studio #results .results-actions { gap: var(--s2); }
+html.studio #results .results-actions .primary { flex: 1 1 100%; order: -1; }   /* the one ivory primary leads, whichever button it is */
+html.studio #results .results-actions .ghost { flex: 1 1 calc(50% - var(--s2)); min-width: 0; background: var(--ebony); box-shadow: inset 0 0 0 1px var(--line-strong); }   /* opaque: the dim keyboard must not show through */
+html.studio #results .rcard.is-zero b { color: var(--text); }   /* no wrong keys or misses is not an alarm */
+html.studio #results .results-actions .ghost:not(:disabled):active { background: var(--accent-soft); }
+html.studio #results .results-actions #resClose {
+  position: fixed; top: calc(max(var(--sat), 12px) + var(--s2)); right: calc(var(--sar) + var(--s3)); flex: none;
+  padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--muted);
+}
+/* SHELL: touch size */
+html.ios #results .results-actions #resClose { width: 44px; height: 44px; min-height: 44px; }
+/* LOOK: Results: the close X and the skip cue */
+html.studio #results #resClose .res-close-txt { display: none; }
+html.studio #results #resClose .res-close-x { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+html.studio #results #resSkipBtn { display: none; }
+html.studio #results.playing #resSkipBtn { display: block; }
+/* SHELL: shot mode: a deterministic frame for store screenshots */
+/* -KeylightScreenshotMode (the page gets ?shot=1, html.shot): a deterministic frame for store screenshots, nothing animates or transitions */
+html.ios.shot *, html.ios.shot *::before, html.ios.shot *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+/* LOOK: the brand mark, dot separators, the welcome */
+html.studio #navBrand rect:nth-child(2) { fill: var(--right); }   /* the brand mark's lit key: amber, not mint */
+/* the course's dot separators read as a comma in the app (no middle-dot strings) */
+html.studio .cr-dot { display: inline; width: auto; height: auto; margin: 0; background: none; opacity: 1; border-radius: 0; vertical-align: baseline; }
+html.studio .cr-dot::before { content: ", "; white-space: pre; }
+html.studio #onboarding .ob-kicker, html.studio #onboarding[data-step="welcome"] .ob-kicker { display: none; }   /* no tracked-out eyebrow above the headline */
+/* SHELL: big text: practice tiles stack */
+/* big text: practice tiles stack so a long word never runs into its neighbour */
+html.ios.ts-large #screen-home .pr-rail { grid-template-columns: minmax(0, 1fr); }
+html.ios #screen-home .pr-chip b { overflow-wrap: anywhere; }
+/* LOOK: review fixes */
+html.studio :is(#screen-home .hero-title, #onboarding .ob-step-title, .cr-title, .cr-hero-title, .cc-title) { text-wrap: balance; }
+
+/* review fixes: spans and small buttons that wear .primary without being the key-shaped primary */
+/* SHELL: the import row on iPhone/iPad (the desktop Choose a file keeps its ivory button from library.css) */
+html.ios #dropZone .dz-btn { box-shadow: none; border-radius: 0; background: none; color: inherit; }
+/* LOOK: review fixes */
+html.studio .cr-item .primary.cr-small { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+html.studio .cr-item .primary.cr-small:active:not(:disabled) { background: rgba(var(--accent-rgb), .16); }
+html.studio #onboarding .ob-actions .primary { border-radius: 14px; }
+html.studio #screen-home .cc-title { -webkit-line-clamp: 2; }
+html.studio .jam-h2 { text-transform: none; letter-spacing: 0; }
+html.studio .goal-ring.just, html.studio .goal-ring.just .gr-check { animation: none; }
+html.studio.fx-lite :is(.ex-key, #onboarding .ob-keys i),
+html.studio.fx-lite #onboarding .ob-keys i::before { transition: none; }
+html.studio.reduce-motion #onboarding .ob-keys i::before { transition: none; }
+
+/* LOOK: Home: Up next leads, Today is one line with a small ring */
+/* ---------------------------------------------------------------- v3 P3 Home: Up next leads, Today is one line with a small ring */
+html.studio #screen-home .home-today-title { display: none; }
+html.studio #screen-home .course-card > .primary { display: none; }   /* Up next already holds the one Continue; See the course opens the map */
+html.studio #screen-home .home-today { margin-top: var(--s4); }
+html.studio #screen-home .home-stats { display: block; }
+html.studio #screen-home :is(#streakTile, .tt-min) { display: none; }
+html.studio #screen-home .goal-ring.today-tile {
+  display: flex; flex-direction: row; align-items: center; gap: var(--s3); width: auto; height: auto; min-height: 0; padding: 0 var(--s2) 0 0;   /* home.css gives the old tile 88 to 104px */
+  background: none; box-shadow: none; border-radius: var(--r-sm); text-align: left;
+}
+/* SHELL: touch size */
+html.ios #screen-home .goal-ring.today-tile { min-height: 44px; }
+/* LOOK: the Studio look */
+html.studio #screen-home .goal-ring.done { background: none; box-shadow: none; }
+html.studio #screen-home .goal-ring svg { width: 28px; height: 28px; flex: none; }
+html.studio #screen-home .goal-ring .gr-text { display: none; }
+html.studio #screen-home .goal-ring .today-line { display: block; font-size: var(--fs-sub); line-height: 1.3; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* the icon buttons say what they are: on an iPad the achievements and support buttons carry their name */
+@media (min-width: 700px) {
+  html.studio #screen-home :is(.home-ach, .home-support) { display: inline-flex; flex-direction: row; align-items: center; width: auto; padding: 0 var(--s4) 0 var(--s3); border-radius: var(--r-pill); gap: var(--s2); }
+  html.studio #screen-home :is(.home-ach, .home-support)::after { content: attr(aria-label); font-size: var(--fs-sub); font-weight: 500; color: var(--muted); }
+}
+/* SHELL: touch size */
+@media (min-width: 700px) { html.ios #screen-home :is(.home-ach, .home-support) { height: 44px; } }
+/* SHELL: Songs on iPhone/iPad: one menu behind the ... button */
+
+/* ---------------------------------------------------------------- v3 P6 Songs: three rows (title, search with its filter, segments with the mood strip) and one menu */
+html.ios body[data-screen="search"] .top-search { position: relative; left: auto; top: auto; bottom: auto; transform: none; }
+html.ios body[data-screen="search"] .top-search .search-input { padding-right: 104px; }
+html.ios body[data-screen="search"] .top-search #openFilters:not(.hidden) {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: var(--s1);
+  height: 36px; min-height: 36px; width: auto; padding: 0 var(--s3); border-radius: var(--r-xs); background: var(--surface-3); color: var(--text); box-shadow: none;
+}
+html.ios body[data-screen="search"] .top-search #openFilters::before { content: ''; position: absolute; inset: -4px 0; }   /* 44px hit area around the 36px pill */
+html.ios body[data-screen="search"] .top-search #openFilters svg { width: 18px; height: 18px; }
+html.ios body[data-screen="search"] .top-search #openFilters.active { color: var(--accent); }
+html.ios #searchChips { flex-direction: row; align-items: center; gap: var(--s3); overflow-x: auto; scrollbar-width: none; padding: 0; }
+html.ios #searchChips::-webkit-scrollbar { display: none; }
+html.ios #searchChips .song-segments { flex: none; display: inline-grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); }
+html.ios #searchChips .song-segments button { padding: 4px var(--s3); white-space: nowrap; }
+html.ios #searchChips #libBrowse:not(.hidden) { flex: none; padding: 0; overflow: visible; }
+/* the count stays for VoiceOver; sort, view, Favourites, Imported and Clear filters live in the menu behind the ... button */
+html.ios #libMeta:not(.hidden) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html.ios body:not([data-screen="search"]) #libMenuBtn { display: none; }
+html.ios #libMenuBtn:not(.hidden) { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; flex: none; padding: 0; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+html.ios #libMenuBtn svg { width: 22px; height: 22px; }
+html.ios .lib-menu {
+  position: fixed; top: var(--lm-top, 56px); right: var(--s3); z-index: 60; width: min(300px, calc(100vw - 2 * var(--s3))); padding: var(--s2);
+  display: flex; flex-direction: column; gap: var(--s1); border-radius: var(--r-md); background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong), 0 14px 36px rgba(0, 0, 0, .55);
+}
+html.ios .lib-menu.hidden { display: none; }
+html.ios .lib-menu .lm-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); min-height: 44px; }
+html.ios .lib-menu .lm-row:empty { display: none; }
+html.ios .lib-menu .lm-l { min-width: 48px; color: var(--muted); font-size: var(--fs-sub); }
+html.ios .lib-menu button { min-height: 44px; }
+html.ios .lib-menu .lib-view { display: inline-flex; gap: var(--s1); }
+html.ios .lib-menu .sort { display: inline-flex; align-items: center; gap: var(--s1); }
+html.ios .lib-menu .song-shortcuts-item, html.ios .lib-menu [data-chip] { flex: none; }
+html.ios .lib-menu #clearFilters:not(.hidden) { color: var(--accent); }
+
+/* ---------------------------------------------------------------- v3 P10 hygiene: the keyboard chip shows its whole message when it fails */
+/* LOOK: the keyboard chip shows its whole message when it fails */
+html.studio #kbStatus[data-state="failed"] { height: auto; padding-block: 6px; }
+/* SHELL: touch size */
+html.ios #kbStatus[data-state="failed"] { min-height: 44px; }
+/* LOOK: the keyboard chip message */
+html.studio #kbStatus[data-state="failed"] #kbStatusText { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
+
+/* ======================================================================================================================
+   DESKTOP: the Mac and Windows app. Every rule below starts with html.studio:not(.ios), specificity (0,2,1) and up, so the
+   iPhone/iPad look above is untouched and a rule here beats the desktop sheets it replaces. Mouse-only styling sits behind
+   (hover: hover) and (pointer: fine); there is no new motion beyond docs/DESIGN-ILLUMINATED-STUDIO.md.
+   Specificity audit (tokens.css, style.css, library.css, glass.css): html.win only sets color-scheme, html.apple only sets --font,
+   library.css:492 only hides the iOS tab glyphs, and html:not(.android) rules do not exist, so none of them ties with a rule here.
+   ====================================================================================================================== */
+
+/* DESKTOP: Source Serif 4 (SIL OFL 1.1, renderer/fonts/SourceSerif4-OFL.txt) is the title face. Chromium cannot pick New York by name
+   and ignores ui-serif, so without it the Mac falls back to Iowan Old Style and Windows to Palatino with a synthetic 600. The iPhone,
+   iPad and Android bundles leave the font out (they keep New York or their own), and nothing there names it, so it is never requested. */
+@font-face {
+  font-family: "Source Serif 4"; font-style: normal; font-weight: 200 900; font-display: swap;
+  src: url("fonts/SourceSerif4-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* DESKTOP: type. The Windows stack is keyed on "not Apple" (platform.js adds .apple), never on .win, which app.js adds late. --teal is the
+   "done" colour of badges and steps in the older sheets: emerald here, so no mint is left on the desktop. */
+html.studio:not(.ios) { --title-serif: "Source Serif 4", "Iowan Old Style", "Palatino Linotype", Georgia, serif; --teal: var(--ok); }
+html.studio:not(.ios):not(.apple) { --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+html.studio:not(.ios) #nav .nav-brand b { font-family: var(--title-serif); font-weight: 600; letter-spacing: -.012em; }
+
+/* DESKTOP: the sidebar is ebony with a hairline on its right edge; items are muted ivory, the active one sits on the raised key with
+   the catch-light, hover is the same tint at half strength, and the focus ring is cobalt. The bottom bar of a narrow window keeps its glass. */
+html.studio:not(.ios).fx-lite #nav { background: var(--pane); box-shadow: none; }   /* Lite: glass.css:1650 would paint it navy */
+@media (min-width: 700px), (max-height: 600px) and (orientation: landscape) {
+  html.studio:not(.ios) #nav, html.studio:not(.ios).fx-lite #nav { background: var(--ebony); border-right: 1px solid var(--line); box-shadow: none; }
+}
+html.studio:not(.ios) #nav button { color: var(--muted); }
+html.studio:not(.ios) #nav button.on, html.studio:not(.ios) #nav.has-ind button.on { background: var(--raised); color: var(--ivory); box-shadow: var(--e1); }
+html.studio:not(.ios) #nav button:focus-visible { outline: 2px solid var(--left); outline-offset: -2px; box-shadow: none; }
+@media (hover: hover) and (pointer: fine) {
+  html.studio:not(.ios) #nav button:not(.on):hover { background: color-mix(in srgb, var(--raised) 55%, transparent); color: var(--ivory); }
+}
+/* DESKTOP: the keyboard chip sits on the chassis; connected is emerald (semantic), not mint */
+html.studio:not(.ios) #kbStatus { background: var(--chassis); box-shadow: var(--card-edge); }
+@media (min-width: 700px) {
+  html.studio:not(.ios) #kbStatus.on .dot { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 0 3px rgba(var(--ok-rgb), .2); }
+}
+
+/* DESKTOP: Home. Today is one line, so the hero no longer shares its row with a side column; the title and the rail grow with the window (1280 to 2560) */
+html.studio:not(.ios) .home-top { display: block; }
+html.studio:not(.ios) #screen-home .hero-actions { align-items: center; }   /* the Play key is 52px and Practice 44px: centred, not top-aligned */
+@media (max-width: 699px) and (orientation: portrait), (max-width: 699px) and (min-height: 601px) {
+  html.studio:not(.ios) #screen-home .home-head { grid-template-columns: minmax(0, 1fr) auto 44px; }   /* a narrow window: home.css pins the 44px keyboard chip top right */
+}
+html.studio:not(.ios) #screen-home .hero-body { max-width: 38rem; }
+html.studio:not(.ios) #screen-home .hero-title { font-size: calc(clamp(34px, 2.6vw, 46px) * min(var(--ts), 1.3)); }
+html.studio:not(.ios) #screen-home .rail { grid-auto-columns: 176px; }
+@media (min-width: 1500px) {
+  html.studio:not(.ios) #screen-home .hero { --rail-h: 104px; }
+  html.studio:not(.ios) #screen-home .rail { grid-auto-columns: 192px; }
+}
+
+/* DESKTOP: hover, for a mouse only. Tiles and cards go from the chassis to the raised key: no lift, no deeper shadow (glass.css fades one in on ::before). */
+@media (hover: hover) and (pointer: fine) {
+  html.studio:not(.ios) #screen-home :is(.pr-chip, .course-card):hover,
+  html.studio:not(.ios) :is(.cover-tile:not(.lib-tile), .lesson-tile:not(.locked), .game-card, .explore-card, .kl-card, .lib-add):hover { background: var(--raised); transform: none; box-shadow: var(--card-edge); }
+  html.studio:not(.ios) :is(.cover-tile, .lesson-tile, .game-card, .explore-card):hover::before { opacity: 0; }   /* a song tile (.lib-tile) has no card, so it gets only the cover ring below */
+  html.studio:not(.ios) .lib-tile:hover .cover { box-shadow: inset 0 0 0 1px rgba(242, 239, 232, .3); }
+  /* the ivory key keeps its catch-light and shadow on hover (tokens.css:328 clears them at (0,3,0); this is (0,5,1)), and nothing lifts (glass.css:828) */
+  html.studio:not(.ios) :is(.primary:not(.cr-small, .dz-btn), .mini-btn.is-primary):hover:not(:disabled):not(:active) { background: var(--accent-hover); box-shadow: inset 0 1px 0 #fff, 0 2px 8px rgba(0, 0, 0, .45); transform: none; }
+  html.studio:not(.ios) :is(.ghost, .mini-btn):hover:not(:disabled):not(:active) { transform: none; }
+  /* glass.css:828-829 lifts these 1 to 2px; the desktop look does not move */
+  html.studio:not(.ios) :is(.chips button, .chip-btn, .settings-jump button, .tonics button, .primary.cr-small, #dropZone .dz-btn):hover:not(:disabled) { transform: none; }
+}
+
+/* DESKTOP: Songs keeps its visible count and sort bar (#libMeta) and the full Add a song card; both are restyled with the Studio surfaces */
+html.studio:not(.ios) .lib-view { background: var(--chassis); box-shadow: var(--card-edge); }
+html.studio:not(.ios) .lib-view button[aria-pressed="true"] { background: var(--raised); color: var(--ivory); box-shadow: inset 0 1px 0 rgba(242, 239, 232, .08); }
+html.studio:not(.ios) .lib-add, html.studio:not(.ios) .lib-add.is-first { background: var(--chassis); box-shadow: var(--card-edge); }
+html.studio:not(.ios) .lib-add-ico { background: var(--raised); color: var(--ivory); }
+html.studio:not(.ios) .lib-add.is-first .lib-add-ico { background: var(--ivory); color: var(--ink); }
+html.studio:not(.ios) .lib-add.is-first .lib-add-chev { color: var(--muted); }
+
+/* DESKTOP: Settings controls keep a 36px mouse target (the 44px twins above are iPhone/iPad only); the Results X is a 40px round button */
+html.studio:not(.ios) #screen-settings :is(.setting select, input[type="range"]), html.studio:not(.ios) #reminderTime { min-height: 36px; }
+html.studio:not(.ios) #results .results-actions #resClose { width: 40px; height: 40px; min-height: 40px; }
+
+/* DESKTOP: dropping a file on the window. An ebony scrim and an ivory hairline, no blue and no dashed white edge */
+html.studio:not(.ios) #dropOverlay { background: var(--scrim); border: 0; box-shadow: inset 0 0 0 1px rgba(242, 239, 232, .22); font-size: var(--fs-title); font-weight: 600; color: var(--ivory); }
+html.studio:not(.ios) #dropOverlay > div { padding: var(--s4) var(--s6); border-radius: var(--r-md); background: var(--chassis); box-shadow: var(--card-edge); }
+
+/* DESKTOP: scrollbars follow the page. Chromium 121+ reads scrollbar-color and scrollbar-width and ignores ::-webkit-scrollbar once either is set, so there are no webkit rules */
+html.studio:not(.ios) :is(.screen, #nav, dialog, .notices-body) { scrollbar-color: rgba(242, 239, 232, .24) transparent; scrollbar-width: thin; }
+
+/* DESKTOP: the open list of a native select on Windows is drawn by the page, so every select needs a colour of its own (glass.css:307, 751, 774 and style.css:602, 1069 give it navy) */
+html.studio:not(.ios) select option { background: var(--chassis); color: var(--ivory); }
+
+/* DESKTOP: the sticky Settings chips fade to ebony instead of glass.css's navy layer, and the search row sits on the page (its
+   flat --bg-deep fill read as a black band across the lacquer gradient). The fade layer is hidden at rest, where a solid --bg read as a dark
+   rectangle on the lacquer (no transition: the DESKTOP section adds no motion); app.js sets .stuck while the chips are pinned over scrolled content. A side fade keeps it from ever ending in a hard edge. */
+html.studio:not(.ios) .settings-jump::before {
+  background: linear-gradient(180deg, var(--bg), var(--bg) 60%, transparent); backdrop-filter: none; -webkit-backdrop-filter: none;
+  opacity: 0;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 16%, #000 70%, transparent), linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(180deg, transparent, #000 16%, #000 70%, transparent), linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+}
+html.studio:not(.ios) .settings-jump.stuck::before { opacity: 1; }
+html.studio:not(.ios) .settings-search { background: transparent; }
+
+/* DESKTOP: Results. Up to three quiet buttons (app.js openResults) share one row evenly, so Play again is not hidden and the row is never 2 + 1 */
+html.studio:not(.ios) #results .results-actions .ghost { flex: 1 1 0; }
+
+/* DESKTOP: the welcome. The call to action is a plain row under the copy (onboarding.css:318 clears it at this size; the iPhone chassis lip above beats it),
+   and the key bed is chassis lacquer with charcoal black keys, not the navy of onboarding.css:53 and :67 */
+html.studio:not(.ios) #onboarding .ob-actions { background: none; border-radius: 0; box-shadow: none; margin-top: 0; padding-bottom: var(--s7); }
+html.studio:not(.ios) #onboarding .ob-keys { background: linear-gradient(180deg, var(--raised), var(--chassis) 70%, var(--ebony)); }
+html.studio:not(.ios) #onboarding .ob-keys i::after { background: linear-gradient(180deg, var(--key-black-scale), var(--key-black)); }
+
+/* DESKTOP: Settings chips. At rest they sit on the page, with no band (studio.css:142 and tokens.css:418 paint --bg and a rule); the ::before fade above
+   keeps them readable when they stick over scrolled content. (0,3,1) also beats glass.css:1652 under Lite effects. */
+html.studio:not(.ios) .settings-jump { background: transparent; box-shadow: none; }
+/* DESKTOP: the active chip (Songs filters, Settings jump) is a raised key with an ivory hairline: --accent-soft is nearly --surface-2, so the tint alone did not read */
+html.studio:not(.ios) :is(.chips button.on, .settings-jump button.on) { background: var(--surface-3); color: var(--ivory); box-shadow: inset 0 0 0 1px var(--accent-line); }
+
+/* DESKTOP: leftover navy and violet from the older sheets: the player View menu and toast, the song editor, the Jam black keys, the Practice tiles */
+html.studio:not(.ios) .popover, html.studio:not(.ios) dialog.ed, html.studio:not(.ios) body[data-screen="play"] .toast { background: var(--chassis); border: 1px solid var(--line-strong); box-shadow: inset 0 1px 0 rgba(242, 239, 232, .06), 0 24px 60px -10px rgba(0, 0, 0, .8); }
+html.studio:not(.ios) .popover::before { background: var(--chassis); border-color: var(--line-strong); }
+html.studio:not(.ios) .jam-key.black { background: var(--key-black); }
+/* the tile is a raised key with an ivory glyph, the way Home's .pr-glyph is; --t (the meter fill too) is ivory for every activity */
+html.studio:not(.ios) :is(.pr-card, .pr-card[data-id], .pr-reco) { --t: var(--ivory); --tf: var(--raised); }
+
+/* DESKTOP: Home Practice row. glass.css:205 auto-fills 190px tracks, which left the right third of the row empty under three cards; auto-fit stretches them to the hero's width */
+html.studio:not(.ios) #screen-home .pr-rail { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+/* the title sat at the foot of the stretched card (home.css:147 margin-top: auto), so one-line descriptions put the three titles at different heights: glyph, title, description from the top */
+html.studio:not(.ios) #screen-home .pr-chip b { margin-top: 0; }
+
+/* DESKTOP: the Songs search field is autofocused when the tab opens (app.js setScreen; type-to-search is wanted there), and a text field always
+   matches :focus-visible, so the cobalt --focus-ring of glass.css:182 and tokens.css:439 sat on it at rest. It becomes a crisp 1px ivory
+   hairline (.45 on --surface-2, about 3.7:1, WCAG 1.4.11), which also reads as quieter than Settings search's cobalt ring, where the field is only focused by a click. */
+html.studio:not(.ios) .search-wrap:focus-within { background: var(--surface-2); border-color: transparent; box-shadow: inset 0 0 0 1px rgba(242, 239, 232, .45); }
+
+/* DESKTOP: the welcome. onboarding.css:137 lets .ob-body grow and pins the button bar to the foot of a tall window, which left a gap of a
+   few hundred px under the copy; at desktop heights the actions sit --s8 under it and the pair is centred in the room below the keys */
+@media (min-height: 600px) {
+  html.studio:not(.ios) #onboarding[data-step="welcome"] .ob-card { justify-content: center; }
+  html.studio:not(.ios) #onboarding[data-step="welcome"] .ob-body { flex-grow: 0; min-height: 0; }
+  html.studio:not(.ios) #onboarding[data-step="welcome"] .ob-actions { position: static; margin-top: var(--s8); }
+}

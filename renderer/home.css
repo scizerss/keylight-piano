@@ -100,7 +100,7 @@ body:not(.first-run) #screen-home .greeting-sub { font-variant-numeric: tabular-
 #screen-home .goal-ring .gr-main b { font-size: calc(var(--fs-title) * 1.09); margin-right: 2px; }
 #screen-home .goal-ring small { grid-row: 3; }
 #screen-home .goal-ring.done small { color: var(--accent); }
-.today-line { display: none; }   /* the one-line Today (iPhone/iPad, ios.css) */
+.today-line { display: none; }   /* the one-line Today (iPhone/iPad, studio.css) */
 
 /* ---------------- sections ---------------- */
 #screen-home .rail-section { margin: var(--home-gap) 0 0; }
@@ -141,7 +141,7 @@ body.first-run #screen-home #courseHome { display: none; }
   background: rgba(var(--tint), 0.14); color: rgb(var(--tint));
 }
 #screen-home .pr-glyph svg { width: 22px; height: 22px; stroke-width: 1.8; }
-#screen-home .pr-chip[data-id="ear"] .pr-glyph, #screen-home .pr-chip[data-id="echo"] .pr-glyph { --tint: 182, 156, 255; }   /* the iPhone/iPad ivory tint is set in ios.css */
+#screen-home .pr-chip[data-id="ear"] .pr-glyph, #screen-home .pr-chip[data-id="echo"] .pr-glyph { --tint: 182, 156, 255; }   /* the iPhone/iPad ivory tint is set in studio.css */
 #screen-home .pr-chip[data-id="rhythm"] .pr-glyph, #screen-home .pr-chip[data-id="metronome"] .pr-glyph { --tint: 255, 180, 138; }
 #screen-home .pr-chip[data-id="sight"] .pr-glyph, #screen-home .pr-chip[data-id="toolbox"] .pr-glyph, #screen-home .pr-chip[data-id="jam"] .pr-glyph { --tint: 138, 184, 255; }
 #screen-home .pr-chip b { font-family: var(--font); font-weight: 650; font-size: var(--fs-body); line-height: 1.2; letter-spacing: -.01em; margin-top: auto; }

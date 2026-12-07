@@ -88,9 +88,9 @@ const FAMILIES = {
 const SPARE = ['#3a2f5a,#150f27,#a493ff', '#14414a,#071c22,#4cd0dc', '#4a2b1a,#1f120a,#f0a265', '#2e4a2a,#101e0e,#8fe07a', '#4a1f2f,#1f0b13,#ff7a9a', '#3a3a52,#14141f,#b7b7f0']
 const ALIAS = { 'f. f. chopin': 'chopin', 'l. v. beethoven': 'beethoven', 'j. s. bach': 'bach', 'w. a. mozart': 'mozart', 'f. liszt': 'liszt', 'a. scriabin': 'scriabin', 'scott joplin': 'joplin' }
 
-// The iPhone/iPad app has no mint (Illuminated Studio): the graphite families glow ivory there, everything else is unchanged.
+// The Studio look has no mint (Illuminated Studio; iPhone, iPad, Mac and Windows): the graphite families glow ivory there, everything else is unchanged.
 const IVORY = '#f2efe8'
-const studio = () => typeof document !== 'undefined' && !!document.documentElement && document.documentElement.classList.contains('ios')
+const studio = () => typeof document !== 'undefined' && !!document.documentElement && document.documentElement.classList.contains('studio')
 export function composerPalette(item) {
   if (item && item.imported) return { key: 'mine', field: FAMILIES.mine.slice(0, 2), glow: studio() ? IVORY : FAMILIES.mine[2], rh: RH, lh: LH }
   const raw = String((item && (item.artist || item.composer)) || '').trim().toLowerCase()

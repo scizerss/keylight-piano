@@ -260,7 +260,7 @@ body.stage-follows[data-screen="play"].hud-idle .hud-line { top: auto; bottom: 0
 .ring-fg { stroke: var(--accent); stroke-width: 7; filter: none; transition: stroke-dashoffset var(--d-hero) var(--ease-out) 200ms; }
 .results-big { font-family: var(--font-round); font-size: calc(44px * min(var(--ts), 1.25)); font-weight: 600; letter-spacing: -.02em; text-shadow: none; }
 .results-sub { color: var(--muted); font-size: var(--fs-caption); }
-.results-skip, .results-lead, #resSkipBtn, .res-close-x { display: none; }   /* only the iPhone/iPad app shows the Tap to skip cue, the lead line and the X (ios.css) */
+.results-skip, .results-lead, #resSkipBtn, .res-close-x { display: none; }   /* only the iPhone/iPad app shows the Tap to skip cue, the lead line and the X (studio.css) */
 .results-best { margin: var(--s2) 0 0; padding: 5px 12px; border-radius: var(--r-pill); font-size: var(--fs-caption); font-weight: 650; color: var(--muted); background: var(--surface-2); }
 .results-best.is-new { color: var(--ink); background: var(--accent); animation: starPop 480ms var(--ease-spring) 700ms both; }
 #results .ring-fg.glow, #results.is-best .results-ring { filter: drop-shadow(0 0 14px rgba(var(--glow-rgb), 0.4)); }

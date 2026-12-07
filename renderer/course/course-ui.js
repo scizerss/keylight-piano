@@ -568,7 +568,7 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     return ''
   }
 
-  // the lessons of one level, inside a wrapper whose height opens and closes in place (grid rows, ios.css / course.css)
+  // the lessons of one level, inside a wrapper whose height opens and closes in place (grid rows, studio.css / course.css)
   function expandHtml(level, open) {
     const lessons = level.lessons
     return `<div class="cr-expand${open ? ' open' : ''}" data-expand="${level.number}"><div class="cr-expand-in"><ul class="cr-lessons" id="cr-ls-${level.number}">${lessons.map((l, i) => lessonRow(level, l, i)).join('')}${examRow(level)}</ul></div></div>`
@@ -828,7 +828,7 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     const el = host.querySelector('.cr-title')
     if (!from || !el || typeof el.animate !== 'function' || document.documentElement.classList.contains('shot')) return
     if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    if (document.documentElement.classList.contains('reduce-motion') || !document.documentElement.classList.contains('ios')) return
+    if (document.documentElement.classList.contains('reduce-motion') || !document.documentElement.classList.contains('studio')) return
     const to = el.getBoundingClientRect()
     if (!to.width || !from.width) return
     const k = Math.max(0.5, Math.min(1, from.height / to.height))

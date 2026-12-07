@@ -603,7 +603,7 @@ async function openWindow() {
   // Keep the compositor active on Ozone's virtual display.
   const headlessSelfTest = !!process.env.LUMI_SELFTEST && app.commandLine.getSwitchValue('ozone-platform') === 'headless'
   const win = new BrowserWindow({
-    width: 1280, height: 820, backgroundColor: '#151245',
+    width: 1280, height: 820, backgroundColor: '#0a0b0f',
     title: BUILD?.title || 'Keylight',
     show: !QUIET || headlessSelfTest,
     ...(IS_WIN ? windowsWindowOptions(QUIET) : {}),

@@ -61,7 +61,7 @@ export function padSvg([lo, hi], { names = true } = {}) {
   for (const p of whites) {
     const x = idx.get(p) * W
     out += `<rect class="dk-w ex-key" data-p="${p}" x="${x + 1}" y="1" width="${W - 2}" height="${H - 2}" rx="5"/>`
-    out += `<rect class="dk-glow dk-gw" x="${x + 1}" y="1" width="${W - 2}" height="${H - 2}" rx="5" pointer-events="none"/>`   // the light of a lit key (iPhone/iPad, ios.css)
+    out += `<rect class="dk-glow dk-gw" x="${x + 1}" y="1" width="${W - 2}" height="${H - 2}" rx="5" pointer-events="none"/>`   // the light of a lit key (iPhone/iPad, studio.css)
     if (names) out += `<text class="dk-name ex-kname" x="${x + W / 2}" y="${H - 10}" text-anchor="middle" pointer-events="none">${NAMES[pc(p)]}</text>`
   }
   for (let p = lo; p <= hi; p++) {
@@ -125,7 +125,7 @@ export function mountExercise(root, { item, deps, host }) {
   const chips = (list) => { const c = q('[data-ex="chips"]'); if (c) c.innerHTML = list.map((t) => `<span class="ex-chip">${t}</span>`).join('') }
   const progress = (value, max) => {
     const bar = q('.ex-prog')
-    if (!bar || !root.ownerDocument?.documentElement.classList.contains('ios')) return
+    if (!bar || !root.ownerDocument?.documentElement.classList.contains('studio')) return
     bar.max = max
     bar.value = value
     bar.classList.remove('hidden')
@@ -159,7 +159,7 @@ export function mountExercise(root, { item, deps, host }) {
   function wirePad(range, targets = []) {
     const pad = q('.ex-pad')
     if (!pad) return
-    if (root.ownerDocument?.documentElement.classList.contains('ios')) {
+    if (root.ownerDocument?.documentElement.classList.contains('studio')) {
       const hint = q('.ex-hint')
       if (hint) hint.textContent = hint.textContent.replace('keys above', 'keys below')
       pad.parentElement.append(q('[data-ex="acts"]'), pad)

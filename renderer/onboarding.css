@@ -2,7 +2,7 @@
    One calm column: a lit keyboard hero, a serif headline, one primary button pinned at the bottom, Back at the top left.
    Phone landscape puts the headline beside the content so Back and the button stay on screen without scrolling.
    Linked after tokens.css and the older stage sheets (style.css, glass.css, responsive.css still carry the 2025 setup
-   rules); every rule here is scoped to #onboarding so it wins over them. ios.css adds the safe-area padding. */
+   rules); every rule here is scoped to #onboarding so it wins over them. studio.css adds the safe-area padding. */
 
 #onboarding {
   --ob-left: #3D8BFF; --ob-right: #FF8A3D;        /* hand colours (theme.js) */
@@ -141,7 +141,7 @@
   margin: 0 calc(-1 * var(--gutter, 16px)); padding: var(--s4) var(--gutter, 16px) max(var(--s4), env(safe-area-inset-bottom, 0px));
   background: linear-gradient(180deg, rgba(7, 9, 20, 0), var(--bg) 34%);
 }
-html.ios #onboarding .ob-actions { padding-bottom: var(--s4); }   /* #onboarding already pads the home indicator */
+html.studio #onboarding .ob-actions { padding-bottom: var(--s4); }   /* #onboarding already pads the home indicator (studio.css, SHELL, adds it back inside the bar) */
 #onboarding .ob-actions .primary {
   flex: none; width: 100%; height: 54px; border-radius: var(--r-pill); font-size: var(--fs-headline); font-weight: 650;
   background: var(--accent); color: var(--ink); box-shadow: 0 10px 30px -12px rgba(var(--accent-rgb), 0.65);

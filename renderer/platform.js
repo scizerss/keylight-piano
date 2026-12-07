@@ -11,6 +11,14 @@ export const IS_IOS = forced ? forced === 'ios' : !IS_ANDROID && (!!globalThis._
 // with a lit chord on Home and every animation and transition off. html.shot is what the stylesheets and the motion code read.
 export const SHOT_MODE = query.get('shot') === '1'
 if (SHOT_MODE && typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.add('shot')
+// Illuminated Studio (docs/DESIGN-ILLUMINATED-STUDIO.md): the look of the iPhone/iPad app, now also the Mac and Windows app.
+// The class on <html> is the single source of truth, so the CSS and this flag always agree: index.html ships class="studio",
+// fx.js (a blocking script in <head>) removes it for ?studio=0 and for Android, and the iOS bundle adds "ios" beside it.
+// Guarded so the Node tests, which have no document, can import this file.
+export const STUDIO = typeof document !== 'undefined' && !!document.documentElement?.classList.contains('studio')
+// The canvas and SVG text that app.js draws itself: the same stack as the page under the Studio look (studio.css sets --font to it off Apple),
+// Outfit otherwise. Never keyed on html.win, which app.js adds late.
+export const STUDIO_FONT = '"Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif'
 export const IS_IOS_BETA = IS_IOS && query.get('appBeta') === '1'
 export const IOS_PAYWALL_ENABLED = IS_IOS && query.get('appPaywall') === '1'
 // Either phone/tablet app: a native host does MIDI, export, links and the clipboard over the same bridge (android-midi.js).

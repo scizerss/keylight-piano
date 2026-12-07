@@ -1,5 +1,5 @@
 /* Keylight design tokens v2 + shell + shared component styles (docs/DESIGN-DIRECTION.md, Stage 1).
-   Linked after every other stylesheet (ios.css, iOS bundle only, comes after this one). It redefines the token names the older
+   Linked after the other stylesheets (studio.css, the Illuminated Studio look, comes after this one). It redefines the token names the older
    files already use, so the whole app shifts at once, then restyles the shell (tab bar / sidebar, page header) and the shared
    components (buttons, chips, segmented controls, cards, list rows, switches, sheets, toasts) that later stages build on.
 
@@ -48,7 +48,7 @@
   --mint:         #7cf0c6;
   --mint-2:       #2fc3a0;
   --accent:       #7cf0c6;
-  --accent-rgb:   124, 240, 198;   /* the accent as r, g, b: tints in the other stylesheets read it (ios.css re-points it) */
+  --accent-rgb:   124, 240, 198;   /* the accent as r, g, b: tints in the other stylesheets read it (studio.css re-points it) */
   --glow-rgb:     124, 240, 198;   /* the colour of the soft glows round accent elements (a dark shadow in the iOS app) */
   --ok-rgb:       124, 240, 198;   /* success states; the iOS app gives them their own green */
   --accent-hi:    #a8f7da;
@@ -101,7 +101,7 @@
   --side: 0px;
   --bar: 44px;                              /* height of the header row */
 
-  /* ---- safe area (ios.css refines these from the host's --kl-* values) ---- */
+  /* ---- safe area (studio.css refines these from the host's --kl-* values) ---- */
   --sat: env(safe-area-inset-top, 0px);
   --sar: env(safe-area-inset-right, 0px);
   --sab: env(safe-area-inset-bottom, 0px);

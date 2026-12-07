@@ -1,5 +1,5 @@
-// Illuminated Studio (docs/DESIGN-ILLUMINATED-STUDIO.md) on iPhone/iPad: no mint, the palette tokens, three stars from the saved 0 to 5,
-// iOS-only copy helpers, the key-light bar, and the motion rules in ios.css. Run: node scripts/test-ios-studio.js
+// Illuminated Studio (docs/DESIGN-ILLUMINATED-STUDIO.md) on iPhone, iPad, Mac and Windows (html.studio): no mint, the palette tokens, three stars from the saved 0 to 5,
+// the Studio copy helpers, the key-light bar, and the motion rules in studio.css. Run: node scripts/test-ios-studio.js
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -52,25 +52,25 @@ async function runEngine() {
 }
 
 ;(async () => {
-  const css = read('ios.css')
-  const block = css.slice(css.indexOf('html.ios {'), css.indexOf('\n}', css.indexOf('html.ios {')))
+  const css = read('studio.css')
+  const block = css.slice(css.indexOf('html.studio {'), css.indexOf('\n}', css.indexOf('html.studio {')))
   const tok = (name) => (block.match(new RegExp('--' + name + ':\\s*([^;]+);')) || [])[1]
   // palette
   assert.equal(tok('ebony'), '#0a0b0f'); assert.equal(tok('chassis'), '#14161d'); assert.equal(tok('raised'), '#1e212b'); assert.equal(tok('ivory'), '#f2efe8')
   assert.equal(tok('accent'), 'var(--ivory)', 'the accent is ivory, not mint')
   assert.equal(tok('ok'), '#3ec982'); assert.equal(tok('felt'), '#d94f57')
-  assert.ok(!/7cf0c6|124, ?240, ?198/i.test(css), 'ios.css has no mint literal')
+  assert.ok(!/7cf0c6|124, ?240, ?198/i.test(css), 'studio.css has no mint literal')
   // the sheen, the grain and the ambient light field
   assert.match(css, /linear-gradient\(180deg, #101219 0%, #0a0b0f 48%, #07080b 100%\)/)
   assert.match(css, /radial-gradient\(120% 38% at 50% -10%, rgba\(242, 239, 232, \.055\), rgba\(242, 239, 232, \.015\) 45%, transparent 72%\)/)
   assert.match(css, /--key-grain: url\("data:image\/png;base64,/)
-  assert.match(css, /html\.ios #ambient \{[^}]*height: 62vh/, 'Home has one fixed light field')
+  assert.match(css, /html\.studio #ambient \{[^}]*height: 62vh/, 'Home has one fixed light field')
   assert.ok(!/mix-blend-mode/.test(css), 'no blend modes'); assert.ok(!/filter:\s*blur\(/.test(css), 'no CSS filter blur')
-  assert.ok(!/[–—]/.test(css), 'no en or em dashes in ios.css')
+  assert.ok(!/[–—]/.test(css), 'no en or em dashes in studio.css')
   // lit keys use the hand colours, never mint
   // v3 P7: the lesson and exercise keys are studio ivory and bevelled ebony; a target key is lit by an amber glow overlay at its front edge (never a flat mint, orange or navy slab)
-  assert.match(css, /html\.ios \.dk-w \{ fill: #E8E3D9;/, 'white lesson keys are studio ivory')
-  assert.match(css, /html\.ios \.dk-b \{ fill: url\(#klEbony\);/, 'black lesson keys are bevelled ebony')
+  assert.match(css, /html\.studio \.dk-w \{ fill: #E8E3D9;/, 'white lesson keys are studio ivory')
+  assert.match(css, /html\.studio \.dk-b \{ fill: url\(#klEbony\);/, 'black lesson keys are bevelled ebony')
   assert.match(css, /:is\(\.dk-w\.hl, \.dk-w\.ex-key\.lit, \.dk-w\.ex-key\.down\) \+ \.dk-glow,[\s\S]*?\{ opacity: 1; \}/, 'a lit key turns its glow overlay on')
   const defs = read('index.html')
   assert.match(defs, /id="klGlowW"[^>]*>\s*<stop offset="0" stop-color="#ff8a3d"/); assert.match(defs, /id="klGlowB"[^>]*>\s*<stop offset="0" stop-color="#ff8a3d"/)
@@ -82,12 +82,12 @@ async function runEngine() {
   assert.ok(!/ios-drift|ios-key-light|\.key-light\.sweep|ios-screen-in/.test(css), 'the v1 drift loop, key-light bar and screen-in are gone')
   const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
   assert.ok(!/@property/.test(code), 'no @property gradient repaint')
-  assert.ok(!/animation:[^;]*infinite/.test(code), 'nothing in ios.css loops')
+  assert.ok(!/animation:[^;]*infinite/.test(code), 'nothing in studio.css loops')
   assert.match(code, /\.cr-level\.cur \.cr-node::before \{[^}]*animation: cr-bloom 600ms cubic-bezier\(\.22, 1, \.36, 1\) both;/, 'v3 P4: the next course node blooms once for 600ms, then holds a steady amber halo')
   assert.ok(!fs.existsSync(path.join(root, 'key-light.js')), 'renderer/key-light.js is deleted')
   assert.match(css, /#ambient i \{[^}]*transition: opacity 500ms cubic-bezier\(\.22, 1, \.36, 1\)/, 'the ambient crossfade is opacity, 500ms')
-  assert.match(css, /html\.ios #results\.playing \.rstar\.on \{ animation: ios-star-in 220ms cubic-bezier\(\.34, 1\.56, \.64, 1\) calc\(200ms \+ var\(--d, 0ms\)\)/)
-  assert.match(css, /html\.ios #results::after \{[^}]*transition: opacity 600ms/, 'Results warms to its tone over 600ms')
+  assert.match(css, /html\.studio #results\.playing \.rstar\.on \{ animation: ios-star-in 220ms cubic-bezier\(\.34, 1\.56, \.64, 1\) calc\(200ms \+ var\(--d, 0ms\)\)/)
+  assert.match(css, /html\.studio #results::after \{[^}]*transition: opacity 600ms/, 'Results warms to its tone over 600ms')
   assert.match(css, /#onboarding\.intro \.ob-keys i::before \{ animation: ob-run 360ms/); assert.match(css, /#onboarding \.ob-rain \{ display: none; \}/)
   assert.match(css, /--rail-h: 64px/); assert.match(css, /--rail-h: 84px/); assert.match(css, /--rail-h: 56px/)
   assert.match(css, /touch-action: pan-y/, 'the rail strip scrolls vertically')
@@ -128,7 +128,7 @@ async function runEngine() {
   assert.deepEqual([K('RISE_MS'), K('COUNT_MS'), K('STATS_MS'), K('STAR_STEP'), K('STAR_MS')], [200, 600, 220, 120, 220])
   assert.ok(K('RISE_MS') + K('COUNT_MS') + K('STATS_MS') + 20 <= 1200, 'the Results choreography is over inside 1.2s')
   assert.ok(K('RISE_MS') + 2 * K('STAR_STEP') + K('STAR_MS') <= K('RISE_MS') + K('COUNT_MS'), 'the three stars land inside the count-up')
-  assert.match(css, /html\.ios \{ --perfect: var\(--ivory\); \}/, 'R3-1: Perfect is ivory on iPhone/iPad')
+  assert.match(css, /html\.studio \{ --perfect: var\(--ivory\); \}/, 'R3-1: Perfect is ivory in the Studio look')
   const nav = read('ios-motion.js')
   assert.match(nav, /translateX\(24px\)/); assert.match(nav, /duration = 280/); assert.match(nav, /translateX\(-16px\)/); assert.match(nav, /duration = 220/); assert.match(nav, /duration = 120/); assert.match(nav, /duration = 100/)
   assert.match(nav, /cubic-bezier\(0\.32, 0\.72, 0, 1\)/)
@@ -143,10 +143,10 @@ async function runEngine() {
   assert.equal(eng2.repaints, 1, 'a refresh that sees a resize repaints exactly once'); assert.equal(eng2.backingWidth, 420 * 2, 'and re-lays out the backing store (dpr is capped at 2)')
   assert.equal(eng2.sweepMs, 480); assert.equal(eng2.stillSweepMs, 0)
 
-  // iOS-only copy helpers
+  // the Studio copy helpers (the class studio on <html>)
   const copy = await import(pathToFileURL(path.join(root, 'studio-copy.js')).href)
   assert.equal(copy.dot(), ' · '); assert.equal(copy.caps('LEVEL 1'), 'LEVEL 1'); assert.equal(copy.up('min'), 'MIN')
-  globalThis.document = { documentElement: { classList: { contains: (c) => c === 'ios' } } }
+  globalThis.document = { documentElement: { classList: { contains: (c) => c === 'studio' } } }
   assert.equal(copy.dot(), ', '); assert.equal(copy.caps('LEVEL 1 EXAM'), 'Level 1 exam'); assert.equal(copy.up('min'), 'min')
   assert.deepEqual([0, 1, 2, 3, 4, 5].map(copy.starsShown), [0, 1, 2, 2, 3, 3]); assert.equal(copy.starSlots(), 3)
   delete globalThis.document
@@ -160,25 +160,28 @@ async function runEngine() {
   assert.equal((tvHtml.match(/class="tv-star"/g) || []).length, 3, 'the TV results show 3 stars')
   assert.ok(!/Outfit/.test(tvCss) && !/7cf0c6|124, ?240, ?198/i.test(tvCss) && !/uppercase/.test(tvCss), 'the TV page has no Outfit, mint or ALL CAPS')
   assert.match(read('tv.js'), /Math\.ceil\(r\.stars \* 3 \/ 5\)/)
-  assert.match(read('jam/jam-ui.js'), /classList\.contains\('ios'\) \? '#ff8a3d' : '#7cf0c6'/, 'Jam lock-to-key lights are amber on iOS')
+  assert.match(read('jam/jam-ui.js'), /classList\.contains\('studio'\) \? '#ff8a3d' : '#7cf0c6'/, 'Jam lock-to-key lights are amber in the Studio look, on the Mac and Windows too')
   for (const f of ['key-light-engine.js', 'home-light.js', 'ios-motion.js', 'results-motion.js', 'tv.html', 'tv.css']) assert.ok(!/[\u2013\u2014]/.test(read(f)), 'no en or em dashes in ' + f)
   assert.match(src, /function setupIntro\(first\)/); assert.match(src, /introTimer = setTimeout\(done, 900\)/, 'the setup intro is over inside 1.0s')
   const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i > 0 && j > i, 'slice ' + a); return src.slice(i, j) }
-  for (const [IS_IOS, expected] of [[true, [0, 1, 2, 2, 3, 3]], [false, [0, 1, 2, 3, 4, 5]]]) {
-    const ctx = vm.createContext({ IS_IOS })
+  // app.js takes the slots and the mapping from studio-copy.js, which reads the class studio: three stars with it, five without (Android, ?studio=0)
+  for (const [studio, expected] of [[true, [0, 1, 2, 2, 3, 3]], [false, [0, 1, 2, 3, 4, 5]]]) {
+    globalThis.document = { documentElement: { classList: { contains: (c) => studio && c === 'studio' } } }
+    const ctx = vm.createContext({ starSlots: copy.starSlots, starsShown: copy.starsShown })
     vm.runInContext(cut('const STAR_SLOTS', 'const starRowHTML') + '\nthis.shown = starsShown; this.slots = STAR_SLOTS; this.offer = starsOffer', ctx)
-    assert.deepEqual([0, 1, 2, 3, 4, 5].map(ctx.shown), expected, 'stars shown, IS_IOS=' + IS_IOS)
-    assert.equal(ctx.slots, IS_IOS ? 3 : 5)
-    assert.equal(ctx.offer(4), IS_IOS ? '3 of 3 stars' : '4 of 5 stars')
+    assert.deepEqual([0, 1, 2, 3, 4, 5].map(ctx.shown), expected, 'stars shown, studio=' + studio)
+    assert.equal(ctx.slots, studio ? 3 : 5)
+    assert.equal(ctx.offer(4), studio ? '3 of 3 stars' : '4 of 5 stars')
   }
+  delete globalThis.document
   assert.match(src, /store\.set\('lumi\.best\.' \+ file, stars\)/, 'the saved best is still the 0 to 5 rating')
-  // cover art: no mint on iOS
+  // cover art: no mint in the Studio look (iPhone, iPad, Mac and Windows); Android and ?studio=0 keep it
   const art = await import(pathToFileURL(path.join(root, 'cover-art.js')).href)
   const imported = { imported: true, title: 'Mine', artist: 'Recording' }
-  assert.equal(art.composerPalette(imported).glow, '#7cf0c6', 'desktop keeps the mint graphite')
-  globalThis.document = { documentElement: { classList: { contains: (c) => c === 'ios' } } }
-  assert.equal(art.composerPalette(imported).glow, '#f2efe8')
-  assert.ok(!/7cf0c6/i.test(art.coverArt({ ...imported, id: 'x' }, { fp: { t: 100, k: 0, m: 0, n: 2, s: 5, o: [[60, 0, 4, 0], [48, 0, 4, 1]] } }).svg), 'no mint in an imported cover on iOS')
+  assert.equal(art.composerPalette(imported).glow, '#7cf0c6', 'without the Studio class the mint graphite stays')
+  globalThis.document = { documentElement: { classList: { contains: (c) => c === 'studio' } } }
+  assert.equal(art.composerPalette(imported).glow, '#f2efe8', 'the desktop imported cover is ivory, no longer #7cf0c6')
+  assert.ok(!/7cf0c6/i.test(art.coverArt({ ...imported, id: 'x' }, { fp: { t: 100, k: 0, m: 0, n: 2, s: 5, o: [[60, 0, 4, 0], [48, 0, 4, 1]] } }).svg), 'no mint in an imported cover in the Studio look')
   const amb = art.ambientColors({ title: 'Ode', artist: 'Beethoven' })
   assert.ok(/^#[0-9a-f]{6}$/i.test(amb.a) && /^#[0-9a-f]{6}$/i.test(amb.b))
   delete globalThis.document

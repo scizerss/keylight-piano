@@ -63,7 +63,9 @@ Keylight for Android is a separate paid app. Its project is not in this reposito
   <img src="media/screen-home.jpg" width="720" alt="The Home screen with today's goal, the next lesson and the course">
 </p>
 
-Home shows a continue card, the daily goal ring, your learning path, songs and the explore row. The tabs lead to the course, the search and song library, practice, jam and settings.
+Home leads with your next lesson (or the last song you played) and one ivory button to start it, a single line for today's streak and goal, then your songs and practice. There is no greeting. The tabs lead to the course, the song library, practice, jam and settings.
+
+Keylight has the same look on the Mac, Windows, iPhone and iPad: ebony and ivory, with the left hand in cobalt and the right hand in amber. If it feels slow on an older computer, open Settings and set Visual effects to Lite; that drops the background blur and soft shadows and keeps the colours.
 
 ### First start
 
@@ -156,7 +158,7 @@ Open a song and select **Guided practice**, the button below the keyboard.
 
 ### After a song
 
-The result shows your accuracy, timing, stars and longest streak, with the next step on the button.
+The result shows your accuracy, timing, up to three stars and your longest streak, with the next step on the button. Your progress is still saved on the older five-star scale, so nothing is lost: a saved 4 or 5 shows as three stars, 2 or 3 as two, and 1 as one.
 
 ### Instruments and expression
 
@@ -175,7 +177,7 @@ Expression lives in **Settings** > **Keyboard lights** > **Pitch bend & pressure
 2. Or drop a file anywhere on the window.
 
 <p align="center">
-  <img src="media/add-a-song.gif" width="720" alt="A recording is added in Keylight: the app listens to it and shows the notes it found">
+  <img src="media/add-a-song.jpg" width="720" alt="The Add a song sheet: drop a song or choose a file, record with the microphone, and the options to simplify to melody and bass and to find cover art and lyrics">
 </p>
 
 Your songs appear in the library marked YOURS. Hover a tile to remove one.

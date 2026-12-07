@@ -55,6 +55,7 @@ const DEFAULTS = {
   decay: 520,           // ms: a plume's exponential decay
   maxDpr: 2,
   calm: () => false,    // true: draw one still frame, no loop (reduced motion, Lite effects, screenshots)
+  rest: () => false,    // true (split layers): showChord()'s lit chord stays under live plumes and presses, so a rail can rest lit and still move (desktop)
   paused: () => false,  // true: do not draw (hidden window, another screen)
   onSlow: null          // called once when 60 frames average more than 8ms of drawing
 }
@@ -280,6 +281,8 @@ export function createKeyLight(canvas, options = {}) {
     ctx.clearRect(0, 0, W, H)
     if (split) {
       const strengths = new Map()
+      const resting = o.rest() && stillOn
+      if (resting) for (const i of chordSet) if (keys[i]) drawPlume(keys[i], .5, maxH * .8)     // the rest light is drawn first, so a live plume lands on top of it
       for (const p of plumes) {
         const alpha = plumeAlpha(p, now)
         if (alpha > (strengths.get(p.i)?.alpha ?? 0)) strengths.set(p.i, { alpha, t: now - p.t0 })
@@ -289,6 +292,7 @@ export function createKeyLight(canvas, options = {}) {
         drawPlume(keys[i], alpha, Math.min(maxH, maxH * o.riseMin + 140 * t / 1000))
         lights.set(i, alpha)
       }
+      if (resting) for (const i of chordSet) if (keys[i] && (lights.get(i) ?? 0) < .5) lights.set(i, .5)
       paintSplitBase(lights, now)
       return
     }
@@ -471,6 +475,7 @@ export function createKeyLight(canvas, options = {}) {
       handFn = typeof map === 'function' ? map : null
       handMap = map instanceof Map ? map : null
       if (calm()) wake()
+      else if (split && o.rest() && stillOn) refresh()      // a resting rail repaints its chord in the new hands
     },
     get keyCount() { return keys.length },
     get slow() { return slow },

@@ -1,10 +1,10 @@
-// The Results screen's one choreography on iPhone/iPad (Illuminated Studio v3 P2). Over in 1.04s, in one breath:
+// The Results screen's one choreography in the Studio look: iPhone, iPad, Mac and Windows (Illuminated Studio v3 P2). Over in 1.04s, in one breath:
 //   0ms    the light of the last struck key rises from the rail (RISE_MS, and a sweep on a new best or the first three stars)
-//   200ms  the score counts up and the ring fills (COUNT_MS, ease-out-expo) while the stars land 120ms apart (CSS, ios.css)
+//   200ms  the score counts up and the ring fills (COUNT_MS, ease-out-expo) while the stars land 120ms apart (CSS, studio.css)
 //   800ms  the stats and the buttons fade in (STATS_MS)
 // One success haptic when the last earned star lands. A tap, Space, Enter or the "Skip animation" button jumps to the end.
-// The live region hears the final lead line and stars once, never the count-up. A no-op off iOS (the desktop keeps its results).
-import { IS_IOS } from './platform.js'
+// The live region hears the final lead line and stars once, never the count-up. A no-op without the Studio look (Android, ?studio=0 keep their results).
+import { STUDIO } from './platform.js'
 import { createKeyLight } from './key-light-engine.js'
 import { haptic } from './haptics.js'
 
@@ -16,7 +16,7 @@ export const SWEEP_MS = 420           // the keyboard sweep
 export const RISE_MS = 200            // the last struck key's light rises into the result, then the count starts
 export const STATS_MS = 220           // the stats and the buttons fade in at RISE_MS + COUNT_MS (800ms)
 export const TOTAL_MS = RISE_MS + COUNT_MS + STATS_MS   // 1020ms, the budget is 1200
-const lite = () => root.classList.contains('fx-lite')     // Lite effects: the app hides the Results rail (ios.css), so it never draws or loops
+const lite = () => root.classList.contains('fx-lite')     // Lite effects: the app hides the Results rail (studio.css), so it never draws or loops
 const calm = () => root.classList.contains('shot') || root.classList.contains('reduce-motion') || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
 
 let rail = null
@@ -42,7 +42,7 @@ function ensureRail(host) {
 // Returns { skip(), done: Promise-less flag }.
 export function playResults(opts) {
   const { host, earned, celebrate, target, setBig, ring, offset, announce, bigEl, lastPc } = opts
-  if (!IS_IOS || !host) return { skip() {}, cancel() {}, finished: true }
+  if (!STUDIO || !host) return { skip() {}, cancel() {}, finished: true }
   const timers = []
   let raf = 0, ringRaf = 0, done = false, buzzed = false
   let keyRail = null
@@ -111,21 +111,21 @@ export function playResults(opts) {
     if (restKey >= 0) keyRail.r.light(restKey)
     if (celebrate) keyRail.r.sweep({ ms: SWEEP_MS, stagger: 14, gain: 0.7 })
   }
-  const total = RISE_MS + COUNT_MS + STATS_MS   // 1020ms: the stats and buttons fade in as the count lands (ios.css), then it is over
+  const total = RISE_MS + COUNT_MS + STATS_MS   // 1020ms: the stats and buttons fade in as the count lands (studio.css), then it is over
   timers.push(setTimeout(finish, total + 20))
   return { skip, cancel, get finished() { return done } }
 }
 
 // the dim keyboard that rests at the foot of Results (drawn once; the sweep, when there is one, runs on it)
 export function mountResultsRail(host) {
-  if (!IS_IOS || !host || lite() || host.classList.contains('hidden') || !host.clientWidth) return null
+  if (!STUDIO || !host || lite() || host.classList.contains('hidden') || !host.clientWidth) return null
   const k = ensureRail(host)
   k.r.setVisible(true)     // a reshape (ensureRail) lays out and paints; setVisible repaints once and never loops
   return k.r
 }
 
 // Results is open and the app comes back (foreground, Lite or idle state changed): the rail repaints, or is made if Lite hid it the first time
-if (IS_IOS) {
+if (STUDIO) {
   const revive = () => {
     const host = document.getElementById('results')
     if (!host || host.classList.contains('hidden') || document.hidden || lite() || root.classList.contains('mo-idle')) return

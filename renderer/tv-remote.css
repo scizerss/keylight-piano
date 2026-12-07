@@ -221,32 +221,34 @@ body.tv-on[data-screen="play"].hud-idle .player-bottom {
 .tv-chip.hidden, .tv-stage.hidden, .tv-calib.hidden { display: none !important; }
 body.tv-on .tv-chip.hidden, body[data-screen="play"] .tv-chip.hidden { display: none !important; }
 
-/* ---------------------------------------------------------------- iPhone/iPad (P8): one continuous ebony surface, one Wait, a Sync pill */
+/* ---------------------------------------------------------------- Illuminated Studio (P8): one continuous ebony surface, one Wait, a Sync pill (html.studio: iPhone, iPad, Mac and Windows) */
 /* the remote is one surface: the bar, the stage and the controls share the ebony ground, divided by hairlines instead of bands and boxes */
-html.ios body.tv-on[data-screen="play"]:not(.tv-notes) :is(#app, #screen-play, #screen-play > .canvas-wrap) { background: var(--ebony); }
-html.ios body.tv-on[data-screen="play"]:not(.tv-notes) #topbar { background: var(--ebony); box-shadow: none; border-bottom: .5px solid var(--line); }
-html.ios body.tv-on[data-screen="play"] .player-bottom,
-html.ios body.tv-on[data-screen="play"].hud-idle .player-bottom { background: var(--ebony); border-top: .5px solid var(--line); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.studio body.tv-on[data-screen="play"]:not(.tv-notes) :is(#app, #screen-play, #screen-play > .canvas-wrap) { background: var(--ebony); }
+html.studio body.tv-on[data-screen="play"]:not(.tv-notes) #topbar { background: var(--ebony); box-shadow: none; border-bottom: .5px solid var(--line); }
+html.studio body.tv-on[data-screen="play"] .player-bottom,
+html.studio body.tv-on[data-screen="play"].hud-idle .player-bottom { background: var(--ebony); border-top: .5px solid var(--line); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* one Wait: the remote's own Wait button is it; the speed list drops its Wait unless Wait is what is on */
-html.ios body.tv-on[data-screen="play"] #speedTrack [data-speed="wait"]:not(.on) { display: none; }
+html.studio body.tv-on[data-screen="play"] #speedTrack [data-speed="wait"]:not(.on) { display: none; }
 /* transport as one group: Restart, Play, Back 5 s, with the play button as the one ivory shape */
-html.ios body.tv-on[data-screen="play"] .tv-extra { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); }
-html.ios body.tv-on[data-screen="play"] .tv-extra:active { background: var(--accent-soft); }
-html.ios body.tv-on[data-screen="play"] .tv-extra[aria-pressed="true"] { background: var(--accent); color: var(--ink); box-shadow: none; }
-html.ios body.tv-on[data-screen="play"] #btnPlay { background: var(--ivory); color: var(--ink); }
-html.ios body.tv-on[data-screen="play"] .tv-tools { justify-content: center; }
-html.ios body.tv-on[data-screen="play"] .tv-tools > .tv-extra { flex: 1 1 0; }
+html.studio body.tv-on[data-screen="play"] .tv-extra { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); }
+html.studio body.tv-on[data-screen="play"] .tv-extra:active { background: var(--accent-soft); }
+html.studio body.tv-on[data-screen="play"] .tv-extra[aria-pressed="true"] { background: var(--accent); color: var(--ink); box-shadow: none; }
+html.studio body.tv-on[data-screen="play"] #btnPlay { background: var(--ivory); color: var(--ink); }
+html.studio body.tv-on[data-screen="play"] .tv-tools { justify-content: center; }
+html.studio body.tv-on[data-screen="play"] .tv-tools > .tv-extra { flex: 1 1 0; }
 /* the Sync pill: "Sync 160 ms", and its -10 / +10 steps open beside it when it is tapped */
-html.ios body.tv-on[data-screen="play"] .tv-delay-tools { flex: 1 0 100%; flex-wrap: wrap; gap: var(--s2); justify-content: center; }
-html.ios body.tv-on[data-screen="play"] .tv-sync-pill { flex: none; padding: 0 var(--s4); font-variant-numeric: tabular-nums; }
-html.ios body.tv-on[data-screen="play"] .tv-sync-pill span { color: var(--muted); font-weight: 500; }
-html.ios body.tv-on[data-screen="play"] .tv-sync-panel:not([hidden]) { display: inline-flex; align-items: center; gap: var(--s2); }
+html.studio body.tv-on[data-screen="play"] .tv-delay-tools { flex: 1 0 100%; flex-wrap: wrap; gap: var(--s2); justify-content: center; }
+html.studio body.tv-on[data-screen="play"] .tv-sync-pill { flex: none; padding: 0 var(--s4); font-variant-numeric: tabular-nums; }
+html.studio body.tv-on[data-screen="play"] .tv-sync-pill span { color: var(--muted); font-weight: 500; }
+html.studio body.tv-on[data-screen="play"] .tv-sync-panel:not([hidden]) { display: inline-flex; align-items: center; gap: var(--s2); }
 /* the tools are one quiet row (Hands, Wait, Loop, Sync) at the sub size, so "Hands: Both" never wraps and nothing stacks into equal rows;
    the Sync steps open on their own line under it, and Guided practice is a plain text action, not a fourth band of pills */
-html.ios body.tv-on[data-screen="play"] .tv-tools { flex-wrap: wrap; gap: var(--s2); }
-html.ios body.tv-on[data-screen="play"] .tv-tools > .tv-extra,
-html.ios body.tv-on[data-screen="play"] .tv-sync-pill { flex: 1 1 auto; min-width: 0; padding: 0 var(--s2); font-size: var(--fs-sub); white-space: nowrap; }
-html.ios body.tv-on[data-screen="play"] .tv-delay-tools { flex: 1 1 auto; }
-html.ios body.tv-on[data-screen="play"] .tv-delay-tools:has(.tv-sync-panel:not([hidden])) { flex-basis: 100%; }
-html.ios body.tv-on[data-screen="play"] .tv-delay-tools:has(.tv-sync-panel:not([hidden])) .tv-sync-pill { flex: none; padding: 0 var(--s4); }
-html.ios body.tv-on[data-screen="play"] #screen-play .guided-btn, html.ios body.tv-on[data-screen="play"] #screen-play .guided-btn:hover { min-height: 44px; background: none; box-shadow: none; color: var(--muted); font-size: var(--fs-sub); font-weight: 500; }
+html.studio body.tv-on[data-screen="play"] .tv-tools { flex-wrap: wrap; gap: var(--s2); }
+html.studio body.tv-on[data-screen="play"] .tv-tools > .tv-extra,
+html.studio body.tv-on[data-screen="play"] .tv-sync-pill { flex: 1 1 auto; min-width: 0; padding: 0 var(--s2); font-size: var(--fs-sub); white-space: nowrap; }
+html.studio body.tv-on[data-screen="play"] .tv-delay-tools { flex: 1 1 auto; }
+html.studio body.tv-on[data-screen="play"] .tv-delay-tools:has(.tv-sync-panel:not([hidden])) { flex-basis: 100%; }
+html.studio body.tv-on[data-screen="play"] .tv-delay-tools:has(.tv-sync-panel:not([hidden])) .tv-sync-pill { flex: none; padding: 0 var(--s4); }
+html.studio body.tv-on[data-screen="play"] #screen-play .guided-btn, html.studio body.tv-on[data-screen="play"] #screen-play .guided-btn:hover { background: none; box-shadow: none; color: var(--muted); font-size: var(--fs-sub); font-weight: 500; }
+/* touch size: iPhone/iPad only (the Studio look is shared with the desktop, which keeps its own button heights) */
+html.ios body.tv-on[data-screen="play"] #screen-play .guided-btn { min-height: 44px; }

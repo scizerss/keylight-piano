@@ -30,6 +30,7 @@ const cut = (from, to) => {
   // the production slices, in the order the file has them
   const slices = [
     cut('const KB_PORT = /lumi', '// A keyboard that plays but gets no light notes'),                       // pickPorts and its port rules
+    cut('function jamDeps() {', '// One launch callback per'),                                                  // Jam's light sink, routeToJam and jamLitPitches
     cut('// <party-lights>', '// </party-lights>'),                                                          // the controller wiring
     cut('const litRoutes = new Map()', '/* ============================== Key lights on a PartyKeys-family keyboard'),   // noteRoute, updateNoteLights
     cut('const identifyTimers = new Map()', '/* ============================== backing track sync'),          // identify, exact, clear, sweep, light test
@@ -78,7 +79,8 @@ const cut = (from, to) => {
     let midi = null, midiInput = null, midiInput2 = null, midiOutput = null, midiOutput2 = null, midiRowInput = null
     let midiSysexGranted = true, daemon = null, midiOutputFailure = null, midiOpening = null
     let player = null, song = null, screen = 'home', freeplay = false, handGuideRun = null, held = new Set(), litNotes = new Map()
-    let kbOctave = 0, kbSetAt = 0, rawLogged = 0, quizHints = [], jamLit = []
+    let kbOctave = 0, kbSetAt = 0, rawLogged = 0, quizHints = [], jamLit = new Set()
+    let jamSink = null
     const pair = { side: [0, 1], low: [48, 48] }
     const pageLights = { gaveUp: false }
     const blockLinks = new Map()
@@ -93,12 +95,13 @@ const cut = (from, to) => {
     const cancelCeremony = () => {}, lightSink = { resend() {} }, rememberKeysAt = () => {}, recheckHands = () => {}, syncOctaveUI = () => {}
     const applyKeyCount = () => {}, updateKbChip = () => {}, renderSetup = () => {}, emitKeyboard = () => {}
     const handGuideOverlay = () => null, guideRgb = () => [255, 96, 64]
-    const quizHintPitches = () => quizHints, quizHintRgb = () => [167, 139, 250], jamLitPitches = () => jamLit
+    const quizHintPitches = () => quizHints, quizHintRgb = () => [167, 139, 250]
     const setKeyOn = () => {}, setKeyOff = () => {}, turnOffAllKeys = () => {}, setLightingMode = () => {}, endApiMode = () => {}, setAllKeysToColor = () => {}
     const LIGHTING_MODE = {}, pressRgb = () => [255, 255, 255], dimRgb = (c) => c
-    const routeToJam = () => false, jamUi = null, mpeStates = [], mpeFor = () => ({ feed() {}, bendRangeFor: () => null })
+    const jamUi = null, mpeStates = [], mpeFor = () => ({ feed() {}, bendRangeFor: () => null })
     const logRaw = () => {}, logExpr = () => {}, setSustain = () => {}, stopAll = () => {}, setBend = () => {}, setPressure = () => {}, setSlide = () => {}, setPolyPressure = () => {}
-    const setup = { open: false }
+    const setup = { open: false }, tourIsOpen = () => false, nav = { back() {} }, store = {}
+    const audioContext = null, initAudio = null, createTrack = null, jamFx = null, click = null, instrumentList = null, sampledPianoStatus = null, cancelClicks = null
     const blocksFeed = () => false
     const keysAuto = () => 24
   `)
@@ -280,6 +283,45 @@ const cut = (from, to) => {
   for (const down of [[], [60], [60, 64, 67]]) { ctx.__held = new Set(down); set('held = __held'); run('updatePartyLights(null)'); clock.tick(40) }
   assert.deepEqual(frameLit(A.sent), [], 'held keys never go to the lights')
   noChannelBytes(A.sent, 'held keys')
+
+  // Jam's scale lock lights the scale on a PartyKeys, through the real jamDeps() and jamLitPitches()
+  {
+    const C_MAJOR = [0, 2, 4, 5, 7, 9, 11]
+    const scale = Array.from({ length: 88 }, (_, i) => 21 + i).filter((n) => C_MAJOR.includes(n % 12))
+    const inRange = scale.filter((n) => n >= 48 && n < 84)      // 36 keys from C3
+    const jamFrame = () => { run('updatePartyLights(null)'); clock.tick(200) }
+    ctx.__scale = scale
+    ctx.__held = new Set()
+    A.sent.length = 0
+    set('held = __held; screen = "jam"; jamSink = jamDeps().lights')
+    assert.ok(run('!!jamSink'), 'Jam gets a light sink with a PartyKeys as the only keyboard')
+    run('jamSink.show(__scale)'); jamFrame()
+    assert.deepEqual(frameLit(A.sent), inRange, 'scale lock on: every scale key the keyboard has is lit, and no other')
+    noChannelBytes(A.sent, 'Jam scale lock')
+    const frames = A.sent.length
+    jamFrame(); jamFrame()
+    assert.equal(A.sent.length, frames, 'an unchanged scale sends nothing more')
+    run('jamSink.clear()'); jamFrame()
+    assert.deepEqual(frameLit(A.sent), [], 'scale lock off: dark')
+    run('jamSink.show(__scale)'); jamFrame()
+    set('screen = "home"'); jamFrame()
+    assert.deepEqual(frameLit(A.sent), [], 'another screen: dark')
+    set('jamLit = new Set()')
+
+    // Jam opened and locked before the keyboard is there: nothing is sent, and the lights come on once it connects
+    unbind()
+    A.sent.length = 0
+    set('screen = "jam"; jamSink = jamDeps().lights')
+    assert.ok(run('!!jamSink'), 'Jam gets a light sink with no keyboard yet')
+    run('jamSink.show(__scale)'); jamFrame()
+    assert.equal(A.sent.length, 0, 'no keyboard: nothing is sent')
+    bind([A])
+    ready(); jamFrame()
+    assert.deepEqual(frameLit(A.sent), inRange, 'a PartyKeys connected while Jam is open lights the scale')
+    noChannelBytes(A.sent, 'Jam, connected late')
+    set('jamSink.clear(); screen = "home"'); jamFrame()
+    assert.deepEqual(frameLit(A.sent), [], 'and ends dark')
+  }
 
   // Test lights: through the controller, one key at a time, the button disabled while it runs, and the song's lights come back
   set('screen = "play"; player = __player; song = {}')

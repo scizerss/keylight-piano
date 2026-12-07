@@ -84,23 +84,26 @@ function readPalette() {
   palReady = true
   return true
 }
-const FONT = (typeof document !== 'undefined' && document.documentElement.classList.contains('apple') ? '' : '"Outfit", ') +
+// Under the Studio look the page has no Outfit (studio.css), so the canvas text matches it: Segoe UI Variable on Windows, the system font on a Mac.
+const FONT = typeof document !== 'undefined' && document.documentElement.classList.contains('studio')
+  ? '"Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif'
+  : (typeof document !== 'undefined' && document.documentElement.classList.contains('apple') ? '' : '"Outfit", ') +
   '-apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif'
 const SCORING_FALLBACK = { perfect: '#A3FFEB', good: '#FFCE48', early: '#B28EF3', late: '#FFA0C5', missed: '#E16E73' }
 const PLAYGROUND_FALLBACK = ['#F47676', '#F39271', '#F2B363', '#F0D665', '#F0F36E', '#AAF089',
   '#6DE8A5', '#47CEE1', '#7A9AE6', '#A390EE', '#C386DF', '#F189BE']
 const WORDS = { perfect: 'Perfect', good: 'Good', early: 'Early', late: 'Late', missed: 'Miss' }
 
-// On the TV page and under html.ios the feedback light is ivory with a trace of amber, never the desktop teal (R2-6, R3-1),
-// and the hands skip HAND_SOFT to keep the Illuminated Studio amber and cobalt. Desktop keeps its own palette.
+// On the TV page and under html.studio (iPhone, iPad, Mac and Windows) the feedback light is ivory with a trace of amber, never the old teal (R2-6, R3-1),
+// and the hands skip HAND_SOFT to keep the Illuminated Studio amber and cobalt. Without the class (Android, ?studio=0) the old palette stays.
 const STUDIO_PERFECT = '#FFF3DC'
 const STUDIO_HAND = { right: '#ff8a3d', left: '#86b6ff' }
 let isStudio = false
 function studioPalette() {
   if (typeof document === 'undefined' || !document.documentElement) return false
-  return document.documentElement.classList.contains('ios') || (typeof document.getElementById === 'function' && !!document.getElementById('tvRoot'))
+  return document.documentElement.classList.contains('studio') || (typeof document.getElementById === 'function' && !!document.getElementById('tvRoot'))
 }
-const isIOSPage = () => typeof document !== 'undefined' && !!document.documentElement && document.documentElement.classList.contains('ios')
+const isStudioPage = () => typeof document !== 'undefined' && !!document.documentElement && document.documentElement.classList.contains('studio')
 export const scoringColor = (kind) => (kind === 'perfect' && studioPalette() ? STUDIO_PERFECT : (COLORS && COLORS.scoring && COLORS.scoring[kind]) || SCORING_FALLBACK[kind] || PAL.cream)
 const playgroundColor = (pc) => (COLORS && COLORS.playground && COLORS.playground[pc]) || PLAYGROUND_FALLBACK[pc]
 
@@ -886,6 +889,7 @@ function backdropFor(img, w, h) {
 
 // drawScene timing, logged once to app.log: the first 120 frames, and the first 120 with a song playing
 const PERF = { all: [], play: [] }
+let liteStage = false   // s.lite: a slow device's light stage (app.js noteStageFrame) draws the black keys' shadows unblurred
 function notePerf(list, label, ms, W, H, view) {
   if (list.length >= 120) return
   list.push(ms)
@@ -904,7 +908,8 @@ export function drawScene(ctx, W, H, s) {
   const ws = Number.isFinite(s.windowStart) ? s.windowStart : 60
   const view = s.view === 'RAINBOW' || s.view === 'COLORNOTE' || s.view === 'CLASSIC' ? s.view : 'CASCADE'
   const notes = Array.isArray(s.notes) ? s.notes : []
-  glowGain = s.glow > 1 ? Math.min(2.5, s.glow) : (isIOSPage() ? 1.35 : 1)
+  glowGain = s.glow > 1 ? Math.min(2.5, s.glow) : (isStudioPage() ? 1.35 : 1)
+  liteStage = !!s.lite
   const freeplay = notes.length === 0 && Array.isArray(s.scale)
   const flat = view === 'CLASSIC'
   const m = typeof ctx.getTransform === 'function' ? ctx.getTransform() : null
@@ -1379,7 +1384,7 @@ function drawLoopMarkers3D(ctx, s, pos) {
 const KB = { canvas: null, key: '', top: 0 }
 function keyboardLayer(sig) {
   const fonts = typeof document !== 'undefined' && document.fonts ? document.fonts.status : ''
-  const key = G.id + ':' + fonts + ':' + sig
+  const key = G.id + ':' + fonts + ':' + sig + (liteStage ? ':lite' : '')
   if (KB.key === key && KB.canvas) return KB
   const top = Math.floor(G.kbTop - 2)
   const c = KB.canvas || (KB.canvas = document.createElement('canvas'))
@@ -1502,9 +1507,11 @@ function drawWhiteKey(g, k, fill, lit, down) {
 function drawBlackShadow(g, k) {
   const h = G.span / 2, c = k.lc - h, hw = BLACK_W / 2
   g.save()
-  g.shadowColor = 'rgba(0,0,0,0.55)'
-  g.shadowBlur = Math.max(2, G.farWW * 0.1) * G.dpr      // shadow sizes ignore the canvas transform
-  g.shadowOffsetY = Math.max(1, G.farWW * 0.03) * G.dpr
+  if (!liteStage) {   // the light stage: the plain darker foot below, without the blur (rebuilt on every key change)
+    g.shadowColor = 'rgba(0,0,0,0.55)'
+    g.shadowBlur = Math.max(2, G.farWW * 0.1) * G.dpr      // shadow sizes ignore the canvas transform
+    g.shadowOffsetY = Math.max(1, G.farWW * 0.03) * G.dpr
+  }
   g.beginPath()
   planeQuad(g, c - hw - 0.02, c + hw + 0.02, -P.g, P.dbf - 0.04)
   g.fillStyle = 'rgba(0,0,0,0.5)'
@@ -1876,7 +1883,7 @@ function drawKeyboardFlat(ctx, wall) {
     const lit = kLit[i]
     const dy = kDown[i] ? 1.5 : 0
     keyPath(ctx, k.x + 1, wTop + dy, k.w - 2, wH - dy, 5)
-    if (lit) { ctx.shadowColor = kFill[i]; ctx.shadowBlur = 18 }
+    if (lit && !liteStage) { ctx.shadowColor = kFill[i]; ctx.shadowBlur = 18 }
     ctx.fillStyle = kWait[i] ? mix(kFill[i], kWait[i], 0.3 + 0.6 * pulse) : kFill[i]
     ctx.fill()
     if (lit) { ctx.shadowBlur = 0; ctx.shadowColor = 'rgba(0,0,0,0)' }
@@ -1900,7 +1907,7 @@ function drawKeyboardFlat(ctx, wall) {
     const lit = kLit[i]
     const dy = kDown[i] ? 1.5 : 0
     keyPath(ctx, k.x, top, k.w, bh - 2 + dy, 4)
-    if (lit) { ctx.shadowColor = kFill[i]; ctx.shadowBlur = 16 }
+    if (lit && !liteStage) { ctx.shadowColor = kFill[i]; ctx.shadowBlur = 16 }
     ctx.fillStyle = kWait[i] ? mix(kFill[i], kWait[i], 0.3 + 0.6 * pulse) : kFill[i]
     ctx.fill()
     if (lit) { ctx.shadowBlur = 0; ctx.shadowColor = 'rgba(0,0,0,0)' }

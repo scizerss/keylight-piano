@@ -1,6 +1,6 @@
 import { COLORS, NOTE_VIEWS, NOTE_LABELS } from './theme.js'
 import { copyText, openExternal, openExternalAsync, usbProbe } from './host-tools.js'
-import { IS_WIN, IS_ANDROID, IS_IOS, IS_IOS_BETA, SHOT_MODE, IS_NATIVE_HOST, TOUCH, THIS_COMPUTER, TAKES_FOLDER } from './platform.js'
+import { IS_WIN, IS_ANDROID, IS_IOS, STUDIO, STUDIO_FONT, IS_IOS_BETA, SHOT_MODE, IS_NATIVE_HOST, TOUCH, THIS_COMPUTER, TAKES_FOLDER } from './platform.js'
 import { enterPlayer, leavePlayer } from './ios-orientation.js'
 import { mountIncomingFile, serializeSongImports } from './incoming-file.js'
 import { generatePianoCover } from './piano-cover-import.js'
@@ -93,7 +93,7 @@ import { mountTour, maybeStartTour, startTour, closeTour, tourIsOpen } from './t
 import { mountHomeLight, handsFromNotes } from './home-light.js'
 import { enterScreen, installBackSwipe } from './ios-motion.js'
 import { playResults, mountResultsRail } from './results-motion.js'
-import { dot } from './studio-copy.js'
+import { dot, starSlots, starsShown } from './studio-copy.js'
 import { ACTIVITIES, STATS_KEY, parseStats, recordResult, recordUse, railPicks, suggestLevel, HARDER_AT } from './practice/registry.js'
 
 /* ============================== state ============================== */
@@ -104,6 +104,13 @@ const ctx2d = canvas.getContext('2d')
 // ratio) when the window's ratio changes, and everything is drawn with it until it ends
 let stageDpr = window.devicePixelRatio || 1
 let stageResizePending = false
+// the light stage on a slow phone or tablet (noteStageFrame): 0 full, 1 drawn at 1x, 2 also 30 frames a second
+const STAGE_LITE_KEY = 'lumi.stageLite'
+const STAGE_WATCHED = IS_IOS || IS_ANDROID
+let stageLevel = STAGE_WATCHED ? (() => { try { return Math.min(2, Math.max(0, Math.trunc(Number(localStorage.getItem(STAGE_LITE_KEY))) || 0)) } catch (_e) { return 0 } })() : 0
+const stageWatch = { warm: 0, frames: 0, draw: 0, gap: 0, gaps: 0, lastTs: 0 }
+let lastStageDraw = 0
+const STAGE_SLOW_DRAW_MS = 8, STAGE_SLOW_GAP_MS = 26, STAGE_WARMUP = 15, STAGE_FRAMES = 60
 
 // Built-in songs. cover: no longer used (covers are generated, see cover-art.js); level: the difficulty badge.
 // The free set: the two starter songs plus every song the built-in lessons play. The lesson files are
@@ -278,7 +285,7 @@ const bundledOk = () => BUNDLED_DAEMON && svcState !== 'failed'
 let fakeSupportMidi = null
 let deviceSupport = null   // the 'Support my device' wizard (device-support.js)
 let kbWasOn = false      // the keyboard chip's last state: a new connection plays the key-light sweep (Home)
-let homeLight = null     // the Home hero's key-light rail (home-light.js), iPhone/iPad only
+let homeLight = null     // the Home hero's key-light rail (home-light.js) (the desktop window rests it on a lit chord)
 let midi = null, midiInput = null, midiOutput = null
 let midiInput2 = null, midiOutput2 = null    // the second keyboard, on its own USB cable
 // Joined blocks on two Bluetooth links (two LUMI Keys snapped together, each block connected): each link carries only its own
@@ -874,11 +881,11 @@ function openSetup(step = 'welcome', { connectOnly = false } = {}) {
   cancelAnimationFrame(setup.raf)
   setup.raf = requestAnimationFrame(setupKeysTick)
   goSetupStep(name)
-  if (IS_IOS && name === 'welcome') setupIntro(true)      // the light runs as the welcome appears, every time it appears
+  if (STUDIO && name === 'welcome') setupIntro(true)      // the light runs as the welcome appears, every time it appears
   console.log('SETUP open step=' + SETUP_STEPS[setup.step] + (connectOnly ? ' (connect only)' : ''))
 }
 // iPhone/iPad (Illuminated Studio A5, v3 P9): as the welcome appears light runs along the keys once (under 1.0s, the CSS .intro rules in
-// ios.css) and the three middle keys stay lit: that is the Keylight mark. A tap or reduced motion shows the mark at once.
+// studio.css) and the three middle keys stay lit: that is the Keylight mark. A tap or reduced motion shows the mark at once.
 let introTimer = 0
 let introDone = () => {}
 function setupIntro(first) {
@@ -1297,7 +1304,7 @@ function renderSetup() {
   $('obMidiRetry').classList.toggle('hidden', !(step === 'connect' && (midiOpenFailure || (midiOutputFailure && !framesDrive()) || midiAccessFailed || (partyBound() && partyStatus.state === 'error'))))
   let v
   if (step === 'welcome') {
-    v = { title: IS_IOS ? 'Learn piano with light' : 'Learn piano with light.', copy: 'Follow falling notes on a lit keyboard, any MIDI keyboard, or your screen.', next: 'Get started', skip: 'Play on screen' }
+    v = { title: STUDIO ? 'Learn piano with light' : 'Learn piano with light.', copy: 'Follow falling notes on a lit keyboard, any MIDI keyboard, or your screen.', next: 'Get started', skip: 'Play on screen' }
   } else if (step === 'pick') {
     v = { title: 'How will you play?', copy: 'You can change this any time in Settings.', next: null, skip: null }
     renderPick()
@@ -1725,12 +1732,12 @@ function wireUI() {
     window.keylightDeviceSupport = fake || query.has('selftest') ? deviceSupport : undefined
   }
   mountStageTouch()
+  if (STUDIO) moveSettingsFooters(document, { trailingOnly: !IS_IOS })   // the help text that ends a group sits under its inset group on every platform that wears the Studio look; on desktop, help between rows stays by its row
   if (IS_IOS) {
     document.querySelector('#topbar .top-actions').append($('openImport'))
     document.querySelector('#onboarding .ob-rain')?.remove()      // P9: no ghost strip of falling notes behind the welcome (the desktop keeps its own)
     buildSongsHeader()
     $('openImport').setAttribute('aria-label', 'Add a song')
-    moveSettingsFooters(document)
     mountSheetDrag({ closeImport: closeImportSheet, closeFilters: () => closeFilterSheet(true), closeMore: () => $('hudMoreClose').click() })
   }
   for (const b of document.querySelectorAll('#nav button')) b.onclick = () => showScreen(b.dataset.screen, { tab: true })
@@ -1958,8 +1965,15 @@ function wireUI() {
   onTakeChange((state) => { if (state && state.stopping && state.reason === 'time limit' && takeRun) takeDeclined = takeRun })
   $('bandToggle').onchange = (e) => { settings.band = e.target.checked; saveSettings(); status('Generated band ' + (settings.band ? 'on' : 'off')) }
   // show and apply the saved values (the sliders used to come back at their defaults)
-  $('fxMode').value = settings.fx || (IS_ANDROID ? 'lite' : 'full')
-  $('fxMode').onchange = (e) => { settings.fx = e.target.value === 'lite' ? 'lite' : 'full'; saveSettings(); window.keylightSetFx?.(settings.fx); status('Visual effects: ' + (settings.fx === 'lite' ? 'Lite' : 'Full')) }
+  // a light stage this device chose by itself shows as Lite, so picking Full here fires and turns it off
+  if (stageLite()) document.documentElement.classList.add('fx-lite')
+  $('fxMode').value = settings.fx || (IS_ANDROID || stageLite() ? 'lite' : 'full')
+  $('fxMode').onchange = (e) => {
+    settings.fx = e.target.value === 'lite' ? 'lite' : 'full'; saveSettings()
+    if (settings.fx === 'full' && stageLevel) setStageLevel(0, true)
+    stageResizePending = true
+    window.keylightSetFx?.(settings.fx); status('Visual effects: ' + (settings.fx === 'lite' ? 'Lite' : 'Full'))
+  }
   $('goalMin').value = String(settings.goalMin)
   $('goalMin').onchange = (e) => { settings.goalMin = cleanGoal(e.target.value); saveSettings(); updateGoal(); status('Daily goal: ' + settings.goalMin + ' minutes') }
   syncLevelSettings()
@@ -2309,7 +2323,7 @@ function showScreenNow(name) {
   for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden')
   const el = $('screen-' + name)
   if (el) { el.classList.remove('hidden'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '' }
-  if (el && IS_IOS && screen !== prevScreen) enterScreen(el, motionKind)
+  if (el && STUDIO && screen !== prevScreen) enterScreen(el, motionKind)
   motionKind = 'tab'
   for (const b of document.querySelectorAll('#nav button')) {
     const active = b.dataset.screen === (name === 'exercise' ? (practiceRun ? 'practice' : 'course') : name)
@@ -2446,7 +2460,7 @@ function renderAchievements() {
   const lessonsDone = LESSONS.filter(lessonComplete).length
   const BADGES = [
     { name: 'First notes', sub: 'Play your first song', on: played >= 1, icon: 'i-keys' },
-    IS_IOS ? { name: 'Three stars', sub: 'Get 3 stars on a song', on: songs.some((l) => starsShown(bestFor(l.file)) >= 3), icon: 'i-star' }
+    STUDIO ? { name: 'Three stars', sub: 'Get 3 stars on a song', on: songs.some((l) => starsShown(bestFor(l.file)) >= 3), icon: 'i-star' }
       : { name: 'Five stars', sub: 'Get 5 stars on a song', on: songs.some((l) => bestFor(l.file) >= 5), icon: 'i-star' },
     { name: 'On a roll', sub: '3-day streak', on: streak >= 3, icon: 'i-flame' },
     { name: 'Week warrior', sub: '7-day streak', on: streak >= 7, icon: 'i-flame' },
@@ -2478,10 +2492,10 @@ function bestFor(file) {
   const current = HAS_COVERS && arrangement ? { difficulty: arrangement.difficulty, keyRange: coverKeyRange() } : arrangement
   return store.get('lumi.best.' + coverScoreFile(file, current), 0)
 }
-// The iPhone/iPad app shows three stars everywhere (Illuminated Studio). Progress is still saved as 0 to 5 (scoring.js,
+// The Studio look shows three stars everywhere (iPhone, iPad, Mac and Windows). Progress is still saved as 0 to 5 (scoring.js,
 // course-engine.js, storage-validation.js), so a saved 4 or 5 reads as three, 2 or 3 as two and 1 as one: nothing stored changes.
-const STAR_SLOTS = IS_IOS ? 3 : 5
-const starsShown = (n) => (IS_IOS ? Math.ceil(Math.max(0, Math.min(5, n || 0)) * 3 / 5) : n)
+// starsShown comes from studio-copy.js, the one place that maps a saved rating to what is shown.
+const STAR_SLOTS = starSlots()
 const starsOffer = (n) => `${starsShown(n)} of ${STAR_SLOTS} ${STAR_SLOTS === 1 ? 'star' : 'stars'}`
 const starRowHTML = (n, cls = '') => Array.from({ length: STAR_SLOTS }, (_, i) => `<svg class="${i < starsShown(n) ? 'on' : ''}"${cls}><use href="#i-star"/></svg>`).join('')
 
@@ -2586,7 +2600,7 @@ const saveImportedBatch = (records) => writeSongStorage(() => dbSaveSongs(record
 const deleteImported = (id) => writeSongStorage(() => dbDeleteSong(id))
 
 function coverTile(item) {
-  if (IS_IOS) return libTile(item, 'grid')   // Home rails, Recent and the Songs grid share one tile (Illuminated Studio)
+  if (STUDIO) return libTile(item, 'grid')   // Home rails, Recent and the Songs grid share one tile (Illuminated Studio)
   const b = document.createElement('div')
   b.className = 'cover-tile'
   const extra = item.imported
@@ -2647,7 +2661,7 @@ function libTile(item, view = libView) {
   const fav = isFav(item.file)
   const stars = bestFor(item.file)
   // the app always shows the row (empty stars for a song not played yet), so every tile has the same height
-  const starRow = stars || IS_IOS ? `<span class="lib-stars" role="img" aria-label="${stars ? 'Best: ' + starsOffer(stars) : 'No stars yet'}">${starRowHTML(stars)}</span>` : ''
+  const starRow = stars || STUDIO ? `<span class="lib-stars" role="img" aria-label="${stars ? 'Best: ' + starsOffer(stars) : 'No stars yet'}">${starRowHTML(stars)}</span>` : ''
   const levelText = item.imported ? 'Imported' : levelName(item.level || '')
   const notice = item.notice ? `<div class="lib-notice" title="${escapeHtml(item.notice)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg><span>${escapeHtml(item.notice)}</span></div>` : ''
   const premiumLabel = songLocked(item) ? ', Keylight Premium' : ''
@@ -2888,10 +2902,10 @@ function renderLibrary() {
   // what the empty state says: no match for a search or filter, no favourites yet, no imported songs yet
   const emptyKind = offerClear ? 'clear' : searchChip === 'fav' ? 'fav' : searchChip === 'imported' ? 'imported' : 'none'
   const typed = ($('search').value || '').trim()
-  const EMPTY = (IS_IOS ? {
+  const EMPTY = (STUDIO ? {
     clear: ['#i-search', searchTerm ? `No match for \u201c${typed.slice(0, 40)}\u201d` : 'Nothing matches those filters', searchTerm ? 'Check the spelling, try a composer, or add the song from your own files.' : 'Remove a filter to widen the list, or add a file of your own.'],
-    fav: ['#i-heart-empty', 'No saved songs yet', 'Tap the heart on any piece to keep it here.'],
-    imported: ['#i-note', 'No songs added yet', 'Bring in a recording, MIDI or MusicXML file and Keylight turns it into notes on this device.'],
+    fav: ['#i-heart-empty', 'No saved songs yet', `${TOUCH ? 'Tap' : 'Click'} the heart on any piece to keep it here.`],
+    imported: ['#i-note', 'No songs added yet', `Bring in a recording, MIDI or MusicXML file and Keylight turns it into notes on ${THIS_COMPUTER}.`],
     none: ['#i-note', 'No songs here', 'Nothing matches yet.']
   } : {
     clear: ['#i-search', searchTerm ? 'Not in the library yet' : 'No songs match these filters', searchTerm ? 'Nothing matches that. Try a composer, a mood or part of a title, or add the piece from a file of your own.' : 'Try fewer filters, or add a piece from a file of your own.'],
@@ -2905,7 +2919,7 @@ function renderLibrary() {
   $('searchEmptyActions').classList.toggle('hidden', offerClear)
   $('searchEmptyClear').classList.toggle('hidden', !offerClear)
   $('searchEmptyClear').querySelector('[data-empty="clear"]').hidden = !filterOn && !searchTerm
-  if (IS_IOS) {
+  if (STUDIO) {
     $('searchEmptyClear').querySelector('[data-empty="clear"]').textContent = searchTerm ? 'Clear search' : 'Clear filters'
     $('searchEmptyClear').querySelector('[data-empty="add"]').textContent = 'Add a song'
   }
@@ -2980,29 +2994,29 @@ function dismissExperienceCard() {
   syncExperienceCard()
 }
 
-// the first lesson's line on the app's Home (the course data keeps its own goal text)
+// the first lesson's line on Home (the course data keeps its own goal text)
 const HOME_FIRST_LINE = { 'l1-find-c': 'Use the groups of two black keys to find every C on your keyboard.' }
 function updateHome() {
   syncExperienceCard()
   const hour = new Date().getHours()
-  // the app has no greeting (Illuminated Studio); the heading stays for screen readers and is hidden by ios.css
-  $('greeting').textContent = IS_IOS ? 'Home' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  // there is no greeting (Illuminated Studio); the heading stays for screen readers and is hidden by studio.css
+  $('greeting').textContent = STUDIO ? 'Home' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   const streak = store.get('lumi.streak.count', 0)
   $('streakChip').textContent = streak
   $('streakLabel').textContent = streak >= 1 ? 'day streak' : 'start a streak'
   $('streakTile').classList.toggle('lit', streak >= 2)
   const days = store.get('lumi.days', {})
-  $('minutesChip').textContent = IS_IOS
+  $('minutesChip').textContent = STUDIO
     ? practiceWeek(days).filter(({ secs }) => secs > 0).length
     : Math.floor((days[todayKey()] || 0) / 60)
-  if (IS_IOS) $('minutesLabel').textContent = 'days this week'
+  if (STUDIO) $('minutesLabel').textContent = 'days this week'
   const r = recent()[0]
   const item = (r && findSong(r.file)) || LIBRARY.find((l) => l.file === 'twinkle.xml')
-  const lead = IS_IOS ? course.upNext() : null        // iPhone/iPad: Home leads with the next lesson, not the last song
-  $('continueKicker').textContent = IS_IOS ? (r ? 'Last played' : 'Up next') : r ? 'Continue learning' : 'Start here'
+  const lead = STUDIO ? course.upNext() : null        // the Studio look: Home leads with the next lesson, not the last song
+  $('continueKicker').textContent = STUDIO ? (r ? 'Last played' : 'Up next') : r ? 'Continue learning' : 'Start here'
   $('continueTitle').innerHTML = escapeHtml(item.title) + songLockBadge(item)
   const best = bestFor(item.file)
-  const heroMeta = IS_IOS && best ? `<span class="lib-stars" role="img" aria-label="Best: ${starsOffer(best)}">${starRowHTML(best)}</span>`
+  const heroMeta = STUDIO && best ? `<span class="lib-stars" role="img" aria-label="Best: ${starsOffer(best)}">${starRowHTML(best)}</span>`
     : best ? best + ' of 5 stars' : r && r.file === item.file ? 'No stars yet' : 'Not played yet'
   $('continueSub').innerHTML = `${escapeHtml(item.artist)}<span class="hero-meta">${heroMeta}</span>`
   $('continueArt').innerHTML = itemCover(item, { stars: best, size: 'hero' })
@@ -3015,7 +3029,7 @@ function updateHome() {
   if (!r && !Object.keys(course.progress.lessons).length) {
     const first = COURSE.levels[0].lessons[0]
     $('continueTitle').textContent = first.title
-    if (IS_IOS) {
+    if (STUDIO) {
       const total = COURSE.levels.reduce((n, l) => n + l.lessons.length, 0)
       $('continueKicker').textContent = `Lesson 1 of ${total}`
       $('continueSub').innerHTML = `${escapeHtml(HOME_FIRST_LINE[first.id] || first.goal)}<span class="hero-meta">About ${first.minutes} min</span>`
@@ -3042,13 +3056,13 @@ function updateHome() {
   // the date line replaces the welcome sentence once the first lesson has been started
   const firstRun = !r && !Object.keys(course.progress.lessons).length
   document.body.classList.toggle('first-run', firstRun)
-  $('greetingSub').textContent = IS_IOS ? '' : firstRun ? 'Ready to play? Your keys will show you the way.'
+  $('greetingSub').textContent = STUDIO ? '' : firstRun ? 'Ready to play? Your keys will show you the way.'
     : new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
   course.refreshHome()
   renderRecent()
   renderPracticeRail()
   updateGoal()
-  if (IS_IOS) {
+  if (STUDIO) {
     // the Today numbers wait for the first practice; the light field takes the colours of what the hero shows
     document.body.classList.toggle('no-practice', !Object.values(days).some((v) => v > 0))
     const lesson = COURSE.levels[0].lessons[0]
@@ -3056,7 +3070,7 @@ function updateHome() {
     $('todayLine').textContent = `${streak >= 1 ? streak + (streak === 1 ? ' day' : ' days') + ' in a row' : 'Start a streak'}${dot()}${Math.floor(goalMin / 60)} of ${settings.goalMin} min`
     const amb = lead ? ambientColors({ id: lead.id, title: lead.title }) : firstRun ? ambientColors({ id: lesson.id, title: lesson.title }) : ambientColors(item, item.imported ? null : COVER_PRINTS[item.file] || null)
     ambientCrossfade(amb)
-    if (!homeLight) homeLight = mountHomeLight($('continueCard'), { isHome: () => screen === 'home' && !setup.open && !handGuideRun && !tourIsOpen() && !document.querySelector('dialog[open]'), shot: SHOT_MODE, soundOn: homeRailSoundOn, playNote: homeRailNote })
+    if (!homeLight) homeLight = mountHomeLight($('continueCard'), { isHome: () => screen === 'home' && !setup.open && !handGuideRun && !tourIsOpen() && !document.querySelector('dialog[open]'), shot: SHOT_MODE, still: !IS_IOS, soundOn: homeRailSoundOn, playNote: homeRailNote })
     // the light takes its colours from the notes of what the hero shows (a lesson names the key it teaches: every C)
     const fp = item.imported ? item.fp || (item.notes ? fingerprintOf(item) : null) : COVER_PRINTS[item.file] || null
     const bar = lead && lead.bar
@@ -3966,13 +3980,14 @@ function startPracticeExercise(activity, level) {
   })
 }
 // The Jam screen's connections to the app. Keyboard notes reach it through handleNoteOn/handleNoteOff/handleMidiMessage
-// (routeToJam), lights through jamLit (read by idleNoteLights and restFrame), saving through the same store as everything else.
+// (routeToJam), lights through jamLit (read by idleNoteLights, restFrame and partyTargetBase), saving through the same store as everything else.
 function jamDeps() {
-  const lit = framesDrive() || hasNoteLightPort()
   return {
     audio: { audioContext, initAudio, createTrack, jamFx, click, instrumentList, sampledPianoStatus, cancelClicks },
     store,
-    lights: lit ? { show: (pitches) => { jamLit = new Set(pitches) }, clear: () => { jamLit = new Set() } } : null,
+    // always there: jamLit only says what to light, and each light route (frames, Note On, a PartyKeys) checks its own keyboard. A check
+    // made here would leave out a PartyKeys, and any keyboard connected while Jam is open.
+    lights: { show: (pitches) => { jamLit = new Set(pitches) }, clear: () => { jamLit = new Set() } },
     exit: () => { nav.back() },
     download: (name, bytes, mime) => downloadFile(new Blob([bytes], { type: mime }), name)
   }
@@ -4583,7 +4598,7 @@ function drawFingerBadges(g, geo, hover) {
     const x = h.cx, y = geo.kbTop - 18
     g.fillStyle = h.side === 'left' ? COLORS.hand.left : COLORS.hand.right
     g.beginPath(); g.arc(x, y, 11, 0, Math.PI * 2); g.fill()
-    g.fillStyle = '#141312'; g.font = '700 12px Outfit, system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'
+    g.fillStyle = '#141312'; g.font = '700 12px ' + (STUDIO ? STUDIO_FONT : 'Outfit, system-ui'); g.textAlign = 'center'; g.textBaseline = 'middle'
     g.fillText(String(h.finger), x, y + 0.5)
   }
 }
@@ -6240,7 +6255,7 @@ function cycleHands() {
 const VIEW_INFO = {
   CASCADE: { name: 'Cascade', desc: '3D perspective', glyph: '<path d="M3.5 20.5 9 3.5M20.5 20.5 15 3.5M12 3.5v17" opacity=".5"/><rect x="9.3" y="7" width="2" height="5" rx="1" fill="currentColor" stroke="none"/><rect x="12.9" y="11.5" width="2.6" height="6.5" rx="1.3" fill="currentColor" stroke="none"/>' },
   RAINBOW: { name: 'Rainbow', desc: 'A colour per note', glyph: '<rect x="3.5" y="9" width="3.2" height="10" rx="1.6" fill="#ff6b6b" stroke="none"/><rect x="8" y="4.5" width="3.2" height="9" rx="1.6" fill="#ffce48" stroke="none"/><rect x="12.6" y="11" width="3.2" height="8.5" rx="1.6" fill="#3dbe74" stroke="none"/><rect x="17.2" y="5.5" width="3.2" height="8" rx="1.6" fill="#3d8bff" stroke="none"/>' },
-  COLORNOTE: { name: 'Colornote', desc: 'Note names on the notes', glyph: '<rect x="6.5" y="3" width="11" height="18" rx="5.5" fill="#f47676" stroke="none"/><text x="12" y="15.4" text-anchor="middle" font-size="9" font-weight="700" fill="#151245" stroke="none" font-family="Outfit, sans-serif">C</text>' },
+  COLORNOTE: { name: 'Colornote', desc: 'Note names on the notes', glyph: '<rect x="6.5" y="3" width="11" height="18" rx="5.5" fill="#f47676" stroke="none"/><text x="12" y="15.4" text-anchor="middle" font-size="9" font-weight="700" fill="' + (STUDIO && !IS_IOS ? '#0a0b0f' : '#151245') + '" stroke="none" font-family="' + (STUDIO ? 'Segoe UI Variable Text, Segoe UI, system-ui, sans-serif' : 'Outfit, sans-serif') + '">C</text>' },
   CLASSIC: { name: 'Classic', desc: 'Flat lanes', glyph: '<path d="M4.5 3.5v17M9.5 3.5v17M14.5 3.5v17M19.5 3.5v17" opacity=".4"/><rect x="5.6" y="6" width="2.8" height="6.5" rx="1" fill="currentColor" stroke="none"/><rect x="15.6" y="10.5" width="2.8" height="8" rx="1" fill="currentColor" stroke="none"/>' },
   SHEET: { name: 'Sheet only', desc: 'Full sheet music and guiding key lights', glyph: '<use href="#i-sheet"/>' }
 }
@@ -7030,9 +7045,9 @@ function updateGoal() {
   $('goalTotal').textContent = g.goal
   $('goalNote').textContent = g.done ? 'Goal reached' : g.mins ? g.left + ' min to go' : 'today’s goal'
   ring.classList.toggle('done', g.done)
-  // iOS Home hides the streak tile and shows the streak only in the ring's line, so the ring's name carries it
+  // Studio Home hides the streak tile and shows the streak only in the ring's line, so the ring's name carries it
   const streakN = Number($('streakChip')?.textContent) || 0
-  const streakWords = document.documentElement.classList.contains('ios') ? (streakN >= 1 ? streakN + (streakN === 1 ? ' day' : ' days') + ' in a row. ' : 'Start a streak. ') : ''
+  const streakWords = STUDIO ? (streakN >= 1 ? streakN + (streakN === 1 ? ' day' : ' days') + ' in a row. ' : 'Start a streak. ') : ''
   ring.setAttribute('aria-label', streakWords + 'Daily goal: ' + g.mins + ' of ' + g.goal + ' minutes' + (g.done ? ', reached' : '') + '. Change it in Settings.')
   const arc = $('goalArc')
   const target = (g.frac * 100).toFixed(1) + ' 100'
@@ -7100,15 +7115,17 @@ let resultsReturnFocus = null
 function openResults(primary) {
   resultsPrimary = primary
   for (const b of [$('resAgain'), $('resNext'), $('resPractice')]) { b.classList.toggle('primary', b === primary); b.classList.toggle('ghost', b !== primary) }
-  if (IS_IOS) {
+  if (STUDIO) {
     // one ivory primary and at most two quiet buttons in one row beside it: Practice and Watch first, then Play again or Next song.
+    // The desktop window has the room for a third, so Play again is never hidden there.
     // In a course item the way back to the lesson or exam (resNext) stays, ahead of Watch.
     let quiet = 0
+    const maxQuiet = IS_IOS ? 2 : 3
     const order = courseRun ? [$('resNext'), $('resPractice'), $('resWatch'), $('resAgain')] : [$('resPractice'), $('resWatch'), $('resAgain'), $('resNext')]
     for (const b of order) {
       b.classList.remove('res-spare')
       if (b === primary || b.classList.contains('hidden')) continue
-      if (++quiet > 2) b.classList.add('res-spare')
+      if (++quiet > maxQuiet) b.classList.add('res-spare')
     }
   }
   if ($('results').classList.contains('hidden')) resultsReturnFocus = document.activeElement
@@ -7138,7 +7155,7 @@ function resultsNext(s) {
     return s.game && s.game.passed && GAMES[i + 1] ? { label: 'Next level', go: () => startGame(GAMES[i + 1]), primary: true } : null
   }
   const idx = song && !exerciseMeta ? LIBRARY.findIndex((l) => l.file === song.file) : -1
-  return idx >= 0 && idx < LIBRARY.length - 1 ? { label: 'Next song', go: () => openLibrary(LIBRARY[idx + 1].file), primary: IS_IOS && !s.watched && starsShown(s.starRating) >= 2 } : null
+  return idx >= 0 && idx < LIBRARY.length - 1 ? { label: 'Next song', go: () => openLibrary(LIBRARY[idx + 1].file), primary: STUDIO && !s.watched && starsShown(s.starRating) >= 2 } : null
 }
 
 function showResults(s) {
@@ -7161,7 +7178,7 @@ function showResults(s) {
   for (const c of ['playing', 'played', 'skipped', 'tone-warm']) $('results').classList.remove(c)
   $('results').classList.toggle('watched', !!s.watched)
   if (s.watched) {
-    $('resKicker').textContent = IS_IOS ? 'Watched' : 'WATCHED'
+    $('resKicker').textContent = STUDIO ? 'Watched' : 'WATCHED'
     $('resHead').textContent = 'Now try it yourself'
     practiceBtn.textContent = courseRun?.item.params.watchFirst ? 'Play it in Wait mode' : 'Practice it'
     $('resAgain').textContent = 'Watch again'
@@ -7172,25 +7189,25 @@ function showResults(s) {
     openResults(courseRun?.item.params.watchFirst ? practiceBtn : primary)
     return
   }
-  $('resAgain').textContent = IS_IOS ? 'Play again' : 'Try again'
+  $('resAgain').textContent = STUDIO ? 'Play again' : 'Try again'
   const practise = lastMode === 'PRACTISE'
   const acc = Math.round(s.overallAccuracy * 100)
   const game = s.game
-  const kick = (t) => (IS_IOS ? t[0] + t.slice(1).toLowerCase() : t)   // the app sets labels in sentence case
+  const kick = (t) => (STUDIO ? t[0] + t.slice(1).toLowerCase() : t)   // the Studio look sets labels in sentence case
   $('resKicker').textContent = kick(game ? (game.passed ? 'LEVEL COMPLETE' : 'GAME OVER') : lastMode === 'WATCH' ? 'WATCH COMPLETE' : practise ? 'PRACTICE COMPLETE' : 'SONG COMPLETE')
   $('resHead').textContent = game
-    ? (game.passed ? 'Level passed!' : game.slow ? 'Pass it at ' + speedName(game.rate || 1) : IS_IOS ? 'So close, try again' : 'So close. Try again.')
+    ? (game.passed ? 'Level passed!' : game.slow ? 'Pass it at ' + speedName(game.rate || 1) : STUDIO ? 'So close, try again' : 'So close. Try again.')
     : s.starRating >= 4 ? 'Beautiful!' : s.starRating >= 2 ? 'Nicely done' : 'Keep going'
   const earnedStars = starsShown(s.starRating)
-  $('resStars').innerHTML = Array.from({ length: STAR_SLOTS }, (_, i) => IS_IOS
+  $('resStars').innerHTML = Array.from({ length: STAR_SLOTS }, (_, i) => STUDIO
     ? `<span class="rstar ${i < earnedStars ? 'on' : ''}" style="--d:${i * 120}ms"><svg><use href="#i-star"/></svg></span>`
     : `<span class="rstar ${i < earnedStars ? 'on' : ''}" style="animation-delay:${(0.25 + i * 0.14).toFixed(2)}s"><svg><use href="#i-star"/></svg></span>`).join('')
-  // accuracy ring fills and the number counts up (iPhone/iPad: results-motion.js runs both, once the screen is open)
+  // accuracy ring fills and the number counts up (the Studio look: results-motion.js runs both, once the screen is open)
   const ring = $('resRing')
   ring.style.transition = 'none'; ring.style.strokeDashoffset = '326.7'
   void ring.getBoundingClientRect()
   ring.style.transition = ''
-  if (IS_IOS) $('resBig').textContent = '0%'
+  if (STUDIO) $('resBig').textContent = '0%'
   else {
     requestAnimationFrame(() => { ring.style.strokeDashoffset = String(326.7 * (1 - s.overallAccuracy)) })
     const t0 = performance.now()
@@ -7205,7 +7222,7 @@ function showResults(s) {
   // Practise is rated by the share right first time: in time, or found with no wrong
   // key and no long wait
   const firstTime = s.firstTimeHits ?? s.totalNotesHit
-  $('resSub').textContent = practise ? (IS_IOS ? `${firstTime} of ${s.totalNotes} notes` : 'right first time') : `${s.totalNotesHit} of ${s.totalNotes} notes`
+  $('resSub').textContent = practise ? (STUDIO ? `${firstTime} of ${s.totalNotes} notes` : 'right first time') : `${s.totalNotesHit} of ${s.totalNotes} notes`
   $('resAcc').textContent = game
     ? `pass mark ${Math.round(game.threshold * 100)}%${game.slow ? ' at ' + speedName(game.rate || 1) : ''}${dot()}your accuracy ${acc}%`
     : practise
@@ -7235,7 +7252,7 @@ function showResults(s) {
   $('resHands').innerHTML = `<span class="lh">Left hand</span> ${hands.left.hit + hands.left.miss ? hAcc(hands.left) + '%' : 'N/A'}${dot().trim() === ',' ? ', ' : ' &nbsp;·&nbsp; '}<span class="rh">Right hand</span> ${hands.right.hit + hands.right.miss ? hAcc(hands.right) + '%' : 'N/A'}`
   // mode-specific next steps
   watchBtn.classList.toggle('hidden', lastMode === 'WATCH')
-  watchBtn.textContent = IS_IOS ? 'Watch' : 'Watch again'
+  watchBtn.textContent = STUDIO ? 'Watch' : 'Watch again'
   watchBtn.onclick = () => { hideResults(); setMode('WATCH'); if (player) { player.restart(false); playFresh() } }
   practiceBtn.textContent = lastMode === 'WATCH' ? 'Try yourself' : practise ? 'Challenge' : 'Practice'
   const best = $('resBest')
@@ -7243,21 +7260,21 @@ function showResults(s) {
   best.classList.toggle('is-new', !!s.newBest)
   $('results').classList.toggle('is-best', !!s.newBest)
   best.textContent = s.newBest ? 'New best' + dot() + 'was ' + s.bestBefore + '%' : s.bestBefore ? 'Your best ' + s.bestBefore + '%' : ''
-  // the one serif line under the ring on iPhone/iPad: "86% accurate, up from 71%", or the first-time line
+  // the one serif line under the ring in the Studio look: "86% accurate, up from 71%", or the first-time line
   const lead = game ? `${acc}% accurate, pass mark ${Math.round(game.threshold * 100)}%`
     : practise ? `${firstTime} of ${s.totalNotes} right first time`
     : s.newBest ? `${acc}% accurate, up from ${s.bestBefore}%`
     : s.bestBefore ? `${acc}% accurate, your best is ${s.bestBefore}%`
     : `${acc}% accurate, first time through`
-  // iPhone/iPad: the ring carries the score, so the serif line under it is the caption only ("Up from 71%"); the live region keeps the full line
+  // the Studio look: the ring carries the score, so the serif line under it is the caption only ("Up from 71%"); the live region keeps the full line
   const caption = game ? `Pass mark ${Math.round(game.threshold * 100)}%`
     : practise ? 'Right first time'
     : s.newBest ? `Up from ${s.bestBefore}%`
     : s.bestBefore ? `Your best is ${s.bestBefore}%`
     : 'First time through'
-  $('resLead').textContent = IS_IOS ? caption : lead
-  // the stats the iPhone shows by default are Perfect, Missed and Best streak; the rest sits behind Details. N/A hands are left out.
-  if (IS_IOS) {
+  $('resLead').textContent = STUDIO ? caption : lead
+  // the stats shown by default are Perfect, Missed and Best streak; the rest sits behind Details. N/A hands are left out.
+  if (STUDIO) {
     const hs = [['Left hand', hands.left], ['Right hand', hands.right]].filter(([, h]) => h.hit + h.miss)
     $('resHands').innerHTML = hs.map(([n, h]) => `<span class="${n[0] === 'L' ? 'lh' : 'rh'}">${n}</span> ${hAcc(h)}%`).join(', ')
     $('resHands').classList.toggle('hidden', !hs.length)
@@ -7265,7 +7282,7 @@ function showResults(s) {
   $('results').classList.remove('show-details'); $('resDetails').setAttribute('aria-expanded', 'false')
   burstStars(s)
   openResults(primary)
-  if (IS_IOS) {
+  if (STUDIO) {
     // one choreography, 1.0s at most: stars, ring, count-up and (on a new best or the first three stars) a keyboard sweep, run together
     $('results').classList.toggle('tone-warm', earnedStars >= 2)   // the field warms to amber (600ms) once the stars land
     mountResultsRail($('results'))
@@ -7297,7 +7314,7 @@ function burstStars({ starRating, newBest }) {
   const wrap = $('celebrate')
   if (!wrap) return
   wrap.replaceChildren()
-  if (IS_IOS || !newBest || starRating < 4 || prefersReducedMotion()) return   // the app celebrates with the keyboard sweep, not confetti
+  if (STUDIO || !newBest || starRating < 4 || prefersReducedMotion()) return   // the Studio look celebrates with the keyboard sweep, not confetti
   const colours = ['#f5be27', '#3d8bff', '#a3ffeb', '#00a482', '#ff5c8a', '#ffffff']
   for (let i = 0; i < 70; i++) {
     const c = document.createElement('i')
@@ -7944,7 +7961,7 @@ function updateKbChip() {
   const chip = $('kbStatus')
   if (!chip) return
   const connected = !!midiInput
-  if (IS_IOS && connected && !kbWasOn) homeLight?.sweep()
+  if (STUDIO && connected && !kbWasOn) homeLight?.sweep()
   kbWasOn = connected
   chip.classList.toggle('on', connected)
   const help = $('kbHelp')
@@ -8542,7 +8559,7 @@ function showKeyboardInfo() {
   const text = all
     .map((d, i) => d && d.battery != null ? (all.length > 1 ? 'Keyboard ' + (i + 1) + ': ' : '') + d.battery + '%' + (d.charging ? dot() + 'charging' : '') : '')
     .filter(Boolean)
-    .join(IS_IOS ? '; ' : '  ·  ')
+    .join(STUDIO ? '; ' : '  ·  ')
   const row = $('batteryRow')
   if (row) { row.classList.toggle('hidden', !text); $('kbBattery').textContent = text }
   const chip = $('kbStatus')
@@ -8798,7 +8815,8 @@ function restFrame() {
     return frame
   }
   const frame = Array.from({ length: lightKeys() }, (_, i) => restRgb(base + i, i))
-  for (const pitch of jamLitPitches()) frame[pitch - base] = userRgb()
+  // the frame holds lightKeys() keys, fewer than a PartyKeys 36 or a 49 has: a hole past its end would break drawPlayedKeys
+  for (const pitch of jamLitPitches()) if (pitch < base + frame.length) frame[pitch - base] = userRgb()
   drawPlayedKeys(frame, base)
   drawStylePreview(frame, base)
   drawOctaveSweep(frame, base)
@@ -8887,9 +8905,55 @@ function hexToRgb(hex) {
 }
 
 /* ============================== render loop ============================== */
+// ---------- the light stage ----------
+// An iPad 5 (A9, two cores, iOS 16) crackled inside songs only (TestFlight, December 2026): drawing the full-screen
+// stage at 2x every frame left the audio too little of the processor. So on a phone or tablet the song stage watches
+// itself: when 60 frames of a running or waiting song average more than 8 ms of drawing, or come more than 26 ms
+// apart (a 90 Hz screen held to 60 frames a second gives one every 22 ms), it draws at 1x (a quarter of the pixels) with Lite effects and unblurred key shadows; still that slow at 1x,
+// it draws 30 frames a second (the song clock, its audio, scoring and the lights still run every frame).
+// Slow drawing is remembered on this device; slow frames alone are not, and in Low Power Mode (30 fps for every app) they never count.
+// Settings › Visual effects: Lite gives the light stage too, and Full turns the watch off.
+function stageLite() { return STAGE_WATCHED && settings.fx !== 'full' && (stageLevel > 0 || settings.fx === 'lite') }
+function stageThirty() { return stageLite() && stageLevel >= 2 && !isRecording() }
+function resetStageWatch(warm = 0) {
+  Object.assign(stageWatch, { warm, frames: 0, draw: 0, gap: 0, gaps: 0 })
+  if (!warm) stageWatch.lastTs = 0
+}
+function setStageLevel(level, remember) {
+  stageLevel = level
+  if (remember) { try { if (level) localStorage.setItem(STAGE_LITE_KEY, String(level)); else localStorage.removeItem(STAGE_LITE_KEY) } catch (_e) {} }
+  stageResizePending = true
+  if (stageLite()) document.documentElement.classList.add('fx-lite')
+  const pick = $('fxMode')
+  if (pick && !settings.fx) pick.value = stageLite() || IS_ANDROID ? 'lite' : 'full'   // so picking Full fires and turns it off
+}
+// ts: this frame's time; drawMs: the stage's drawing time, null when it was not drawn; running: the song plays or waits
+function noteStageFrame(ts, drawMs, running) {
+  const w = stageWatch
+  // a take keeps the stage's size, so its frames say nothing about the stage it would get
+  if (!STAGE_WATCHED || settings.fx === 'full' || stageLevel >= 2 || document.hidden || !running || drawMs == null || isRecording()) { resetStageWatch(); return }
+  const gap = w.lastTs ? ts - w.lastTs : 0
+  w.lastTs = ts
+  if (w.warm < STAGE_WARMUP) { w.warm++; return }
+  if (gap > 0 && gap < 100 && !globalThis.__keylightLowPower) { w.gap += gap; w.gaps++ }   // Low Power Mode's 30 fps frames are not counted      // a longer gap is a pause or a system stall, not the stage
+  w.draw += drawMs
+  if (++w.frames < STAGE_FRAMES) return
+  const draw = w.draw / w.frames, every = w.gaps ? w.gap / w.gaps : 0
+  resetStageWatch(STAGE_WARMUP)
+  const slowDraw = draw > STAGE_SLOW_DRAW_MS
+  if (!slowDraw && every <= STAGE_SLOW_GAP_MS) return
+  if (!slowDraw && globalThis.__keylightLowPower) return     // Low Power Mode holds every app to 30 fps: frames far apart say nothing (WebViewController.pushLowPower)
+  if (!slowDraw && (stageLevel >= 1 || settings.fx === 'lite')) return     // frames far apart with quick drawing (a busy device): 1x is enough, 30 fps would change nothing
+  const next = Math.max(stageLevel, settings.fx === 'lite' ? 1 : 0) + 1
+  console.log('STAGE slow: ' + draw.toFixed(1) + 'ms drawing, a frame every ' + every.toFixed(1) + 'ms at ' + stageDpr + 'x: ' +
+    (next >= 2 ? 'now 30 frames a second' : 'now drawn at 1x with Lite effects') + (slowDraw ? ' (remembered)' : ' (this session)'))
+  setStageLevel(Math.min(2, next), slowDraw)
+  resetStageWatch()
+}
+
 function resize() {
   const wrap = canvas.parentElement
-  const dpr = window.devicePixelRatio || 1
+  const dpr = stageLite() ? Math.min(1, window.devicePixelRatio || 1) : window.devicePixelRatio || 1
   const w = Math.max(1, Math.trunc(wrap.clientWidth * dpr)), h = Math.max(1, Math.trunc(wrap.clientHeight * dpr))
   // a take's picture can't change size part way (the file would break): while one
   // records, the stage keeps its size and is shown scaled to fit; it fills the window
@@ -8901,6 +8965,7 @@ function resize() {
   canvas.width = w
   canvas.height = h
   stageDpr = dpr
+  lastStageDraw = 0     // the resize cleared the canvas: the light stage's 30 fps draws this frame
   ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0)
 }
 
@@ -8998,7 +9063,13 @@ function frame(ts) {
   player.snapshot.upcomingNotes = snap.upcomingNotes
 
   const guideScene = songGuideScene()   // "Place your hands": the drawn keys show the same cues as the lit ones
-  if (!$('screen-play').classList.contains('sheet-only') && !tvHidesNotes()) try {   // a TV shows the notes; the phone shows only the remote
+  // the light stage's 30 frames a second, by the clock (a screen already held to 30 by Low Power Mode keeps all of
+  // them): a frame in between skips the drawing and the progress bar below
+  const drawNow = !stageThirty() || ts - lastStageDraw >= 1000 / 30 - 3
+  if (drawNow) lastStageDraw = ts
+  let drawMs = null
+  if (drawNow && !$('screen-play').classList.contains('sheet-only') && !tvHidesNotes()) try {   // a TV shows the notes; the phone shows only the remote
+  const drawStart = performance.now()
   const geo = drawScene(ctx2d, W, H, {
     position: snap.position,
     notes: player.speedNotes,
@@ -9024,8 +9095,10 @@ function frame(ts) {
     waitPill: !guideScene && !waitArmed(),
     hudTop: snap.waiting && !guideScene ? waitPillTop() : 0,
     feedback,
-    backdrop: backdropImg
+    backdrop: backdropImg,
+    lite: stageLite()
   })
+  drawMs = performance.now() - drawStart
   keyboardGeometry = geo
   if (airSource?.selected() || cameraOn()) {
     drawFingerBadges(ctx2d, geo, fingerHover(geo))
@@ -9034,7 +9107,8 @@ function frame(ts) {
   } catch (e) {
     if (!drawErrorLogged) { drawErrorLogged = true; console.log('RENDER ERROR ' + (e && e.message)) }
   }
-  takeFrameDrawn()   // the first frame of a take: recorder.js lines its sound up with it
+  if (drawNow) takeFrameDrawn()   // the first frame of a take: recorder.js lines its sound up with it
+  noteStageFrame(ts, drawMs, snap.playing || snap.waiting)
 
   pumpAudio()
   syncRecording()
@@ -9067,6 +9141,7 @@ function frame(ts) {
   }
 
   // HUD
+  if (!drawNow) return
   const secFrom = player.sectionStart || 0
   const secLen = Math.max(0.001, player.end - secFrom)
   const pct = Math.max(0, Math.min(1, (snap.position - secFrom) / secLen))
@@ -9193,11 +9268,25 @@ setInterval(() => { if (screen === 'settings') for (const r of document.querySel
 if ($('screen-settings') && $('settingsJump')) {
   const order = ['setKeyboard', 'setSound', 'setLights', 'setPlaying', 'setPractice', 'setDisplay', 'setCamera', 'setProgress', 'setAdvanced', 'setExperimental', 'airCard']
   const chipFor = id => id === 'airCard' ? 'setExperimental' : id
-  let queued = false
+  let queued = false, jumpRestOff = null
   const paint = () => {
     queued = false
     const sc = $('screen-settings')
     if (screen !== 'settings') return
+    // desktop: the chips' fade layer shows only while they are stuck over scrolled content (studio.css); at rest they sit on the page
+    // pinned = it has moved down through the content since the top of the page (its sticky offset depends on the width and on the
+    // scroller's padding, so the place it rests at scrollTop 0 is measured rather than assumed)
+    if (!IS_IOS) {
+      const jump = $('settingsJump'), scTop = sc.getBoundingClientRect().top, off = jump.getBoundingClientRect().top - scTop + sc.scrollTop
+      if (sc.scrollTop === 0) jumpRestOff = off
+      else if (jumpRestOff == null) {   // opened already scrolled: measure where it sits unpinned, once
+        const pos = jump.style.position
+        jump.style.position = 'static'
+        jumpRestOff = jump.getBoundingClientRect().top - scTop + sc.scrollTop
+        jump.style.position = pos
+      }
+      jump.classList.toggle('stuck', sc.scrollTop > 0 && off > jumpRestOff + 1)
+    }
     // the card read last: the one lowest above the line (cards side by side tie, the first in order wins)
     let active = order[0], best = -Infinity
     for (const id of order) { const el = $(id); if (!el?.getClientRects().length) continue; const top = el.getBoundingClientRect().top; if (top <= 190 && top > best) { best = top; active = id } }
@@ -9214,6 +9303,7 @@ if ($('screen-settings') && $('settingsJump')) {
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#nav, #openSettings')) setTimeout(paint, 60) })   // Lights is lit when Settings opens
   for (const ev of ['wheel', 'touchmove', 'keydown']) $('screen-settings').addEventListener(ev, () => { jumpLock = '' }, { passive: true })   // scrolling yourself ends the click's hold
   $('screen-settings').addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(paint) } }, { passive: true })
+  window.addEventListener('resize', () => { jumpRestOff = null; if (!queued) { queued = true; requestAnimationFrame(paint) } })   // a new width moves the chips' resting place: measure again now
 }
 
 // A short synthetic recording (one sine note per half second) as a WAV File.
@@ -12116,6 +12206,156 @@ async function runSelfTest() {
       midiOutput = keep.out; midiInput2 = keep.in2; settings.exactColors = keep.exact; settings.tourDone = keep.tour; saveSettings()
       if (setup.open) closeSetup()
       if (tourIsOpen()) closeTour()
+    }
+  }
+  // Illuminated Studio on the desktop: every laid-out element of the nav, the top bar and each screen carries no mint, navy or violet from the older
+  // sheets (computed colours, pseudo-elements, gradients, shadows and SVG paint), Play again is never hidden on Results, the Home rail is lit and
+  // the Settings chip band is invisible at rest. Skipped on iOS/Android, whose look is checked elsewhere.
+  if (STUDIO && !IS_IOS) {
+    const check = (what, ok, got) => console.log('SELFTEST studio ' + what + ': ' + (ok ? 'ok' : 'FAIL') + (got !== undefined ? ' (' + got + ')' : ''))
+    // the legacy colours, as RGB triples (alpha is ignored: a tint of one counts too)
+    const hexTriple = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',')
+    const BANNED = new Map()
+    for (const [kind, hexes] of [
+      ['mint', ['#7cf0c6', '#a2f8dc', '#5fe3b6']],
+      ['navy', ['#151245', '#10163b', '#161a2e', '#14193f', '#151a2e', '#1e2440']],
+      ['violet', ['#b49bff', '#8f7bff']]
+    ]) for (const h of hexes) BANNED.set(hexTriple(h), kind + ' ' + h)
+    BANNED.set('8,11,32', 'glass navy rgb(8,11,32)'); BANNED.set('34,42,104', 'navy rgb(34,42,104)')
+    const RGB_FN = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)/g
+    const SRGB_FN = /color\(srgb\s+([\d.e-]+)\s+([\d.e-]+)\s+([\d.e-]+)(?:\s*\/\s*([\d.]+%?))?\s*\)/g
+    const OTHER_FN = /\b(?:hsla?|hwb|lab|lch|oklab|oklch|color-mix|light-dark)\(|\bcolor\((?!srgb)/
+    const EMPTY = new Set(['', 'none', 'normal', 'auto', 'transparent', 'currentcolor'])
+    // 'bad: ...' for a banned colour or one that cannot be read; '' when the value is clean. An alpha of 0 paints nothing, so it is not counted.
+    const scan = (value) => {
+      if (EMPTY.has(value.trim())) return ''
+      if (OTHER_FN.test(value)) return 'unparsed colour ' + value.slice(0, 60)
+      let seen = 0
+      const hit = (r, g, b, a) => {
+        seen++
+        if (a !== undefined && parseFloat(a) === 0) return ''
+        const kind = BANNED.get(Math.round(r) + ',' + Math.round(g) + ',' + Math.round(b))
+        return kind || ''
+      }
+      for (const m of value.matchAll(RGB_FN)) { const k = hit(+m[1], +m[2], +m[3], m[4]); if (k) return k }
+      for (const m of value.matchAll(SRGB_FN)) { const k = hit(+m[1] * 255, +m[2] * 255, +m[3] * 255, m[4]); if (k) return k }
+      for (const m of value.matchAll(/(?:#|%23)([0-9a-fA-F]{6})\b/g)) { seen++; const k = BANNED.get(hexTriple('#' + m[1])); if (k) return k }   // a colour inside a url() image
+      return seen || /url\(/.test(value) ? '' : 'unparsed colour ' + value.slice(0, 60)
+    }
+    const visible = (el) => {
+      if (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true })) return false
+      const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0
+    }
+    const laidOut = (el) => { const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }
+    const label = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).join('.') : (el.className && el.className.baseVal ? '.' + el.className.baseVal.trim().split(/\s+/).join('.') : ''))
+    const offenders = (root) => {
+      const out = []
+      const test = (el, tag, props) => {
+        for (const [prop, value] of props) {
+          const bad = scan(value || '')
+          if (bad) out.push(label(el) + tag + ' ' + prop + ' ' + bad)
+        }
+      }
+      for (const el of [root, ...root.querySelectorAll('*')]) {
+        if (out.length >= 8) break
+        const svgPaint = el instanceof SVGElement
+        if (svgPaint && el.tagName === 'stop') {      // a gradient stop is never laid out itself: its svg is
+          if (el.closest('svg') && visible(el.closest('svg'))) test(el, '', [['stop-color', getComputedStyle(el).stopColor]])
+          continue
+        }
+        if (!visible(el)) continue
+        const cs = getComputedStyle(el)
+        const props = [['background-color', cs.backgroundColor], ['color', cs.color], ['background-image', cs.backgroundImage], ['box-shadow', cs.boxShadow], ['text-shadow', cs.textShadow]]
+        for (const side of ['Top', 'Right', 'Bottom', 'Left']) if (cs['border' + side + 'Style'] !== 'none' && parseFloat(cs['border' + side + 'Width']) > 0) props.push(['border-' + side.toLowerCase() + '-color', cs['border' + side + 'Color']])
+        if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) props.push(['outline-color', cs.outlineColor])
+        if (svgPaint) props.push(['fill', cs.fill], ['stroke', cs.stroke])
+        test(el, '', props)
+        if (svgPaint) continue
+        for (const pseudo of ['::before', '::after']) {
+          const ps = getComputedStyle(el, pseudo)
+          if (ps.content === 'none' || ps.content === 'normal' || ps.display === 'none' || ps.opacity === '0' || ps.visibility === 'hidden' || ps.width === '0px' || ps.height === '0px') continue
+          const pp = [['background-color', ps.backgroundColor], ['background-image', ps.backgroundImage], ['box-shadow', ps.boxShadow], ['text-shadow', ps.textShadow]]
+          if (ps.content !== '""') pp.push(['color', ps.color])
+          for (const side of ['Top', 'Right', 'Bottom', 'Left']) if (ps['border' + side + 'Style'] !== 'none' && parseFloat(ps['border' + side + 'Width']) > 0) pp.push(['border-' + side.toLowerCase() + '-color', ps['border' + side + 'Color']])
+          if (ps.outlineStyle !== 'none' && parseFloat(ps.outlineWidth) > 0) pp.push(['outline-color', ps.outlineColor])
+          test(el, pseudo, pp)
+        }
+      }
+      return out
+    }
+    // two frames and a beat: the screen entry has run and the layout is settled, as the checks above wait
+    const settle = async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); await sleep(120) }
+    const walk = (what, root) => { const bad = offenders(root); check('no legacy colour on ' + what, bad.length === 0, bad.join('; ') || 'ok') }
+    try {
+      // the nav and the top bar are on screen for all of these, so they are walked once, on Home
+      for (const name of ['home', 'search', 'settings', 'practice', 'jam', 'course']) {
+        showScreen(name, { tab: true })
+        await settle()
+        if (screen !== name) { check('screen ' + name + ' opened', false, 'screen ' + screen); continue }
+        if (name === 'home') { walk('#nav', $('nav')); walk('#topbar', $('topbar')) }
+        walk(name, $('screen-' + name))
+      }
+      // the Settings chips: their fade layer is invisible at rest, and shows only once they are pinned over scrolled content
+      {
+        showScreen('settings', { tab: true })
+        await settle()
+        const sc = $('screen-settings'), jump = $('settingsJump')
+        sc.scrollTop = 0
+        await settle()
+        const rest = getComputedStyle(jump, '::before')
+        const restClear = !jump.classList.contains('stuck') && (rest.opacity === '0' || (rest.backgroundImage === 'none' && rest.backgroundColor === 'rgba(0, 0, 0, 0)'))
+        check('the Settings chip band is clear at the top', restClear, 'stuck=' + jump.classList.contains('stuck') + ' opacity=' + rest.opacity + ' bg=' + rest.backgroundColor)
+        sc.scrollTop = Math.min(400, Math.max(0, sc.scrollHeight - sc.clientHeight))
+        let pinned = false
+        for (let i = 0; i < 20 && !pinned; i++) { await sleep(60); pinned = jump.classList.contains('stuck') && getComputedStyle(jump, '::before').opacity === '1' }   // the rAF scroll handler sets the class
+        check('the Settings chip band shows once the chips are pinned over content', sc.scrollHeight - sc.clientHeight < 20 || pinned, 'scrollTop=' + sc.scrollTop + ' stuck=' + jump.classList.contains('stuck'))
+        sc.scrollTop = 0
+      }
+      // the Home rail: after the launch sweep it rests on a lit chord, coloured (cobalt or amber) where the keys themselves are ivory and the base neutral.
+      // Wait for the sweep to end (two samples 120ms apart agree) and read the lit pixels then, so a passing sweep cannot satisfy it.
+      showScreen('home', { tab: true })
+      let lit = 0, prev = -1, steady = false
+      for (let i = 0; i < 40 && !steady; i++) {
+        await sleep(120)
+        const cv = homeLight && homeLight.canvas
+        if (!cv || !cv.width || !cv.height) continue
+        const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data
+        lit = 0
+        for (let o = 0; o < px.length; o += 4) if (px[o + 3] > 40 && Math.max(px[o], px[o + 1], px[o + 2]) - Math.min(px[o], px[o + 1], px[o + 2]) > 60) lit++
+        steady = lit > 0 && lit === prev
+        prev = lit
+      }
+      check('the Home rail rests on lit keys after its sweep', steady && lit > 0, 'coloured pixels=' + lit + ' steady=' + steady)
+      // Welcome (the setup)
+      openSetup('welcome')
+      await settle()
+      walk('the welcome', $('onboarding'))
+      closeSetup()
+      await settle()
+      // the player, with the View menu open, and the Results of a five-star run of a library song that is not the last one: Next song leads
+      // and Play again is still visible
+      await openLibrary('twinkle.xml')
+      await settle()
+      if (screen === 'play') {
+        walk('the player', $('screen-play'))
+        openViewMenu()
+        await settle()
+        walk('the View menu', $('viewMenu'))
+        closeViewMenu()
+        const base = lastSummary || summarize(player.score, 'PLAY')
+        showResults({ ...base, starRating: 5, watched: false, game: null })
+        await settle()
+        const again = $('resAgain'), next = $('resNext')
+        check('Next song leads on Results and Play again is still visible', next.classList.contains('primary') && !next.classList.contains('hidden') && laidOut(again) && !again.classList.contains('res-spare') && !again.classList.contains('hidden'),
+          'next=' + next.className + ' again=' + again.className + ' display=' + getComputedStyle(again).display)
+        walk('results', $('results'))
+        hideResults()
+      } else check('the player opened', false, 'screen ' + screen)
+    } catch (e) { check('run', false, e && e.message) }
+    finally {
+      if ($('results') && !$('results').classList.contains('hidden')) hideResults()
+      closeViewMenu()
+      if (setup.open) closeSetup()
     }
   }
   console.log('SELFTEST done')

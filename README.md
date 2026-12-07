@@ -6,6 +6,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg" alt="Licence: GPL-3.0-or-later"></a>
   <a href="https://github.com/scizerss/keylight-piano/releases/latest"><img src="https://img.shields.io/github/v/release/scizerss/keylight-piano?label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platforms-Mac%20%7C%20Windows-lightgrey.svg" alt="Platforms: Mac and Windows">
+  <a href="https://testflight.apple.com/join/5HSJkXWk"><img src="https://img.shields.io/badge/iPhone%20%26%20iPad-TestFlight%20beta-lightgrey.svg" alt="iPhone and iPad: TestFlight beta"></a>
   <a href="https://ko-fi.com/scizers"><img src="https://img.shields.io/badge/Support%20on%20Ko--fi-FF5E5B?logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
 
@@ -23,13 +24,15 @@
 
 Keylight shows falling notes over a keyboard that looks like yours, lights the next key on the keyboard itself, and runs lessons, songs, games and a Playground on your own computer with no account.
 
+Keylight 1.2 gives the Mac and Windows app the look of the iPhone and iPad app: a dark studio where the only light comes from the music, with the left hand in blue and the right hand in orange.
+
 ## Download
 
 | Platform | File | Notes |
 |---|---|---|
-| Mac | Disk image (`.dmg`) | Apple silicon, macOS 13 or newer. Open the image and drag Keylight to Applications. The 1.1 release is Developer ID signed and notarized. |
+| Mac | Disk image (`.dmg`) | Apple silicon, macOS 13 or newer. Open the image and drag Keylight to Applications. Signed and notarized. |
 | Windows | Installer (`.exe`) | Windows 10 or 11, 64-bit. **Beta.** The wizard installs for the current user without administrator privileges. Keylight is not code-signed, so the first time Windows may say "Windows protected your PC": click **More info**, then **Run anyway**. |
-| iPhone and iPad | coming soon | Coming to the App Store as a paid app, published by the maintainer. Please do not publish a Keylight app there before it is out; see [BRANDING.md](BRANDING.md). |
+| iPhone and iPad | [TestFlight beta](https://testflight.apple.com/join/5HSJkXWk) | The public beta is open: install TestFlight, then open the link. Everything is unlocked during the beta. It will come to the App Store as a paid app, published by the maintainer; please do not publish a Keylight app there before it is out, see [BRANDING.md](BRANDING.md). |
 
 Desktop downloads are on the [latest release page](https://github.com/scizerss/keylight-piano/releases/latest).
 
@@ -44,15 +47,15 @@ Keylight for Android is a separate paid app. Its project is not in this reposito
 Notes fall toward a keyboard that looks like yours, and the keyboard's own keys light the note to play next. In Wait mode the song stops until you play the right note, so you can learn a piece at your own pace. On a Mac the keys light in full colour and the keyboard's arrow and mode buttons work. The first start runs a short setup that checks the sound, the keys and the lights, and you can run it again from Settings.
 
 <p align="center">
-  <img src="docs/media/screen-home.jpg" width="760" alt="The Home screen with today's goal, the next lesson and the course">
+  <img src="docs/media/screen-home.jpg" width="760" alt="The Home screen: the next lesson with one button to start it, a lit keyboard, practice and songs">
 </p>
 
 ### Add any song, even an MP3
 
-Drop a recording on the window, or use **Add a song** in Search: MP3, M4A, WAV, FLAC, AAC, OGG or AIFF, up to 20 minutes. Keylight listens to the recording and writes the notes, on your computer, and the file is never uploaded. The original recording plays along in sync and keeps its pitch at 0.5x and 0.75x. MIDI and MusicXML files are read as written, and title, artist and cover come from the file.
+Drop a recording on the window, or use **Add a song** in Songs: MP3, M4A, WAV, FLAC, AAC, OGG or AIFF, up to 20 minutes. Keylight listens to the recording and writes the notes, on your computer, and the file is never uploaded. The original recording plays along in sync and keeps its pitch at 0.5x and 0.75x. MIDI and MusicXML files are read as written, and title, artist and cover come from the file.
 
 <p align="center">
-  <img src="docs/media/add-a-song.gif" width="760" alt="A recording is added in Keylight: the app listens to it and shows the notes it found">
+  <img src="docs/media/add-a-song.jpg" width="760" alt="The Add a song sheet: drop a song or choose a file, record with the microphone, and the options to simplify to melody and bass and to find cover art and lyrics">
 </p>
 
 ### Four views and a sheet-only view
@@ -104,6 +107,7 @@ Two 24-key keyboards can be joined as one 48-key row, with two USB cables or sna
 ## Works with
 
 - **Keyboards:** LUMI Keys and ROLI Piano M over USB (24 keys). A 49-key ROLI Piano works (**beta**). Two 24-key keyboards can be joined as one 48-key row (**beta**).
+- **Any MIDI keyboard:** other USB MIDI keyboards, a PartyKeys among them, play along with the falling notes on screen. No keyboard at all? Play on the on-screen keys.
 - **Mac:** the keys light in full colour and the keyboard's arrow and mode buttons work. macOS 13 or newer on Apple silicon.
 - **Windows (beta):** the keys light from the notes. Close ROLI Connect or any music software using the keyboard first. These are not available on Windows yet: brightness slider, the light show after a song, find-the-keys, battery level, arrow and mode buttons.
 

@@ -71,8 +71,11 @@ const { pathToFileURL } = require('node:url')
   const { coverScoreFile } = await import('../renderer/importer.js')
   const progress = new Map()
   const noop = () => {}
+  // the Studio look shows three stars: app.js takes starSlots and starsShown from studio-copy.js, which reads the class studio on <html>
+  const copy = await import(pathToFileURL(path.join(__dirname, '..', 'renderer/studio-copy.js')).href)
+  const inStudio = (fn) => (...args) => { globalThis.document = { documentElement: { classList: { contains: (c) => c === 'studio' } } }; try { return fn(...args) } finally { delete globalThis.document } }
   const finishCtx = vm.createContext({
-    IS_IOS: true, HAS_COVERS: true, coverScoreFile,
+    IS_IOS: true, starSlots: inStudio(copy.starSlots), starsShown: inStudio(copy.starsShown), HAS_COVERS: true, coverScoreFile,
     store: { get: (key, fallback) => progress.get(key) ?? fallback, set: (key, value) => progress.set(key, value) },
     stopBacking: noop, lyricsEditor: { isOpen: () => false }, guided: { onFinish: () => false },
     keysStayAt: () => null, noteHandGuideRun: noop, markCalm: noop,

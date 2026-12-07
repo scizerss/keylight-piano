@@ -36,7 +36,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8')
   assert.ok(Math.abs(m.parallax(0, 400) + 112) < 1e-6); assert.equal(m.parallax(400, 400) + 0, 0); assert.equal(m.parallax(900, 400) + 0, 0)
 
   // the wiring: the swipe is only on iPhone drill-ins, never the Player, sheets or Results; a cancel never re-renders
-  const app = read('app.js'), mo = read('ios-motion.js'), cu = read('course/course-ui.js'), css = read('ios.css')
+  const app = read('app.js'), mo = read('ios-motion.js'), cu = read('course/course-ui.js'), css = read('studio.css')
   assert.match(app, /const SWIPE_DRILLS = \['exercise', 'quiz', 'achievements', 'toolbox', 'games'\]/)
   assert.match(app, /if \(!IS_IOS \|\| screen === 'play' \|\| swipeBlocked\(\) \|\| !nav\.canGoBack\(\)\) return null/, 'disabled in the Player and under overlays')
   assert.match(app, /#results:not\(\.hidden\)[^']*dialog\[open\]|dialog\[open\][^']*#results:not\(\.hidden\)/, 'disabled while Results or a dialog is open')
@@ -52,7 +52,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8')
   assert.ok(!/#app\s*\{[^}]*scale\(/.test(css), 'sheet depth never scales #app')
   assert.match(css, /transition: transform 220ms var\(--ease-sheet\), opacity 120ms linear;\s*\/\* translateX only/, 'the segment thumb animates translateX only')
   assert.ok(!/scaleX/.test(mo + css.slice(css.indexOf('.seg-thumb'), css.indexOf('.seg-thumb') + 800)), 'no scaleX on the thumb')
-  assert.match(css, /html\.ios #nav button\.on \{ background: none; box-shadow: none;/, 'the active tab has no border box')
+  assert.match(css, /html\.studio #nav button\.on \{ background: none; box-shadow: none;/, 'the active tab has no border box')
   assert.ok(!/[–—]/.test(mo), 'no dashes in ios-motion.js')
   if (fs.existsSync(path.join(root, '../ios/Keylight/WebViewController.swift'))) {
     assert.match(read('../ios/Keylight/WebViewController.swift'), /allowsBackForwardNavigationGestures = false/, 'the native back gesture never fights the page')

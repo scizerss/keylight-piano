@@ -7,7 +7,7 @@
 .course :focus-visible { outline: 0; box-shadow: var(--focus-ring); }
 .cr-dot { margin: 0 var(--s2); }
 
-.dk-glow, .dk-bface { display: none; }   /* the lit-key glow and the ebony bevel are drawn only on iPhone/iPad (ios.css) */
+.dk-glow, .dk-bface { display: none; }   /* the lit-key glow and the ebony bevel are drawn only on iPhone/iPad (studio.css) */
 
 /* ---------------- progress ring ---------------- */
 .cr-ring { width: 44px; height: 44px; }

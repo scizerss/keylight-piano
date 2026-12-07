@@ -41,20 +41,20 @@ const read = (f) => fs.readFileSync(path.join(root, 'renderer', f), 'utf8')
   // lessons keep their own bright art
   assert.notEqual(coverArt(songA, { lesson: true }).bg, a1.bg)
 
-  // ---- P8: scoringColor is ivory on the TV page and under html.ios, desktop unchanged
+  // ---- P8: scoringColor is ivory on the TV page and under html.studio (iPhone, iPad, Mac, Windows); a page without the class (Android, ?studio=0) is unchanged
   const desktop = views.scoringColor('perfect')
-  assert.match(desktop, /^#a3ffeb$/i, 'desktop keeps its own Perfect colour')
+  assert.match(desktop, /^#a3ffeb$/i, 'a page without the Studio class keeps its own Perfect colour')
   const withDoc = (doc, fn) => { globalThis.document = doc; try { return fn() } finally { delete globalThis.document } }
-  const ios = withDoc({ documentElement: { classList: { contains: (c) => c === 'ios' } } }, () => views.scoringColor('perfect'))
+  const ios = withDoc({ documentElement: { classList: { contains: (c) => c === 'studio' } } }, () => views.scoringColor('perfect'))
   const tv = withDoc({ documentElement: { classList: { contains: () => false } }, getElementById: (id) => (id === 'tvRoot' ? {} : null) }, () => views.scoringColor('perfect'))
   const plain = withDoc({ documentElement: { classList: { contains: () => false } }, getElementById: () => null }, () => views.scoringColor('perfect'))
-  assert.equal(ios, tv, 'iOS and the TV page share one Perfect colour')
-  assert.equal(plain, desktop, 'a plain desktop page is unchanged')
+  assert.equal(ios, tv, 'the Studio look and the TV page share one Perfect colour')
+  assert.equal(plain, desktop, 'a page without the Studio class is unchanged')
   const hex = ios.replace('#', '')
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16))
   assert.ok(r >= 240 && g >= 225 && b >= 190 && r >= g && g >= b, `ivory with a trace of amber, got ${ios}`)
   assert.ok(!(g > r && b > r), 'not teal')
-  withDoc({ documentElement: { classList: { contains: (c) => c === 'ios' } } }, () => {
+  withDoc({ documentElement: { classList: { contains: (c) => c === 'studio' } } }, () => {
     for (const k of ['good', 'early', 'late', 'missed']) assert.equal(views.scoringColor(k), views.scoringColor(k), k)
     assert.notEqual(views.scoringColor('good'), ios, 'only Perfect changes')
   })

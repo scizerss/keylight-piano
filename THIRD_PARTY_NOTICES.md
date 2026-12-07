@@ -69,6 +69,12 @@ and small helper packages. Their licences are collected in
 `renderer/fonts/Outfit-latin.woff2`, Copyright 2021 The Outfit Project Authors.
 Licence text in `renderer/fonts/OFL.txt`.
 
+## Source Serif 4 font — SIL Open Font License 1.1
+`renderer/fonts/SourceSerif4-latin.woff2` (the Latin subset of the variable roman font), Copyright 2014 The Source Serif 4
+Project Authors (https://github.com/adobe-fonts/source-serif). It sets the song and lesson titles in the Mac and Windows app.
+The iPhone, iPad and Android apps use their own system fonts and do not include it.
+Licence text in `renderer/fonts/SourceSerif4-OFL.txt`.
+
 ## Ultraleap LeapC structure layouts — Apache License 2.0 (experimental tester builds)
 
 `native/leapc_abi.h` re-declares a few LeapC structures and function types, with the field

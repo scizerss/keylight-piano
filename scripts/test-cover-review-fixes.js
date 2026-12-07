@@ -114,11 +114,11 @@ test('5. an uncalibrated 88-key keyboard keeps A0 to B0 in reach', async () => {
   assert.match(app, /function coverKeyRange\(\) \{ return coverRange\(kbKeys\(\)/)
 })
 
-test('6. the Today practice glyphs keep their violet outside the iPhone/iPad app', () => {
+test('6. the Today practice glyphs keep their violet outside the Studio look', () => {
   const css = read('renderer', 'home.css')
   assert.match(css, /data-id="ear"\] \.pr-glyph, #screen-home \.pr-chip\[data-id="echo"\] \.pr-glyph \{ --tint: 182, 156, 255; \}/)
   assert.ok(!/--tint: 242, 239, 232/.test(css))
-  assert.match(read('renderer', 'ios.css'), /html\.ios #screen-home \.pr-glyph \{[^}]*color: var\(--ivory\)/, 'iOS sets the ivory itself')
+  assert.match(read('renderer', 'studio.css'), /html\.studio #screen-home \.pr-glyph \{[^}]*color: var\(--ivory\)/, 'the Studio look sets the ivory itself')
 })
 
 test('7. a phrase that starts within the onset cluster gap after a left-hand onset still lowers its ceiling', async () => {

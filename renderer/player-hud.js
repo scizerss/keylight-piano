@@ -79,7 +79,7 @@ export function mountPlayerHud({ seekFraction, onFit }) {
   // Give way in this order: full legend -> L / R -> the speed buttons fold into the compact chip -> no legend -> Loop and then
   // View move to More.
   const legend = $('handLegend'), left = legend && legend.parentElement, back = $('back')
-  const ios = document.documentElement?.classList.contains('ios')
+  const ios = document.documentElement?.classList.contains('studio')   // the Studio look (iPhone, iPad, Mac and Windows) measures the serif title too
   const title = $('title')
   const titleRange = ios && title ? document.createRange() : null
   let tv = false

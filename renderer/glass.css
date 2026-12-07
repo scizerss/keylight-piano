@@ -848,7 +848,7 @@ select.ed-input option { background: #10163b; }
 .cover-tile, .lesson-tile, .game-card, .explore-card {
   transition: transform var(--t-med) var(--ease-out), border-color var(--t-med) var(--ease-out);
 }
-.cover-tile:hover, .lesson-tile:not(.locked):hover, .explore-card:hover { transform: translateY(-3px); }
+.cover-tile:hover, .lesson-tile:not(.locked):hover, .game-card:hover, .explore-card:hover { transform: translateY(-3px); }
 .lesson-tile:hover { box-shadow: var(--glass-edge), 0 14px 30px -18px rgba(0, 0, 0, 0.6); }
 .cover-tile:active, .lesson-tile:not(.locked):active, .game-card:active, .explore-card:active { transform: scale(.98); transition-duration: 90ms; }
 .cover-tile:active .cover, .game-card:active .g-art, .explore-card:active .ex-art { transform: none; }

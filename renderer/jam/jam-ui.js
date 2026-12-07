@@ -20,7 +20,7 @@ import {
 
 const STORE_KEY = 'lumi.jam'
 // the lock-to-key scale lights sent to the keyboard: right-hand amber in the iPhone/iPad app (Illuminated Studio has no mint), mint elsewhere
-const lightColour = () => (typeof document !== 'undefined' && document.documentElement && document.documentElement.classList.contains('ios') ? '#ff8a3d' : '#7cf0c6')
+const lightColour = () => (typeof document !== 'undefined' && document.documentElement && document.documentElement.classList.contains('studio') ? '#ff8a3d' : '#7cf0c6')
 const KEY_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const BLACK = new Set([1, 3, 6, 8, 10])
 const DRUM_PITCH = [60, 62, 64, 65, 67, 69, 71, 72]   // the key that plays each drum

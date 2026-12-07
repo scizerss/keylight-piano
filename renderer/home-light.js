@@ -7,6 +7,7 @@
 //   tap:                        a bloom, plus one note only when the app's sound is on (through the app's own audio path)
 //   live MIDI keys:             they light the rail while Home is on screen; they never navigate
 //   calm (reduced motion, Lite, screenshot mode): a still lit chord, no loop
+//   desktop (deps.still): the same motion, and after the launch sweep the lit chord stays under it as the resting state
 //
 // Presentation only: the canvas and the touch strip are aria-hidden; the hero's own buttons keep every id and class.
 import { createKeyLight } from './key-light-engine.js'
@@ -41,9 +42,12 @@ export function mountHomeLight(hero, deps = {}) {
   hero.prepend(hit)
   hero.prepend(canvas)
 
+  // deps.still (the desktop window): after the one sweep the rail rests on its lit chord, drawn under the live plumes and presses, so
+  // it keeps every motion the iPad has (sweeps, plumes, the key press, bloom decay) and never goes dark. Calm stays reduced motion, Lite, shot.
+  const rests = () => !!deps.still
   const onHome = () => (deps.isHome ? deps.isHome() : true)
   const slowCallback = (ms) => { root.classList.add('fx-lite'); console.log('HOME-LIGHT slow (' + ms.toFixed(1) + 'ms per frame): Lite effects on') }
-  const rail = createKeyLight(canvas, { layers: 'split', whites: 8, baseH: 64, rise: 0.3, cap: 0.5, calm: isCalm, paused: () => document.hidden || root.classList.contains('mo-idle') || !onHome(), onSlow: slowCallback })
+  const rail = createKeyLight(canvas, { layers: 'split', whites: 8, baseH: 64, rise: 0.3, cap: 0.5, calm: isCalm, rest: () => rests() && !isCalm(), paused: () => document.hidden || root.classList.contains('mo-idle') || !onHome(), onSlow: slowCallback })
 
   const down = new Map()   // live MIDI pitch -> note on the rail
 
@@ -55,7 +59,7 @@ export function mountHomeLight(hero, deps = {}) {
     const rect = hero.getBoundingClientRect()
     const inset = Math.max(0, 16 - rect.left, 16 - (innerWidth - rect.right))   // at least 16px from each screen edge
     const whites = w >= 600 ? 15 : 8
-    if (whites !== rail.keys.filter((k) => k.kind === 'w').length) { leave(); rail.configure({ whites, baseH: base, inset }); if (isCalm()) showStill() }
+    if (whites !== rail.keys.filter((k) => k.kind === 'w').length) { leave(); rail.configure({ whites, baseH: base, inset }); if (isCalm() || (rests() && swept)) showStill() }
     else if (base !== rail.geometry.H - rail.geometry.baseTop || inset !== rail.geometry.x0) { leave(); rail.configure({ baseH: base, inset }) }
   }
   const heroObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { fit(); applyHands(); }) : null
@@ -72,7 +76,7 @@ export function mountHomeLight(hero, deps = {}) {
     }
     rail.setHands(byNote)
   }
-  function setPiece(map) { hands = map; applyHands(); if (isCalm()) showStill() }
+  function setPiece(map) { hands = map; applyHands(); if (isCalm()) showStill() }     // a resting rail repaints from setHands
   function showStill() {
     const idx = rail.keys.filter((k) => k.kind === 'w' && [0, 4, 7].includes(k.pc)).map((k) => k.i)
     const top = rail.keys.filter((k) => k.kind === 'w' && k.pc === 0).pop()
@@ -81,10 +85,13 @@ export function mountHomeLight(hero, deps = {}) {
 
   // ---------- the one sweep ----------
   let swept = false
+  let settleTimer = 0
   function sweep() {
     if (isCalm()) { showStill(); return }
     if (document.hidden || !onHome()) return
     rail.sweep({ ms: 480, stagger: 14 })
+    // desktop: the last plume of the sweep is gone after (keys - 1) * 14ms + 260ms; the rail then rests on its chord
+    if (rests()) { clearTimeout(settleTimer); settleTimer = setTimeout(() => { if (!isCalm()) showStill() }, (rail.keys.length - 1) * 14 + 260) }
   }
   let launching = false
   function launch() {
@@ -191,14 +198,14 @@ export function mountHomeLight(hero, deps = {}) {
     for (const note of notes) releaseIfUnused(note)
   }
   // the effects mode can change while Home is open (Lite effects, Reduce motion): the rail settles to its still chord, or back to a quiet rest
-  const modeChanged = () => { if (isCalm()) showStill(); else { rail.showChord(false); rail.refresh() } }
+  const modeChanged = () => { if (isCalm() || (rests() && swept)) showStill(); else { rail.showChord(false); rail.refresh() } }
   const screenObserver = new MutationObserver(() => {
-    if (onHome()) { fit(); rail.refresh(); launch() } else { leave(); rail.stop() }
+    if (onHome()) { fit(); rail.refresh(); launch() } else { leave(); clearTimeout(settleTimer); rail.stop() }   // the next launch sweeps and settles again
   })
   screenObserver.observe(document.body, { attributes: true, attributeFilter: ['data-screen'] })
   const classObserver = new MutationObserver(modeChanged)
   classObserver.observe(root, { attributes: true, attributeFilter: ['class'] })
-  const onVisibility = () => { if (document.hidden) { leave(); rail.stop() } else { rail.refresh(); launch() } }     // coming back runs a launch sweep that a hidden start skipped
+  const onVisibility = () => { if (document.hidden) { leave(); clearTimeout(settleTimer); rail.stop() } else { rail.refresh(); launch() } }     // coming back runs a launch sweep that a hidden start skipped
   document.addEventListener('visibilitychange', onVisibility)
   const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
   motionQuery?.addEventListener?.('change', modeChanged)
@@ -214,7 +221,7 @@ export function mountHomeLight(hero, deps = {}) {
     destroy() {
       heroObserver?.disconnect(); screenObserver.disconnect(); classObserver.disconnect()
       document.removeEventListener('visibilitychange', onVisibility); motionQuery?.removeEventListener?.('change', modeChanged); removeEventListener('blur', leave); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); document.removeEventListener('close', onDialogClose, true)
-      clearTimeout(bloomTimer); rail.destroy(); canvas.remove(); hit.remove(); delete hero._homeLight
+      clearTimeout(bloomTimer); clearTimeout(settleTimer); rail.destroy(); canvas.remove(); hit.remove(); delete hero._homeLight
     }
   }
   hero._homeLight = api
