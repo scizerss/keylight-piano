@@ -15,12 +15,11 @@ export const PARTYKEYS_COPY = Object.freeze({
   button: 'See PartyKeys'
 })
 
-// The code's offer line, filled in at run time so a build never shows a stale deal. During PartyKeys' Black Friday sale
-// the code takes 5% off (owner, 2026-11-23); after it, the line names no number until the owner confirms the new one.
-// Honest urgency only: the sale ends, the code does not, so never say the code is only for Black Friday.
-export const SALE_ENDS = new Date(2026, 11, 1).getTime()   // 1 Dec 2026, local midnight: after Cyber Monday
-export function offerLine(now = Date.now()) {
-  return now < SALE_ENDS ? 'Black Friday deal: code MMDMAGDY takes 5% off.' : 'Code MMDMAGDY takes money off at checkout.'
+// The code's offer line, filled in at run time from one place. MMDMAGDY was verified active at 10% off on
+// partykeys.com on 2026-12-09 (ongoing affiliate code, no seasonal urgency).
+export const SALE_ENDS = 0
+export function offerLine(_now = Date.now()) {
+  return 'Code MMDMAGDY takes 10% off at checkout.'
 }
 
 /**

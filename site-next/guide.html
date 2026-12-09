@@ -4,36 +4,44 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Keylight guide</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="description" content="How to set up Keylight, play a song, add your own songs, follow the course, practise, jam, record your playing and back up your progress.">
-<meta name="theme-color" content="#070818">
+<meta name="theme-color" content="#0b0b0d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Keylight guide">
+<meta property="og:description" content="How to set up Keylight, play a song, add your own songs, follow the course, practise, jam, record your playing and back up your progress.">
+<meta property="og:url" content="https://keylightpiano.app/guide">
+<meta property="og:image" content="https://keylightpiano.app/img/og.jpg">
+<meta property="og:image:alt" content="Falling notes above the Keylight piano keyboard">
 <link rel="canonical" href="https://keylightpiano.app/guide">
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="guide.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<header class="nav" id="nav">
-  <a class="brand" href="index.html" aria-label="Keylight, back to the site">
-    <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="4" width="6" height="20" rx="2"/><rect x="11" y="4" width="6" height="20" rx="2" class="lit"/><rect x="20" y="4" width="6" height="20" rx="2"/></svg>
-    Keylight
-  </a>
-  <nav aria-label="Sections">
-    <a href="index.html">Back to the site</a>
-  </nav>
-  <a class="tip" href="https://ko-fi.com/scizers" rel="noopener"><span aria-hidden="true">&#9829;</span> Support</a>
-  <a class="btn btn-small" href="index.html#download">Download</a>
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="4" width="6" height="20" rx="2"/><rect x="11" y="4" width="6" height="20" rx="2" class="lit"/><rect x="20" y="4" width="6" height="20" rx="2"/></svg>Keylight</a>
+    <nav aria-label="Main">
+      <a href="iphone.html">iPhone &amp; iPad</a>
+      <a href="index.html#download">Mac &amp; Windows</a>
+      <a href="guide.html" aria-current="page">Guide</a>
+    </nav>
+    <a class="btn btn-small" href="index.html#download">Get Keylight</a>
+  </div>
 </header>
 
 <main id="main">
   <div class="wrap">
-    <div class="guide-head">
+    <div class="reading-head">
       <h1>Keylight guide</h1>
       <p>Set up your keyboard, play songs, add your own, and keep your progress safe.</p>
     </div>
   </div>
 
-  <div class="guide-grid">
+  <div class="wrap reading-grid">
     <nav class="toc" aria-label="Guide sections">
       <p class="toc-label">On this page</p>
       <ul class="toc-list">
@@ -53,27 +61,33 @@
       </ul>
     </nav>
 
-    <div class="guide-content">
+    <div class="reading-content">
 
       <section id="getting-started">
         <h2>Getting started</h2>
-        <p>Keylight for desktop is free and open source under GPL 3.0 or later. Releases through 1.0.0 were licensed under MIT. There is no account, no ads, no analytics and no tracking. Your songs, your recordings and your progress stay on your device.</p>
+        <p>Keylight for desktop is free and open source under GPL 3.0 or later. There is no account, no ads, no analytics and no tracking. Your songs, your recordings and your progress stay on your device.</p>
 
         <h3>Which computers and phones</h3>
         <ul>
           <li>Mac: Apple silicon, macOS 13 or newer.</li>
           <li>Windows 10 or 11, 64-bit. <span class="badge badge-beta">Beta</span></li>
-          <li>iPhone and iPad: coming soon.</li>
+          <li>Android 8.0 or newer. Coming soon. No public APK is currently available.</li>
+          <li>iPhone and iPad: <a href="iphone.html">Keylight: Piano</a> is in TestFlight beta and coming to the App Store.</li>
         </ul>
-
-        <p>Keylight for Android is a separate paid app. Its project is not in this repository.</p>
 
         <h3>Which keyboards</h3>
         <ul>
-          <li>LUMI Keys and ROLI Piano M, over USB, 24 keys.</li>
+          <li>LUMI Keys and ROLI Piano M, over USB, 24 keys. On Android you can also connect over Bluetooth.</li>
           <li>A 49-key ROLI Piano works. <span class="badge badge-beta">Beta</span></li>
           <li>You can join two 24-key keyboards into one 48-key row. Use two USB cables, or snap them together with one cable. <span class="badge badge-beta">Beta</span></li>
         </ul>
+
+        <aside class="affiliate-card" aria-labelledby="pkTitleGuide">
+          <h3 id="pkTitleGuide">Need a keyboard?</h3>
+          <p>If you are buying a light-up keyboard today, PartyKeys is the one I would pick. Lights in every key, USB-C and Bluetooth, and an open, documented lighting protocol, so apps like Keylight can support it properly. It works with Keylight, including its key lights.</p>
+          <a class="btn" href="https://www.partykeys.com/discount/MMDMAGDY?ref=m7md333magdy" rel="sponsored noopener" target="_blank" data-pk-offer><span data-pk-offer-text>See PartyKeys (10% off with code MMDMAGDY)</span><span class="sr-only"> (opens in a new tab)</span></a>
+          <p class="affiliate-disclosure"><b>Affiliate link:</b> I earn a small commission if you buy, at no extra cost to you. PartyKeys sent me a keyboard so I could add support for it in Keylight.</p>
+        </aside>
 
         <h3>Lights and buttons</h3>
         <ul>
@@ -91,7 +105,7 @@
 
       <section id="playing-a-song">
         <h2>Playing a song</h2>
-        <p>Open <b>Search</b> and pick a song. There are 76 built-in songs: 19 easy arrangements and 57 classical pieces.</p>
+        <p>Open <b>Songs</b> and pick a song. Keylight includes 154 songs: 19 easy arrangements and 135 pieces from the Mutopia Project.</p>
 
         <h3>Speed</h3>
         <p>Use the speed track at the top of the player: Wait, 0.5x, 0.75x, Full speed. In Wait the song stops until you play the right note.</p>
@@ -131,10 +145,10 @@
 
       <section id="adding-songs">
         <h2>Adding your own songs</h2>
-        <p>Open <b>Search</b> &#8250; <b>Add a song</b>, or drop a file anywhere on the window.</p>
+        <p>Open <b>Songs</b> &#8250; <b>Add a song</b>, or drop a file anywhere on the window.</p>
 
         <h3>Recordings</h3>
-        <p>You can add MP3, M4A, WAV, FLAC, AAC, OGG and AIFF files, up to 20 minutes long. Keylight listens to the recording and writes the notes, on your computer. The file is never uploaded. This works best with piano or solo recordings.</p>
+        <p>You can add MP3, M4A, WAV, FLAC, AAC, OGG and AIFF files, up to 20 minutes long. Keylight works out the notes from the recording on your computer. The file is never uploaded. Piano covers work best with solo piano or one instrument or voice.</p>
         <p>"Simplify to melody + bass" keeps the top line and a bass line, for an easier version.</p>
         <p>The original recording plays along in sync, and keeps its pitch at 0.5x and 0.75x.</p>
 
@@ -156,7 +170,7 @@
         <h2>Course</h2>
         <ul>
           <li>12 levels and 94 short lessons, from finding middle C. Each level ends with an exam.</li>
-          <li>Course order: Guided, which asks before you jump ahead, or Open, where you can go anywhere. Nothing is locked.</li>
+          <li>Desktop course order: Guided, which asks before you jump ahead, or Open, where you can go anywhere. All levels are included on desktop.</li>
           <li>A placement test and "skip level" for people who already play.</li>
         </ul>
       </section>
@@ -223,7 +237,7 @@
 
       <section id="supporting">
         <h2>Supporting the project</h2>
-        <p>Keylight for desktop is free. If you like it, you can leave a tip at <a href="https://ko-fi.com/scizers" rel="noopener">ko-fi.com/scizers</a>. No features are locked.</p>
+        <p>Keylight for desktop is free. If you like it, you can leave a tip at <a href="https://ko-fi.com/scizers" rel="noopener">ko-fi.com/scizers</a>. All desktop features are included.</p>
         <p>It is an unofficial community project, not affiliated with or endorsed by ROLI.</p>
       </section>
 
@@ -239,9 +253,11 @@
 <footer class="foot">
   <div class="wrap">
     <p>Keylight is an unofficial community project. It is not affiliated with or endorsed by ROLI. LUMI and ROLI are trademarks of their owner.</p>
-    <p>Desktop software under GPL 3.0 or later. <a href="privacy.html">Privacy</a></p>
+    <p>Desktop software under GPL 3.0 or later.</p>
+    <div class="foot-links"><a href="privacy.html">Privacy</a><a href="iphone.html">iPhone and iPad help</a><a href="https://discord.gg/YGzWkmdgQk" rel="noopener">Discord</a></div>
   </div>
 </footer>
 
+<script src="pk-offer.js" defer></script>
 </body>
 </html>

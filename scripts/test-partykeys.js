@@ -11,11 +11,10 @@ const read = (name) => fs.readFileSync(path.join(renderer, name), 'utf8')
 const load = (name) => import(pathToFileURL(path.join(renderer, name)).href)
 
 ;(async () => {
-  const { PARTYKEYS_URL, PARTYKEYS_COPY, showInPicker, offerLine, SALE_ENDS } = await load('partykeys.js')
-  // the offer line: the Black Friday number while the sale runs, no number after it, never "only on Black Friday"
-  assert.equal(offerLine(SALE_ENDS - 1), 'Black Friday deal: code MMDMAGDY takes 5% off.')
-  assert.ok(!/\d+%/.test(offerLine(SALE_ENDS)), 'no stale percentage after the sale')
-  for (const t of [SALE_ENDS - 1, SALE_ENDS]) assert.ok(!/only|exclusive|ends|last chance/i.test(offerLine(t)), offerLine(t))
+  const { PARTYKEYS_URL, PARTYKEYS_COPY, showInPicker, offerLine } = await load('partykeys.js')
+  // the offer line: ongoing verified 10% off with MMDMAGDY, no stale Black Friday wording or fake urgency
+  assert.equal(offerLine(), 'Code MMDMAGDY takes 10% off at checkout.')
+  assert.ok(!/black friday|only|exclusive|ends|last chance|[—–]/i.test(offerLine()), offerLine())
   const { validStoredValue } = await load('storage-validation.js')
   const { isAllowedLink } = await load('host-policy.js')
   const desktop = require('../renderer/external-links.cjs')
@@ -46,7 +45,7 @@ const load = (name) => import(pathToFileURL(path.join(renderer, name)).href)
   for (const block of blocks) {
     assert.ok(block.includes('>' + PARTYKEYS_COPY.title + '<'), 'title')
     assert.ok(block.includes('>' + PARTYKEYS_COPY.body + '<'), 'body')
-    assert.ok(block.includes('data-partykeys-offer>' + offerLine(SALE_ENDS - 1) + '<'), 'offer line, filled again at run time')
+    assert.ok(block.includes('data-partykeys-offer>' + offerLine() + '<'), 'offer line, filled again at run time')
     assert.ok(block.includes('>' + PARTYKEYS_COPY.disclosure + '<'), 'disclosure is in the same block as the button')
     assert.ok(block.includes('data-partykeys-open>' + PARTYKEYS_COPY.button + '</button>'), 'button')
     assert.ok(block.indexOf('data-partykeys-open') < block.indexOf(PARTYKEYS_COPY.disclosure), 'disclosure sits next to the button, in the same action row')

@@ -3,379 +3,559 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Keylight: free piano lessons for ROLI and LUMI keyboards</title>
-<meta name="description" content="Keylight is a free, open-source piano-learning app for light-up keyboards like the ROLI Piano M and LUMI Keys. Falling notes, lit keys, a course and your own songs. Mac and Windows.">
-<meta name="theme-color" content="#070818">
-<meta property="og:title" content="Keylight: free piano lessons for ROLI and LUMI keyboards">
-<meta property="og:description" content="A free, open-source piano teacher for light-up keyboards like the ROLI Piano M and LUMI Keys. Mac and Windows.">
+<title>Keylight: Piano | Learn piano, light up the keys</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="description" content="Learn piano on the keys in front of you. Falling notes, light-up keys and a course that moves at your pace. Keylight is in TestFlight beta on iPhone and iPad, and available for Mac and Windows.">
+<meta name="theme-color" content="#0b0b0d">
 <meta property="og:type" content="website">
+<meta property="og:title" content="Keylight: Piano | Learn piano, light up the keys">
+<meta property="og:description" content="Learn piano on the keys in front of you. Falling notes, light-up keys and a course that moves at your pace.">
 <meta property="og:url" content="https://keylightpiano.app/">
-<meta property="og:image" content="https://keylightpiano.app/video/wait.jpg">
+<meta property="og:image" content="https://keylightpiano.app/img/og.jpg">
+<meta property="og:image:alt" content="Falling notes above the Keylight piano keyboard">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://keylightpiano.app/">
-<script>document.documentElement.className = 'js'; setTimeout(function () { if (!window.klReady) document.documentElement.className = '' }, 4000)   // if the page script has not run after 4 s, show everything as plain content</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Keylight","applicationCategory":"EducationApplication","operatingSystem":"macOS, Windows","description":"A free, open-source piano-learning app for light-up keyboards such as the ROLI Piano M and LUMI Keys. Falling notes, lit keys, a course, practice exercises and your own songs.","url":"https://keylightpiano.app/","downloadUrl":"https://github.com/scizerss/keylight-piano/releases/latest","license":"https://www.gnu.org/licenses/gpl-3.0.html","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"codeRepository":"https://github.com/scizerss/keylight-piano"}</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Keylight for Mac and Windows",
+  "applicationCategory": "EducationalApplication",
+  "operatingSystem": "macOS, Windows",
+  "description": "A desktop piano-learning app with falling notes, light-up keys, a course, practice exercises and song import.",
+  "url": "https://keylightpiano.app/#download",
+  "downloadUrl": "https://github.com/scizerss/keylight-piano/releases/latest",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "isAccessibleForFree": true,
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
+}
+</script>
 <link rel="stylesheet" href="style.css">
+<script type="module" src="stage.js"></script>
+<script src="main.js" defer></script>
+<script type="module" src="wait-course.js"></script>
+<script type="module" src="play.js"></script>
+<script type="module" src="tv-room.js"></script>
+<script type="module" src="recording.js"></script>
+<script type="module" src="jam-demo.js"></script>
+<script type="module" src="activity-preview.js"></script>
+<script src="pk-offer.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<header class="nav" id="nav">
-  <a class="brand" href="#top" aria-label="Keylight, back to top">
-    <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="4" width="6" height="20" rx="2"/><rect x="11" y="4" width="6" height="20" rx="2" class="lit"/><rect x="20" y="4" width="6" height="20" rx="2"/></svg>
-    Keylight
-  </a>
-  <nav aria-label="Sections">
-    <a href="#how">How it works</a>
-    <a href="#songs">Add songs</a>
-    <a href="#course">Learn</a>
-    <a href="#labs">Labs</a>
-    <a href="guide.html">Guide</a>
-  </nav>
-  <a class="tip" href="https://ko-fi.com/scizers" rel="noopener"><span aria-hidden="true">&#9829;</span> Support</a>
-  <a class="btn btn-small" href="#download">Download</a>
+<header class="nav nav-home">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="4" width="6" height="20" rx="2"/><rect x="11" y="4" width="6" height="20" rx="2" class="lit"/><rect x="20" y="4" width="6" height="20" rx="2"/></svg>Keylight</a>
+    <nav aria-label="Main">
+      <a href="iphone.html">iPhone &amp; iPad</a>
+      <a href="#download">Mac &amp; Windows</a>
+      <a href="guide.html">Guide</a>
+    </nav>
+    <div class="nav-support">
+      <a class="nav-support-link" href="https://discord.gg/YGzWkmdgQk" rel="noopener">Discord</a>
+      <a class="nav-support-link" href="https://ko-fi.com/scizers" aria-label="Support the desktop project">Support</a>
+      <a class="nav-offer" href="https://www.partykeys.com/discount/MMDMAGDY?ref=m7md333magdy" rel="sponsored noopener" target="_blank">
+        <span>Want a keyboard?</span>
+        <span class="nav-offer-note"><span data-pk-sale-note>10% off · </span>Affiliate link</span>
+        <span class="sr-only">(opens in a new tab)</span>
+      </a>
+    </div>
+    <a class="btn btn-small" href="#download">Get Keylight</a>
+  </div>
 </header>
 
 <main id="main">
-
-<section class="hero" id="top">
-  <div class="aurora" aria-hidden="true"></div>
-  <p class="eyebrow rise">Free and open source · Mac and Windows</p>
-  <h1 class="rise" style="--d:.08s">Follow the light.</h1>
-  <p class="lede rise" style="--d:.16s">Keylight turns a light-up keyboard into a piano teacher. Notes fall, your keys glow, and the song waits for you.</p>
-  <div class="cta rise" style="--d:.24s">
-    <a class="btn" href="#download">Download Keylight</a>
-    <a class="btn btn-ghost" href="#try">Play a tune right here</a>
-  </div>
-  <div class="stage-wrap rise" style="--d:.32s">
-    <canvas class="stage" id="heroStage" role="img" aria-label="Glowing notes fall onto a piano keyboard and each key lights up as its note lands"></canvas>
-  </div>
-</section>
-
-<section class="scene" id="how" aria-labelledby="howTitle">
-  <div class="scene-pin">
-    <h2 class="sr" id="howTitle">How it works</h2>
-    <div class="window" id="sceneWindow">
-      <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i></div>
-      <div class="stack" id="sceneStack">
-        <video class="on" src="video/fall.mp4" poster="video/fall.jpg" width="1280" height="788" muted loop playsinline preload="metadata" aria-label="Ode to Joy in Keylight: coloured bars fall down the stage toward a piano keyboard"></video>
-        <video src="video/wait.mp4" poster="video/wait.jpg" width="1280" height="788" muted loop playsinline preload="none" aria-label="Twinkle Twinkle in wait mode: the bars stop at the keyboard until the right key is played, then sparks fly and the song moves on"></video>
-        <video src="video/result.mp4" poster="video/result.jpg" width="1280" height="788" muted loop playsinline preload="none" aria-label="The result after a song: accuracy, timing, stars and the longest streak"></video>
-      </div>
-    </div>
-    <ol class="captions" id="captions">
-      <li><span>Notes fall toward your keys.</span></li>
-      <li><span>Not ready? The song waits.</span></li>
-      <li><span>Then see how you did.</span></li>
-    </ol>
-  </div>
-</section>
-
-<section class="sync" id="sync" aria-labelledby="syncTitle">
-  <div class="wrap">
-    <p class="eyebrow reveal">Screen and keys, together</p>
-    <h2 class="reveal" id="syncTitle">Your keyboard lights up with the song.</h2>
-    <p class="lede reveal">Every note on screen has a key underneath it. The key starts to glow before its note lands, blue for your left hand and orange for your right, so your hands always know where to go.</p>
-    <figure class="rig reveal">
-      <div class="rig-screen"><canvas id="syncStage" role="img" aria-label="Notes fall on a screen. Below it, a light-up keyboard glows on the matching keys at the same moment: blue for the left hand, orange for the right"></canvas></div>
-      <div class="device" id="syncDevice" aria-hidden="true">
-        <div class="device-top"><i></i><i></i><i></i><span></span></div>
-        <div class="device-keys" id="syncKeys"></div>
-      </div>
-      <figcaption>An illustration of a light-up keyboard following the app.</figcaption>
-    </figure>
-    <ul class="chips chips-center reveal" aria-label="Keyboards that work with Keylight">
-      <li>LUMI Keys</li><li>ROLI Piano M</li><li>ROLI Piano, 49 keys <span class="badge beta">Beta</span></li><li>Two joined as one <span class="badge beta">Beta</span></li>
-    </ul>
-  </div>
-</section>
-
-<section class="try" id="try" aria-labelledby="tryTitle">
-  <div class="wrap">
-    <p class="eyebrow reveal">No keyboard needed for this part</p>
-    <h2 class="reveal" id="tryTitle">Play it yourself.</h2>
-    <p class="lede reveal">This is wait mode. Tap the lit key, or press <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>K</kbd>. The tune goes at your pace.</p>
-    <div class="stage-wrap reveal">
-      <canvas class="stage stage-play" id="tryStage" tabindex="0" aria-label="A small piano. The next key to play is lit. Use the buttons below or the keys A to K."></canvas>
-      <div class="keys-a11y" id="tryKeys" aria-label="Piano keys"></div>
-      <p class="try-status" id="tryStatus" aria-live="polite">Tap the glowing key to begin.</p>
-    </div>
-  </div>
-</section>
-
-<section class="stats" aria-label="Keylight in numbers">
-  <div class="wrap stats-grid">
-    <div class="stat reveal"><b data-count="76">76</b><span>built-in songs</span></div>
-    <div class="stat reveal" style="--d:.08s"><b data-count="94">94</b><span>short lessons</span></div>
-    <div class="stat reveal" style="--d:.16s"><b data-count="12">12</b><span>course levels</span></div>
-    <div class="stat reveal" style="--d:.24s"><b data-count="0" data-prefix="$">$0</b><span>for ever</span></div>
-  </div>
-</section>
-
-<section class="feature songs" id="songs" aria-labelledby="songsTitle">
-  <div class="wrap">
-    <p class="eyebrow reveal">Your own music</p>
-    <h2 class="reveal" id="songsTitle">Bring any song.<br>Even an MP3.</h2>
-    <p class="lede reveal">Drop a recording on the window. Keylight listens to it, writes the notes, and turns it into a lesson with the original track playing along.</p>
-    <figure class="plate plate-wide reveal"><video class="clip" src="video/import.mp4" poster="video/import.jpg" width="1280" height="788" muted loop playsinline preload="none" aria-label="A recording of Amazing Grace is added in Keylight: the app listens to it and shows the notes it found"></video></figure>
-    <ol class="steps3">
-      <li class="reveal"><b>1</b><h3>Drop a file</h3><p>MP3, M4A, WAV, FLAC, AAC, OGG or AIFF, up to twenty minutes. MIDI and MusicXML files work too.</p></li>
-      <li class="reveal" style="--d:.08s"><b>2</b><h3>Keylight listens</h3><p>The notes are worked out on your computer. Your file is never uploaded. Want it easier? Keep just the melody and a bass line.</p></li>
-      <li class="reveal" style="--d:.16s"><b>3</b><h3>Play along</h3><p>The recording plays in sync and keeps its pitch when you slow it down. A wrong note? Fix it in the editor.</p></li>
-    </ol>
-    <div class="split split-rev songs-more">
-      <figure class="plate reveal"><video class="clip" src="video/imported.mp4" poster="video/imported.jpg" width="1280" height="788" muted loop playsinline preload="none" aria-label="The imported recording playing as falling notes"></video></figure>
-      <div class="copy">
-        <h3 class="reveal">It becomes a song like any other.</h3>
-        <ul class="ticks reveal">
-          <li>Wait mode, half speed, loops and both hands</li>
-          <li>Cover art and lyrics, found for you on Mac and Windows</li>
-          <li>Drop a lyrics file on a song to sing along</li>
-          <li>Sheet music for MusicXML files</li>
-        </ul>
-        <p class="fineprint reveal">Works best with piano or solo recordings. Links to streaming sites are not supported.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="feature" id="views" aria-labelledby="viewsTitle">
-  <div class="wrap">
-    <p class="eyebrow reveal">Views</p>
-    <h2 class="reveal" id="viewsTitle">See the music your way.</h2>
-    <p class="lede reveal">One song, four looks. Pick the one that reads best to you, and change it whenever you like, in the middle of a song too.</p>
-    <div class="switcher reveal" data-switch>
-      <div class="tabs" role="tablist" aria-label="Note views">
-        <button type="button" role="tab" aria-selected="true" data-clip="view-cascade" data-note="Cascade. Notes fall in depth toward your keys, blue for the left hand and orange for the right.">Cascade</button>
-        <button type="button" role="tab" aria-selected="false" data-clip="view-rainbow" data-note="Rainbow. Every note has its own colour, on screen and on your keys.">Rainbow</button>
-        <button type="button" role="tab" aria-selected="false" data-clip="view-colornote" data-note="Colornote. The same colours, with the note's name written on each bar.">Colornote</button>
-        <button type="button" role="tab" aria-selected="false" data-clip="view-classic" data-note="Classic. A flat piano roll, straight down onto a flat keyboard.">Classic</button>
-      </div>
-      <figure class="plate"><video class="clip" src="video/view-cascade.mp4" poster="video/view-cascade.jpg" width="1280" height="788" muted loop playsinline preload="none" aria-label="Ode to Joy in the selected view"></video></figure>
-      <p class="switch-note" aria-live="polite">Cascade. Notes fall in depth toward your keys, blue for the left hand and orange for the right.</p>
-    </div>
-  </div>
-</section>
-
-<section class="feature" id="hands" aria-labelledby="handsTitle">
-  <div class="wrap">
-    <p class="eyebrow reveal">Hands</p>
-    <h2 class="reveal" id="handsTitle">One hand at a time. Then both.</h2>
-    <p class="lede reveal">Learn the left hand by itself, then the right, then put them together. Keylight plays the hand you are not practising.</p>
-    <div class="switcher reveal" data-switch>
-      <div class="tabs" role="tablist" aria-label="Which hand to practise">
-        <button type="button" role="tab" aria-selected="false" data-clip="hand-left" data-note="Left hand only. Just the blue notes are yours.">Left hand</button>
-        <button type="button" role="tab" aria-selected="false" data-clip="hand-right" data-note="Right hand only. Just the orange notes are yours.">Right hand</button>
-        <button type="button" role="tab" aria-selected="true" data-clip="hand-both" data-note="Both hands. The whole piece, together.">Both hands</button>
-      </div>
-      <figure class="plate"><video class="clip" src="video/hand-both.mp4" poster="video/hand-both.jpg" width="1280" height="788" muted loop playsinline preload="none" aria-label="Ode to Joy with the selected hand"></video></figure>
-      <p class="switch-note" aria-live="polite">Both hands. The whole piece, together.</p>
-    </div>
-  </div>
-</section>
-
-<section class="feature" id="sheet" aria-labelledby="sheetTitle">
-  <div class="wrap split split-rev">
-    <figure class="plate reveal"><video class="clip" src="video/sheet.mp4" poster="video/sheet.jpg" width="1600" height="986" muted loop playsinline preload="none" aria-label="The same tune in the Sheet only view: notes on a staff scroll past a glowing line while the song waits for each one"></video></figure>
-    <div class="copy">
-      <p class="eyebrow reveal">Sheet music</p>
-      <h2 class="reveal" id="sheetTitle">Read it, with the lights on.</h2>
-      <p class="reveal">Switch to Sheet only and the falling notes give way to the score. The line shows where you are, the note that is due glows in the colour of its hand, and your keys still light the way.</p>
-      <ul class="ticks reveal">
-        <li>Same wait mode, speeds and loop</li>
-        <li>Show the sheet beside the falling notes, or by itself</li>
-      </ul>
-    </div>
-  </div>
-</section>
-
-<section class="feature" id="course" aria-labelledby="courseTitle">
-  <div class="wrap split">
-    <div class="copy">
-      <p class="eyebrow reveal">The course</p>
-      <h2 class="reveal" id="courseTitle">From middle C to real music.</h2>
-      <p class="reveal">Twelve levels of short lessons, each ending in something to play. Go in order, or open anything you like: the course suggests, it never locks.</p>
-      <ul class="ticks reveal">
-        <li>Guided practice splits a song into phrases, one hand at a time</li>
-        <li>It brings back the bars you got wrong</li>
-        <li>Finger numbers on every note, if you want them</li>
-      </ul>
-    </div>
-    <figure class="plate tilt reveal"><video class="clip" src="video/fingers.mp4" poster="video/fingers.jpg" width="1280" height="788" muted loop playsinline preload="none" aria-label="Für Elise with a finger number on every falling note"></video></figure>
-  </div>
-</section>
-
-<section class="feature" id="practice" aria-labelledby="practiceTitle">
-  <div class="wrap">
-    <p class="eyebrow reveal">Practice</p>
-    <h2 class="reveal" id="practiceTitle">Train your ears, hands and eyes.</h2>
-    <div class="bento">
-      <article class="card reveal"><h3>Ear training</h3><p>Hear a note or a chord, then find it.</p><div class="viz viz-ear" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></article>
-      <article class="card reveal" style="--d:.06s"><h3>Rhythm</h3><p>Listen to the count, then tap it back in time.</p><div class="viz viz-beat" aria-hidden="true"><i></i><i></i><i></i><i></i></div></article>
-      <article class="card reveal" style="--d:.12s"><h3>Sight-reading</h3><p>Notes on the staff, one at a time, at your level.</p><div class="viz viz-staff" aria-hidden="true"><i></i></div></article>
-      <article class="card card-wide reveal" style="--d:.18s"><h3>Playground</h3><p>Any sound, any scale, no score. Light up a scale and every note you play belongs.</p><video class="clip" src="video/playground.mp4" poster="video/playground.jpg" width="1280" height="788" muted loop playsinline preload="none" aria-label="The Playground playing a chord progression with the chord names shown"></video></article>
-      <article class="card card-clip reveal" style="--d:.24s"><h3>Games</h3><p>Find the key, name the note, beat your best.</p><video class="clip" src="video/quiz.mp4" poster="video/quiz.jpg" width="1280" height="788" muted loop playsinline preload="none" aria-label="A note game asking the player to find a key"></video></article>
-    </div>
-  </div>
-</section>
-
-<section class="feature jam" id="jam" aria-labelledby="jamTitle">
-  <div class="wrap split split-rev">
-    <div class="copy">
-      <p class="eyebrow reveal">Jam</p>
-      <h2 class="reveal" id="jamTitle">Build a groove, one layer at a time.</h2>
-      <p class="reveal">Start a drum loop. Add a bass line, then chords, then a lead. Lock a scale so nothing sounds wrong, and export the result as a MIDI file.</p>
-    </div>
-    <div class="grid16 reveal" id="jamGrid" role="img" aria-label="A sixteen-step drum pattern with a moving playhead"></div>
-  </div>
-</section>
-
-<section class="feature" id="more" aria-labelledby="moreTitle">
-  <div class="wrap">
-    <p class="eyebrow reveal">And the rest</p>
-    <h2 class="reveal" id="moreTitle">Small things that add up.</h2>
-    <div class="more">
-      <article class="reveal"><h3>Fifteen sounds</h3><p>Grand piano, a sampled concert grand, electric pianos, organ, harpsichord, marimba, strings and more.</p></article>
-      <article class="reveal"><h3>Expression</h3><p>Wiggle a key to bend the note. Press into it to make it swell.</p></article>
-      <article class="reveal"><h3>Record your takes</h3><p>Save a video of the falling notes and your playing, with sound.</p></article>
-      <article class="reveal"><h3>Loop and slow</h3><p>Mark the hard bar, repeat it at half speed, then bring it back up.</p></article>
-      <article class="reveal"><h3>One hand at a time</h3><p>Left, right or both. The other hand plays itself.</p></article>
-      <article class="reveal"><h3>Daily goal and streak</h3><p>Five to thirty minutes a day, with stars and badges to collect.</p></article>
-      <article class="reveal"><h3>Two keyboards as one <span class="badge beta">Beta</span></h3><p>Snap two together for four octaves.</p></article>
-      <article class="reveal"><h3>49 keys <span class="badge beta">Beta</span></h3><p>The larger ROLI Piano works too.</p></article>
-      <article class="reveal"><h3>Backups</h3><p>One file holds your songs, settings and progress. Daily copies are kept for you.</p></article>
-    </div>
-  </div>
-</section>
-
-<section class="feature labs" id="labs" aria-labelledby="labsTitle">
-  <div class="wrap">
-    <p class="eyebrow reveal">Labs</p>
-    <h2 class="reveal" id="labsTitle">Still experimenting.</h2>
-    <p class="lede reveal">These are early. They are honest about what they can do, and they get better with every report.</p>
-    <div class="labs-grid">
-      <article class="lab reveal">
-        <div class="hands" role="img" aria-label="Illustration: numbered finger badges above piano keys, blue for the left hand and orange for the right">
-          <div class="hands-keys"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <span class="fb l" style="--x:6%;--t:0s">5</span><span class="fb l" style="--x:16%;--t:.2s">4</span><span class="fb l" style="--x:26%;--t:.4s">3</span><span class="fb l" style="--x:36%;--t:.6s">2</span><span class="fb l" style="--x:45%;--t:.8s">1</span>
-          <span class="fb r" style="--x:55%;--t:1s">1</span><span class="fb r" style="--x:64%;--t:1.2s">2</span><span class="fb r" style="--x:74%;--t:1.4s">3</span><span class="fb r" style="--x:84%;--t:1.6s">4</span><span class="fb r" style="--x:94%;--t:1.8s">5</span>
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="hero-field" aria-hidden="true"></div>
+    <div class="stage" id="try" tabindex="-1">
+      <div class="stage-play">
+        <canvas id="stageCanvas" aria-hidden="true"></canvas>
+        <h1 id="hero-title">Learn piano on the keys in front of you</h1>
+        <p class="lede">Move across the keyboard below, or press <kbd>A</kbd> <span class="nowrap">to <kbd>K</kbd>.</span> Play on screen or connect a MIDI keyboard on iPhone, iPad, Mac and Windows.</p>
+        <div class="actions">
+          <a class="btn" href="#download">Get Keylight</a>
+          <a class="btn btn-outline" href="#try" data-try-wait>Try Wait mode</a>
         </div>
-        <h3>Camera coach <span class="badge exp">Experimental</span></h3>
-        <p>Point a camera at the keys and Keylight shows which finger is on which note, then compares it with the suggested fingering. It never changes your score.</p>
-        <ul class="ticks">
-          <li>Runs on your computer. No video leaves it</li>
-          <li>A phone on a stand above the keys works best</li>
-        </ul>
-      </article>
-      <article class="lab reveal" style="--d:.08s">
-        <ol class="wizard" aria-label="The five steps of Support my device">
-          <li>Detect</li><li>Test</li><li>About you</li><li>Review</li><li>Send</li>
+        <a class="trailer-link" href="#trailer">Watch the trailer <span class="trailer-len">1:12</span></a>
+        <noscript><p class="stage-nojs">Turn on JavaScript to play this piano.</p></noscript>
+      </div>
+      <div id="stageKeys" class="keys" role="group" aria-label="Piano keys"></div>
+      <div class="stage-foot" hidden>
+        <div class="seg" id="stageMode" role="group" aria-label="Piano mode">
+          <button type="button" data-mode="free" aria-pressed="true">Free play</button>
+          <button type="button" data-mode="wait" aria-pressed="false">Wait mode</button>
+        </div>
+        <div class="seg stage-tunes" id="stageTunes" role="group" aria-label="Wait mode songs" hidden>
+          <button type="button" data-tune="twinkle" aria-pressed="true">Twinkle</button>
+          <button type="button" data-tune="ode" aria-pressed="false">Ode to Joy</button>
+          <button type="button" data-tune="saints" aria-pressed="false">When the Saints</button>
+        </div>
+        <p id="stageStatus" class="stage-status"></p>
+        <button id="stageRestart" class="btn btn-outline btn-small" type="button" hidden>Restart tune</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="trailer" id="trailer" aria-labelledby="trailerTitle">
+    <div class="wrap">
+      <h2 id="trailerTitle" class="trailer-title">See it in 72 seconds</h2>
+      <video class="trailer-video" controls playsinline preload="none" poster="video/trailer-poster.jpg" width="1920" height="1080" aria-label="Keylight trailer" aria-describedby="trailerText">
+        <source src="video/keylight-trailer.mp4" type="video/mp4">
+        <a href="video/keylight-trailer.mp4">Download the Keylight trailer (MP4, 13 MB)</a>
+      </video>
+      <details class="trailer-text">
+        <summary>What the trailer shows</summary>
+        <div id="trailerText">
+          <p>Piano music plays throughout, with no narration. Falling notes play Chopin&#8217;s Nocturne Op.&#160;9 No.&#160;2 while the hand switch moves from Both hands to Left and Right: left-hand notes are blue, right-hand notes orange. Wait mode then holds each note until it is played.</p>
+          <p>Record listens to F&#252;r Elise from a speaker, and Use recording turns it into a piano cover with Easy, Medium and Full levels. Real light-up keyboards follow the notes: PartyKeys, one LUMI with 24 keys, and two LUMIs snapped together for 48.</p>
+          <p>Then Playground chords, Sight-reading, Jam Studio with drums, bass, chords and lead, and Screen Mirroring to an Apple TV with the iPhone as the remote. It ends on Keylight, Learn piano on your keyboard, keylightpiano.app.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="band" id="how" aria-labelledby="waitTitle">
+    <div class="wrap wait">
+      <div>
+        <div class="section-copy">
+          <h2 id="waitTitle">It waits until you find the key</h2>
+          <p>The song pauses on every note until you hit the glowing key.</p>
+        </div>
+        <div class="wait-guide" id="handCard" role="group" aria-labelledby="handTitle">
+          <h3 id="handTitle">Waiting for C</h3>
+          <p id="waitPrompt" role="status">Tap the glowing C key below, or press A on your keyboard.</p>
+          <div class="demo-segment note-strip" role="group" aria-label="Pick a note to wait on">
+            <button type="button" data-note-pick="0" aria-pressed="true">C</button>
+            <button type="button" data-note-pick="1" aria-pressed="false">D</button>
+            <button type="button" data-note-pick="2" aria-pressed="false">E</button>
+            <button type="button" data-note-pick="3" aria-pressed="false">F</button>
+            <button type="button" data-note-pick="4" aria-pressed="false">G</button>
+          </div>
+          <div class="wait-instrument">
+            <canvas class="instrument-canvas" id="waitRail" aria-hidden="true"></canvas>
+            <canvas class="instrument-canvas" id="waitNotes" aria-hidden="true"></canvas>
+            <div class="canvas-keys" id="handKeys" role="group" aria-label="Wait mode piano keys"></div>
+          </div>
+          <noscript><p>Turn on JavaScript to try the Wait keyboard.</p></noscript>
+        </div>
+        <div class="hardware-preview" id="hardwarePreview">
+          <div class="demo-segment" role="group" aria-label="Keyboard range">
+            <button type="button" aria-pressed="true">1 keyboard <span>(24 keys)</span></button>
+            <button type="button" aria-pressed="false">Snap 2 keyboards <span>(48 keys)</span></button>
+          </div>
+          <div class="hardware-deck" aria-hidden="true"><i></i><i></i></div>
+          <p>Keylight adapts to the wider range. Snapping two keyboards together is in beta.</p>
+        </div>
+      </div>
+      <picture class="device wait-ipad">
+        <source type="image/webp" srcset="img/app-player-ipad.webp">
+        <img src="img/app-player-ipad.jpg" width="1080" height="1411" loading="lazy" decoding="async" alt="Keylight on iPad in Wait mode showing Twinkle Twinkle Little Star with sheet music, falling notes and lit C3 and C4 keys">
+      </picture>
+    </div>
+  </section>
+
+  <section class="band band-tight course-band" id="course" aria-labelledby="courseTitle">
+    <div class="wrap">
+      <div class="section-copy centered">
+        <h2 id="courseTitle">A course at your pace</h2>
+        <p>From your first C to two hands together, 94 lessons.</p>
+      </div>
+      <div class="course-body">
+        <ol class="course-path" role="list" aria-label="Course levels">
+        <li data-level="1" data-lesson="Find middle C"><button type="button" aria-current="step">First Steps</button></li>
+        <li data-level="2" data-lesson="Reading the treble staff"><button type="button">Reading &amp; Rhythm</button></li>
+        <li data-level="3" data-lesson="The C major scale, right hand"><button type="button">Hands Together</button></li>
+        <li data-level="4" data-lesson="The key of G"><button type="button">Moving Around the Keys</button></li>
+        <li data-level="5" data-lesson="Longer lines: the scale and the arpeggio"><button type="button">Longer Studies</button></li>
+        <li data-level="6" data-lesson="Arpeggios in four keys"><button type="button">Scales, Chords and Style</button></li>
+        <li data-level="7" data-lesson="The dominant seventh"><button type="button">Early Intermediate</button></li>
+        <li data-level="8" data-lesson="The leading-tone seventh and the dominant seventh"><button type="button">Intermediate</button></li>
+        <li data-level="9" data-lesson="Four-note chords and arpeggios in both hands"><button type="button">Upper Intermediate</button></li>
+        <li data-level="10" data-lesson="Four-octave scales, hands together"><button type="button">Early Advanced</button></li>
+        <li data-level="11" data-lesson="Scales in distant keys"><button type="button">Advanced I</button></li>
+        <li data-level="12" data-lesson="A sonata storm: recitative and agitation"><button type="button">Advanced II</button></li>
         </ol>
-        <h3>Support my device</h3>
-        <p>Have a keyboard that stays dark or only half works? A five-step check builds a short report so support for it can be added.</p>
-        <ul class="ticks">
-          <li>Nothing is sent by itself. You read it first</li>
-          <li>No serial numbers, names, songs or notes you played</li>
+        <div class="course-stage">
+          <div class="course-ipad-wrap">
+            <picture class="device course-ipad">
+              <source type="image/webp" srcset="img/app-course-ipad.webp">
+              <img src="img/app-course-ipad.jpg" width="1080" height="1411" loading="lazy" decoding="async" alt="Keylight Course on iPad showing the lesson list and progress in First Steps">
+            </picture>
+            <div class="course-ipad-bar" aria-hidden="true">
+              <div class="course-bar-head">
+                <span id="courseBarLevel">Level 1 of 12</span>
+                <b>94 lessons</b>
+              </div>
+              <p id="courseBarTitle">First Steps · Find middle C</p>
+              <div class="course-bar-track"><i></i></div>
+            </div>
+          </div>
+          <aside class="course-lesson" aria-label="Example lesson">
+            <p>Level 1, first lesson</p>
+            <h3>Find middle C</h3>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band practice" id="practice" aria-labelledby="practiceTitle">
+    <h2 id="practiceTitle" class="sr-only">Practice at the keys</h2>
+    <div class="play-stage wrap" id="findC" role="group" aria-labelledby="fcTitle">
+      <div class="play-head">
+        <p class="play-from">From lesson 1, Find middle C</p>
+        <h3 id="fcTitle" class="play-prompt">Find every C</h3>
+        <p class="play-count"><b id="fcFound">0</b><span id="fcTotal"> of 3 Cs</span></p>
+        <p class="play-status" id="fcStatus" role="status">Click or tap all three Cs.</p>
+        <p class="practice-hint">Click or tap the piano keys below</p>
+        <div class="play-end" id="fcEnd" hidden>
+          <button class="btn" id="practiceNext" type="button">Next: Find the Key</button>
+          <div id="practiceKeep" hidden>
+            <p>That was 2 of 7 practice games. Keep going in Keylight.</p>
+            <a class="btn" href="#download">Get Keylight</a>
+          </div>
+          <button class="btn btn-outline" id="practiceAgain" type="button" hidden>Play again</button>
+        </div>
+      </div>
+      <div class="practice-instrument">
+        <div class="practice-staff" aria-hidden="true"><i data-c="48">C3</i><i data-c="60">C4</i><i data-c="72">C5</i></div>
+        <canvas class="instrument-canvas" id="practiceRail" aria-hidden="true"></canvas>
+        <canvas class="instrument-canvas" id="practiceNotes" aria-hidden="true"></canvas>
+        <div class="canvas-keys" id="fcKeys" role="group" aria-label="Practice piano keys"></div>
+      </div>
+      <noscript><p>Turn on JavaScript to play the two practice games.</p></noscript>
+    </div>
+  </section>
+
+  <section class="band studio-band" id="studio" aria-labelledby="studioTitle">
+    <div class="wrap">
+      <div class="section-copy centered">
+        <h2 id="studioTitle">Practice that feels like playing</h2>
+        <p>In Jam you build a loop from drums, bass, chords and a lead. Try one here: switch the parts on and off, then play the lead on top.</p>
+      </div>
+      <div class="jam" id="jam" role="group" aria-labelledby="jamTitle">
+        <div class="jam-top">
+          <h3 id="jamTitle">Jam</h3>
+          <p>4 bars at 100 BPM</p>
+          <button class="btn btn-small" id="jamPlay" type="button">Play</button>
+        </div>
+        <div class="jam-board">
+          <div class="jam-row">
+            <button class="jam-layer" id="jamDrums" type="button" aria-pressed="true">Drums</button>
+            <div class="jam-lane jam-drums" aria-hidden="true"><span><i data-k="3"></i><i data-k="1"></i><i data-k="2"></i><i data-k="1"></i><i data-k="3"></i><i data-k="3"></i><i data-k="2"></i><i data-k="1"></i></span><span><i data-k="3"></i><i data-k="1"></i><i data-k="2"></i><i data-k="1"></i><i data-k="3"></i><i data-k="3"></i><i data-k="2"></i><i data-k="1"></i></span><span><i data-k="3"></i><i data-k="1"></i><i data-k="2"></i><i data-k="1"></i><i data-k="3"></i><i data-k="3"></i><i data-k="2"></i><i data-k="1"></i></span><span><i data-k="3"></i><i data-k="1"></i><i data-k="2"></i><i data-k="1"></i><i data-k="3"></i><i data-k="3"></i><i data-k="2"></i><i data-k="1"></i></span></div>
+          </div>
+          <div class="jam-row">
+            <button class="jam-layer" id="jamBass" type="button" aria-pressed="true">Bass</button>
+            <div class="jam-lane jam-bass" aria-hidden="true"><span><i data-on></i><i></i><i></i><i data-on></i><i data-on></i><i></i><i></i><i></i></span><span><i data-on></i><i></i><i></i><i data-on></i><i data-on></i><i></i><i></i><i></i></span><span><i data-on></i><i></i><i></i><i data-on></i><i data-on></i><i></i><i></i><i></i></span><span><i data-on></i><i></i><i></i><i data-on></i><i data-on></i><i></i><i></i><i></i></span></div>
+          </div>
+          <div class="jam-row">
+            <button class="jam-layer" id="jamChords" type="button" aria-pressed="true">Chords</button>
+            <div class="jam-lane jam-chords"><b>C</b><b>Am</b><b>F</b><b>G</b></div>
+          </div>
+          <div class="jam-beats" id="jamBeats" aria-hidden="true"><span><i></i><i></i><i></i><i></i></span><span><i></i><i></i><i></i><i></i></span><span><i></i><i></i><i></i><i></i></span><span><i></i><i></i><i></i><i></i></span></div>
+          <div class="jam-head" id="jamHead" aria-hidden="true"></div>
+          <p class="jam-label" id="jamLead">Lead</p>
+          <div class="jam-keys" id="jamKeys" role="group" aria-labelledby="jamLead"></div>
+        </div>
+        <p class="key-hint">Keys A to K play the lead</p>
+        <noscript><p>Turn on JavaScript to play the Jam loop.</p></noscript>
+      </div>
+      <div class="studio-more">
+        <h3 id="moreTitle">More in Practice</h3>
+        <ul class="activities" aria-labelledby="moreTitle">
+          <li><h4>Playground</h4><button type="button" aria-label="Playground" aria-controls="preview-playground" aria-pressed="true"></button></li>
+          <li><h4>Ear training</h4><button type="button" aria-label="Ear training" aria-controls="preview-ear" aria-pressed="false"></button></li>
+          <li><h4>Play it back</h4><button type="button" aria-label="Play it back" aria-controls="preview-echo" aria-pressed="false"></button></li>
+          <li><h4>Rhythm</h4><button type="button" aria-label="Rhythm" aria-controls="preview-rhythm" aria-pressed="false"></button></li>
+          <li><h4>Sight-reading</h4><button type="button" aria-label="Sight-reading" aria-controls="preview-sight" aria-pressed="false"></button></li>
+          <li><h4>Scales &amp; chords</h4><button type="button" aria-label="Scales &amp; chords" aria-controls="preview-scales" aria-pressed="false"></button></li>
+          <li><h4>Games</h4><button type="button" aria-label="Games" aria-controls="preview-games" aria-pressed="false"></button></li>
+          <li><h4>Metronome</h4><button type="button" aria-label="Metronome" aria-controls="preview-metro" aria-pressed="false"></button></li>
         </ul>
-      </article>
-      <article class="lab reveal" style="--d:.16s">
-        <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <h3>Airwave gestures <span class="badge exp">Experimental</span></h3>
-        <p>Raise, tilt or close a hand above the keys to shape the sound. Finger tracking from the sensor is being tested with volunteers and is not confirmed yet.</p>
-      </article>
+        <div class="activity-spotlight">
+          <p id="activityStatus" class="sr-only" role="status"></p>
+          <div role="region" id="preview-playground" aria-labelledby="title-playground">
+            <div><h5 id="title-playground">Playground</h5><p>Light the keys in C major, then play a chord and watch its notes rise.</p></div>
+            <div class="activity-visual"><div class="playground-preview">
+                  <div class="chord-roll" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                  <div class="playground-keys" aria-hidden="true"><i>C</i><i>D</i><i>E</i><i>F</i><i>G</i><i>A</i><i>B</i></div>
+                  <div class="demo-segment" role="group" aria-label="Play a chord in C major">
+                    <button type="button" data-chord="60 64 67" aria-pressed="true">C major</button>
+                    <button type="button" data-chord="60 64 69" aria-pressed="false">A minor</button>
+                  </div>
+                </div></div>
+          </div>
+          <div role="region" id="preview-ear" aria-labelledby="title-ear" hidden>
+            <div><h5 id="title-ear">Ear training</h5><p>Listen to two notes. Start by deciding which note is higher, then learn to name the interval between them.</p></div>
+            <div class="activity-visual"><svg viewBox="0 0 360 126" aria-hidden="true"><path class="preview-line" d="M58 89h120V37h124"/><circle class="preview-blue" cx="78" cy="89" r="8"/><circle class="preview-amber" cx="282" cy="37" r="8"/><text x="64" y="116">C4</text><text x="269" y="21">G4</text><text x="189" y="71">Perfect fifth</text></svg></div>
+          </div>
+          <div role="region" id="preview-echo" aria-labelledby="title-echo" hidden>
+            <div><h5 id="title-echo">Play it back</h5><p>Hear a short phrase, then play the same notes from memory.</p></div>
+            <div class="activity-visual"><svg viewBox="0 0 360 126" aria-hidden="true"><path class="preview-line" d="M18 59h324"/><path class="preview-stroke-blue" d="M47 59q8 0 12-19t12 19t12 10t12-10t12-24t12 24t12 8t12-8"/><path class="preview-stroke-amber" d="M212 59q8 0 12-19t12 19t12 10t12-10t12-24t12 24t12 8t12-8"/><text x="68" y="104">Listen</text><text x="223" y="104">Play it back</text></svg></div>
+          </div>
+          <div role="region" id="preview-rhythm" aria-labelledby="title-rhythm" hidden>
+            <div><h5 id="title-rhythm">Rhythm</h5><p>Listen to the count-in, then tap the pattern. Leave the empty beats silent.</p></div>
+            <div class="activity-visual"><svg viewBox="0 0 360 126" aria-hidden="true"><path class="preview-line" d="M26 77H334M26 30V77M103 30V77M180 30V77M257 30V77M334 30V77"/><rect class="preview-amber" x="32" y="41" width="63" height="24" rx="4"/><rect class="preview-blue" x="109" y="41" width="31" height="24" rx="4"/><rect class="preview-blue" x="143" y="41" width="29" height="24" rx="4"/><rect class="preview-blue" x="263" y="41" width="63" height="24" rx="4"/><text x="57" y="104">1</text><text x="134" y="104">2</text><text x="211" y="104">3</text><text x="288" y="104">4</text></svg></div>
+          </div>
+          <div role="region" id="preview-sight" aria-labelledby="title-sight" hidden>
+            <div><h5 id="title-sight">Sight-reading</h5><p>Read a new line of music and play it one note at a time.</p></div>
+            <div class="activity-visual"><svg viewBox="0 0 360 126" aria-hidden="true"><path class="preview-line" d="M32 35h296M32 49h296M32 63h296M32 77h296M32 91h296M86 105h29"/><text x="38" y="88" class="preview-clef">𝄞</text><g class="preview-amber"><ellipse cx="100" cy="105" rx="8" ry="5" transform="rotate(-16 100 105)"/><path d="M106 104V71h2v33z"/></g><g class="preview-ivory"><ellipse cx="161" cy="91" rx="8" ry="5"/><ellipse cx="224" cy="77" rx="8" ry="5"/><ellipse cx="288" cy="63" rx="8" ry="5"/><path d="M167 90V57h2v33zM230 76V43h2v33zM294 62V29h2v33z"/></g></svg></div>
+          </div>
+          <div role="region" id="preview-scales" aria-labelledby="title-scales" hidden>
+            <div><h5 id="title-scales">Scales &amp; chords</h5><p>Choose a key. Play its scale step by step, then find the notes that make up its chords and arpeggios.</p></div>
+            <div class="activity-visual"><svg viewBox="0 0 360 126" aria-hidden="true"><path class="preview-line" d="M43 83 252 27"/><g class="preview-amber"><circle cx="43" cy="83" r="8"/><circle cx="103" cy="67" r="8"/><circle cx="163" cy="51" r="8"/><circle cx="253" cy="27" r="8"/></g><g class="preview-ivory"><circle cx="73" cy="75" r="4"/><circle cx="133" cy="59" r="4"/><circle cx="193" cy="43" r="4"/><circle cx="223" cy="35" r="4"/></g><text x="38" y="109">C</text><text x="98" y="93">E</text><text x="158" y="77">G</text><text x="250" y="55">C</text></svg></div>
+          </div>
+          <div role="region" id="preview-games" aria-labelledby="title-games" hidden>
+            <div><h5 id="title-games">Games</h5><p>Find the Key, Read the Treble and Read the Bass, one minute a round.</p></div>
+            <div class="activity-visual"><picture class="game-preview">
+                  <source type="image/webp" srcset="img/game-findkey-ipad.webp">
+                  <img src="img/game-findkey-ipad.jpg" width="760" height="560" loading="lazy" decoding="async" alt="Keylight Find the Key game with a note prompt above the piano keyboard">
+                </picture></div>
+          </div>
+          <div role="region" id="preview-metro" aria-labelledby="title-metro" hidden>
+            <div><h5 id="title-metro">Metronome</h5><p>Set a steady tempo and use the accent on beat one to hear the start of each bar.</p></div>
+            <div class="activity-visual"><svg viewBox="0 0 360 126" class="preview-metronome" aria-hidden="true"><path class="preview-line" d="M58 62h244"/><circle class="preview-amber metro-accent" cx="63" cy="62" r="13"/><g class="preview-ivory"><circle cx="141" cy="62" r="7"/><circle cx="219" cy="62" r="7"/><circle cx="297" cy="62" r="7"/></g><text x="58" y="101">1</text><text x="136" y="101">2</text><text x="214" y="101">3</text><text x="292" y="101">4</text></svg></div>
+          </div>
+        </div>
+        <p class="studio-note">Guided practice is built into every song.</p>
+      </div>
     </div>
-  </div>
-</section>
+  </section>
 
-<section class="gallery" aria-labelledby="galleryTitle">
-  <div class="wrap"><h2 class="reveal" id="galleryTitle">A closer look.</h2></div>
-  <div class="strip" tabindex="0" aria-label="Screenshots of Keylight, scroll sideways for more">
-    <figure><img loading="lazy" src="img/home.jpg" width="1920" height="1182" alt="The Home screen with today's goal, the next lesson and the course"><figcaption>Home</figcaption></figure>
-    <figure><img loading="lazy" src="img/search.jpg" width="1920" height="1182" alt="The song library"><figcaption>Songs</figcaption></figure>
-    <figure><img loading="lazy" src="video/two.jpg" width="1280" height="788" alt="The player with a four-octave keyboard made of two joined keyboards"><figcaption>Two keyboards as one</figcaption></figure>
-    <figure><img loading="lazy" src="img/course.jpg" width="1920" height="1182" alt="The course screen, a map of levels and lessons"><figcaption>The course</figcaption></figure>
-    <figure><img loading="lazy" src="img/practice.jpg" width="1920" height="1182" alt="The Practice tab with exercises as cards"><figcaption>Practice</figcaption></figure>
-    <figure><img loading="lazy" src="img/jam.jpg" width="1920" height="1182" alt="The Jam screen with tracks and loop slots"><figcaption>Jam</figcaption></figure>
-  </div>
-</section>
-
-<section class="promise" aria-labelledby="promiseTitle">
-  <div class="wrap">
-    <h2 class="sr" id="promiseTitle">What Keylight does not do</h2>
-    <p class="big reveal">No account.</p>
-    <p class="big reveal" style="--d:.1s">No subscription.</p>
-    <p class="big reveal" style="--d:.2s">No tracking.</p>
-    <p class="lede reveal" style="--d:.3s">Your songs and progress stay on your device. The desktop source code is available under GPL 3.0 or later.</p>
-  </div>
-</section>
-
-<section class="feature backing" id="support" aria-labelledby="supportTitle">
-  <div class="wrap">
-    <p class="eyebrow reveal">Supporting Keylight</p>
-    <h2 class="reveal" id="supportTitle">Free, and staying free.</h2>
-    <p class="lede reveal">On Mac and Windows nothing is locked, and nothing will be. Keylight is made by one person in spare time. If it has earned a place on your desk, a tip helps it keep moving.</p>
-    <div class="backing-grid">
-      <article class="reveal"><h3>What a tip pays for</h3><p>The tools used to build and test each release, and keyboards to add support for. More devices is the most asked-for thing, and each one has to be on a desk to get it right.</p></article>
-      <article class="reveal" style="--d:.08s"><h3>iPhone and iPad: a paid App Store app</h3><p>The app already runs on them. The App Store version will be a paid app, which covers Apple's yearly developer fee and keeps the work going. Mac and Windows stay free. It is being published by the maintainer, so please do not put a copy of Keylight on the App Store before it is out.</p></article>
-      <article class="reveal" style="--d:.16s"><h3>Other ways to help</h3><p>Tell someone with a light-up keyboard. Send a device report if yours is not supported yet. Report what breaks. All of it counts as much as money.</p></article>
+  <section class="band" id="sheet" aria-labelledby="sheetTitle">
+    <div class="wrap score">
+      <picture class="device">
+        <source type="image/webp" srcset="img/score-ipad.webp">
+        <img src="img/score-ipad.jpg" width="1000" height="484" loading="lazy" decoding="async" alt="Both staves of Twinkle Twinkle Little Star in Keylight’s sheet-only view">
+      </picture>
+      <div class="section-copy">
+        <h2 id="sheetTitle">Play from the score</h2>
+        <p>Read along or give the score the whole screen.</p>
+      </div>
     </div>
-    <div class="cta cta-center reveal"><a class="btn btn-warm" href="https://ko-fi.com/scizers" rel="noopener"><span aria-hidden="true">&#9829;</span>&nbsp; Leave a tip on Ko-fi</a></div>
-    <p class="fine reveal">Once or monthly, any amount. No account needed to use Keylight either way.</p>
-  </div>
-</section>
+  </section>
 
-<section class="feature faq" id="faq" aria-labelledby="faqTitle">
-  <div class="wrap">
-    <p class="eyebrow reveal">Questions</p>
-    <h2 class="reveal" id="faqTitle">Good to know.</h2>
-    <dl class="faq-list">
-      <div class="reveal"><dt>Which keyboards does it work with?</dt><dd>The ROLI Piano M and LUMI Keys over USB, with every key lighting up. The 49-key ROLI Piano and two keyboards joined as one work in beta.</dd></div>
-      <div class="reveal"><dt>I used to learn with ROLI Learn. Is this the same?</dt><dd>Keylight is an independent, free app for the same keyboards that does a similar job: falling notes, lit keys, lessons and your own songs, on your computer. It is not made by ROLI and is not affiliated with or endorsed by ROLI.</dd></div>
-      <div class="reveal"><dt>Does it need an account or the internet?</dt><dd>No. There is no account, and everything works offline. Your songs and progress stay on your device.</dd></div>
-      <div class="reveal"><dt>Is the desktop app free?</dt><dd>Yes, and nothing is locked. The desktop app is open source under GPL 3.0 or later. Tips are welcome but never required.</dd></div>
-      <div class="reveal"><dt>Can I learn without a light-up keyboard?</dt><dd>You can look around the app without a keyboard, but the lit keys need a keyboard that lights up.</dd></div>
-    </dl>
-  </div>
-</section>
-
-<section class="feature friends" id="friends" aria-labelledby="friendsTitle">
-  <div class="wrap">
-    <p class="eyebrow reveal">Also worth a look</p>
-    <h2 class="reveal" id="friendsTitle">Other people's work that helps.</h2>
-    <a class="friend reveal" href="https://www.demix.me/GRAB/" rel="noopener">
-      <span class="friend-name">GRAB <span aria-hidden="true">&#8599;</span></span>
-      <span class="friend-by">by Sam Hocking, demix.me</span>
-      <span class="friend-text">An open configuration tool for ROLI devices that works without ROLI's own software. Its published research on the Airwave sensor helped Keylight, and it is the place to go for setting up the keyboard itself.</span>
-    </a>
-  </div>
-</section>
-
-<section class="download" id="download" aria-labelledby="dlTitle">
-  <div class="aurora aurora-low" aria-hidden="true"></div>
-  <div class="wrap">
-    <h2 class="reveal" id="dlTitle">Your keys are waiting.</h2>
-    <p class="lede reveal">Works with ROLI light-up keyboards. Support for more devices is on the way.</p>
-    <div class="cta reveal">
-      <a class="btn" data-dl="mac" href="https://github.com/scizerss/keylight-piano/releases/latest">Download for Mac</a>
-      <a class="btn" data-dl="win" href="https://github.com/scizerss/keylight-piano/releases/latest">Download for Windows</a>
+  <section class="band tv-band" id="tv" aria-labelledby="tvTitle">
+    <div class="wrap">
+      <div class="section-copy tv-copy">
+        <h2 id="tvTitle">Play on Apple TV with AirPlay</h2>
+        <p>Send the notes to the big screen. Your iPhone stays in your hands as the remote.</p>
+        <div class="tv-demo-label"><p>Interactive demo</p><button type="button" class="plain-button" id="tvReplay">Replay handoff</button></div>
+      </div>
+      <div class="tv-room">
+        <div class="room-remote" role="group" aria-label="TV remote">
+          <div class="remote-body" aria-hidden="true">
+            <div class="phone-status">9:41
+              <svg viewBox="0 0 52 12" width="52" height="12" fill="currentColor">
+                <path d="M0 8h2v3H0zm4-2h2v5H4zm4-2h2v7H8zm4-3h2v10h-2z"/>
+                <path d="M19 4q7-6 14 0m-11 3q4-4 8 0m-6 2q2-2 4 0" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/>
+                <rect x="36" y="2" width="14" height="8" rx="2" fill="none" stroke="currentColor"/>
+                <rect x="38" y="4" width="10" height="4" rx="1"/><path d="M51 4h1v4h-1z"/>
+              </svg>
+            </div>
+            <span class="phone-home"></span>
+            <div class="phone-player">
+              <p>Twinkle Twinkle<br>Little Star</p>
+              <canvas id="tvPhone" width="420" height="236"></canvas>
+              <span class="airplay-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 18H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-3M7 22l5-6 5 6z"/></svg></span>
+            </div>
+          </div>
+          <div id="tvMirroring" aria-hidden="true">
+            <span>AirPlay</span>
+            <strong>Screen Mirroring</strong>
+            <span class="mirroring-choice">Living Room TV <b>✓</b></span>
+          </div>
+          <div class="remote-song">
+            <strong>Twinkle Twinkle Little Star</strong>
+            <p>Showing on Living Room TV</p>
+          </div>
+          <button type="button" id="tvRestart">Restart</button>
+          <button type="button" id="tvPlay" class="remote-play">Play</button>
+          <button type="button" id="tvBack" aria-label="Back 5 seconds">−5s</button>
+          <div class="remote-progress">
+            <label for="tvScrub">Song progress</label>
+            <span id="tvRemoteBar">Bar 1 of 16</span>
+            <input id="tvScrub" type="range" min="0" max="29.44" value="0" step="any">
+          </div>
+          <button type="button" id="tvWait" aria-pressed="false">Wait</button>
+          <button class="tv-hands" id="tvHands" type="button">Hands: Both</button>
+          <div class="remote-sync">
+            <button id="tvSync" type="button" aria-controls="tvSyncPanel" aria-expanded="false">TV delay 160 ms</button>
+            <div id="tvSyncPanel" role="group" aria-label="TV picture delay" hidden>
+              <button type="button" id="tvSyncLess" aria-label="Less TV delay, 10 milliseconds">−10</button>
+              <output id="tvSyncValue">160 ms</output>
+              <button type="button" id="tvSyncMore" aria-label="More TV delay, 10 milliseconds">+10</button>
+            </div>
+          </div>
+        </div>
+        <div class="tv-screen">
+          <div class="tv-light-left" aria-hidden="true"></div>
+          <div class="tv-light-right" aria-hidden="true"></div>
+          <div class="tv-progress"><span id="tvProgress"></span></div>
+          <div class="tv-readout">
+            <div><h3>Twinkle Twinkle Little Star</h3><p id="tvBar">Bar 1 of 16</p></div>
+            <div class="tv-score"><span>Score</span><b id="tvScore">0</b></div>
+          </div>
+          <canvas class="instrument-canvas" id="tvRail" aria-hidden="true"></canvas>
+          <canvas class="instrument-canvas" id="tvNotes" aria-hidden="true"></canvas>
+          <p id="tvStatus" aria-hidden="true"></p>
+          <div class="canvas-keys" id="tvKeys" role="group" aria-label="TV piano keys"></div>
+          <div class="tv-glass" aria-hidden="true"><span></span></div>
+        </div>
+        <div class="tv-credenza" aria-hidden="true"><div class="tv-receiver"></div></div>
+        <canvas id="tvTransfer" width="420" height="236" aria-hidden="true"></canvas>
+      </div>
+      <div class="tv-key-line"><p class="key-hint">Keys A to K play</p></div>
+      <p id="tvLive" class="sr-only" role="status" aria-atomic="true"></p>
+      <noscript><p>Turn on JavaScript to try the TV remote.</p></noscript>
     </div>
-    <p class="fine reveal">Keylight for Android is a separate paid app. Its project is not in this repository.</p>
-    <p class="fine reveal" id="dlVersion" aria-live="polite">Mac: a disk image. Windows: an installer.</p>
-    <p class="fine reveal">Windows is in beta and has had limited hardware testing. If something is wrong, <a href="https://github.com/scizerss/keylight-piano/issues" rel="noopener">tell us</a> and it gets fixed.</p>
-    <p class="soon reveal"><span>Coming soon</span> iPhone and iPad, as a paid App Store app</p>
-    <p class="fine reveal"><a href="guide.html">Read the guide</a> · <a href="https://github.com/scizerss/keylight-piano">View the source</a> · <a href="https://ko-fi.com/scizers" rel="noopener">Leave a tip</a></p>
-  </div>
-</section>
+  </section>
 
+  <section class="band" id="songs" aria-labelledby="songsTitle">
+    <div class="wrap recording">
+      <div class="section-copy centered">
+        <h2 id="songsTitle">Hear a song. Turn it into piano notes.</h2>
+        <p>Play a track from a speaker, radio, or drop in an MP3. Keylight listens on your device and maps both hands onto your keys.</p>
+      </div>
+      <figure id="recordingDemo" data-stage="ready">
+        <figcaption>Try it live · Gymnopédie No. 1 (Erik Satie)</figcaption>
+        <div class="recording-console">
+          <div class="recording-transfer">
+            <div class="rec-source" aria-hidden="true">
+              <div class="speaker-box">
+                <svg viewBox="0 0 36 36" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <rect x="6" y="3" width="24" height="30" rx="5"/>
+                  <circle cx="18" cy="11" r="2.5"/>
+                  <circle cx="18" cy="22.5" r="6"/>
+                  <circle cx="18" cy="22.5" r="2" fill="currentColor"/>
+                </svg>
+              </div>
+              <div class="rec-source-copy">
+                <strong>Room speaker or MP3</strong>
+                <span>Audio playing nearby</span>
+              </div>
+            </div>
+            <div class="rec-airwaves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="rec-phone">
+              <div class="rec-phone-island" aria-hidden="true"></div>
+              <button type="button" class="listen-orb" aria-label="Listen to example recording" disabled>
+                <svg viewBox="0 0 28 28" width="26" height="26" aria-hidden="true">
+                  <rect x="3" y="5" width="5.5" height="18" rx="2" fill="currentColor"/>
+                  <rect x="11.25" y="5" width="5.5" height="18" rx="2" fill="#ff8a3d"/>
+                  <rect x="19.5" y="5" width="5.5" height="18" rx="2" fill="currentColor"/>
+                </svg>
+                <span class="pause-glyph" aria-hidden="true"></span>
+              </button>
+              <span class="rec-phone-cap">Tap to listen</span>
+            </div>
+          </div>
+          <ol class="recording-stages">
+            <li>1. Listening to room audio</li>
+            <li>2. On-device AI finds the notes</li>
+            <li aria-current="step">3. Playable two-hand piano ready</li>
+          </ol>
+          <div class="recording-result">
+            <div class="recording-wave" aria-hidden="true"><canvas></canvas><div class="recording-scan"></div></div>
+            <div class="recording-plot" aria-hidden="true">
+              <canvas class="instrument-canvas" id="recordingRail"></canvas>
+              <canvas class="instrument-canvas" id="recordingNotes"></canvas>
+            </div>
+            <div class="recording-controls">
+              <div class="recording-bar-head">
+                <label for="recordingScrub">Recording position</label>
+                <span id="recordingDetail" class="recording-detail">30 notes · Complete two-hand chords and melody</span>
+              </div>
+              <input id="recordingScrub" type="range" min="0" max="9.6" value="4.6" step="any" disabled>
+              <div class="demo-segment" role="group" aria-label="Note preview difficulty">
+                <button type="button" data-level="easy" aria-pressed="false" disabled>Easy</button>
+                <button type="button" data-level="medium" aria-pressed="false" disabled>Medium</button>
+                <button type="button" data-level="full" aria-pressed="true" disabled>Full</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <audio src="audio/piano-example.m4a" preload="none"></audio>
+        <p id="recordingStatus" role="status"></p>
+        <noscript><p>Turn on JavaScript to see the notes from the example recording.</p></noscript>
+      </figure>
+      <div class="recording-requirements">
+        <h3>On-device AI &amp; minimum requirements</h3>
+        <p>Processing runs locally via Core ML on iPhone and iPad, and ONNX on Mac and Windows. Your recordings never leave your device.</p>
+        <dl>
+          <div><dt>iPhone &amp; iPad</dt><dd>iOS or iPadOS 16.4 or newer</dd></div>
+          <div><dt>Mac</dt><dd>Apple silicon, macOS 13 or newer</dd></div>
+          <div><dt>Windows</dt><dd>Windows 10/11 64-bit (beta)</dd></div>
+          <div><dt>Audio files</dt><dd>Up to 20 min / 100 MB. MP3, M4A, WAV, FLAC, AAC, OGG, AIFF.</dd></div>
+        </dl>
+      </div>
+      <p>Choose <b>Add a song</b>, then <b>Record</b>.</p>
+    </div>
+  </section>
+
+  <section class="band platforms" id="download" aria-labelledby="dlTitle">
+    <div class="wrap">
+      <h2 id="dlTitle">Download Keylight</h2>
+      <div id="downloadKeys" class="download-keys" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="platform-grid">
+        <article class="platform platform-main">
+          <h3>Mac &amp; Windows</h3>
+          <div class="platform-links">
+            <a class="btn" href="https://github.com/scizerss/keylight-piano/releases/latest" data-dl="mac" data-horizon="mac">Download for Mac</a>
+            <a class="btn btn-outline" href="https://github.com/scizerss/keylight-piano/releases/latest" data-dl="win" data-horizon="win">Download for Windows</a>
+          </div>
+          <p class="fineprint" id="dlVersion">Version 1.2.1. Mac disk image or Windows installer.</p>
+          <p class="fineprint">Windows is in beta. <a href="https://github.com/scizerss/keylight-piano/issues">Report a problem</a></p>
+        </article>
+        <article class="platform">
+          <h3>iPhone &amp; iPad</h3>
+          <p>TestFlight beta now. Coming to the App Store.</p>
+          <div class="platform-links">
+            <a class="btn" href="https://testflight.apple.com/join/5HSJkXWk">Join TestFlight beta</a>
+            <a class="btn btn-outline" href="iphone.html" data-horizon="mobile">iPhone &amp; iPad help</a>
+          </div>
+        </article>
+      </div>
+      <p class="platform-quiet">Android is coming soon.</p>
+    </div>
+  </section>
+
+  <section class="band faq" id="faq" aria-labelledby="faq-title">
+    <div class="wrap faq-wrap">
+      <h2 id="faq-title">Common questions</h2>
+      <details>
+        <summary>Which keyboards work with Keylight?</summary>
+        <div>
+          <p>Play the on-screen keys or connect a MIDI keyboard. On iPhone and iPad you can use USB or Bluetooth MIDI. Supported light-up keyboards show you which physical keys to play.</p>
+          <p>PartyKeys works over USB or Bluetooth, including its key lights.</p>
+          <a class="text-link" href="https://www.partykeys.com/discount/MMDMAGDY?ref=m7md333magdy" rel="sponsored noopener" target="_blank" data-pk-offer><span data-pk-offer-text>See PartyKeys (10% off with code MMDMAGDY)</span><span class="sr-only"> (opens in a new tab)</span></a>
+          <p class="affiliate-disclosure"><b>Affiliate link:</b> I earn a commission at no extra cost to you. PartyKeys sent me a keyboard to add support.</p>
+        </div>
+      </details>
+      <details><summary>Can I use Keylight offline?</summary><p>Yes. The course, songs and practice activities are built in. Optional cover art and lyrics lookup on desktop uses the internet.</p></details>
+      <details><summary>What comes with the desktop app?</summary><p>All desktop features come with the download. The <a href="guide.html">guide</a> covers setup, practice and song import.</p></details>
+    </div>
+  </section>
 </main>
 
 <footer class="foot">
   <div class="wrap">
-    <p>Keylight is an unofficial community project. It is not affiliated with or endorsed by ROLI. LUMI and ROLI are trademarks of their owner.</p>
-    <p>Desktop software under GPL 3.0 or later. <a href="privacy.html">Privacy</a></p>
+    <div class="foot-links">
+      <a href="guide.html">Guide</a>
+      <a href="iphone.html">iPhone &amp; iPad help</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="https://github.com/scizerss/keylight-piano">Desktop source code</a>
+      <a href="https://discord.gg/YGzWkmdgQk" rel="noopener">Discord</a>
+      <a id="support" href="https://ko-fi.com/scizers" rel="noopener">Support the desktop project</a>
+    </div>
+    <p>Open source on desktop under GPL 3.0 or later. Closed source on mobile.</p>
+    <p>Apple TV, AirPlay, iPhone and iPad are trademarks of Apple Inc. LUMI and ROLI are trademarks of their owner.</p>
+    <p>Example recording arranged from <a href="https://archive.org/details/SalamanderGrandPianoV3">Salamander Grand Piano</a> samples by Alexander Holm, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Samples were pitch-shifted, trimmed and mixed.</p>
   </div>
 </footer>
-
-<script src="main.js" defer></script>
 </body>
 </html>
