@@ -83,7 +83,7 @@ function world({ existing = [], origin = ORIGIN } = {}) {
   // a take whose two files both land: told to the page, entry gone, next take of that name would get its own
   const w = world()
   const v = w.download(`${STEM}.mp4`, { total: 1000 }); const j = w.download(`${STEM}.json`)
-  assert.equal(v.took, true); assert.equal(v.item.path, `${DIR}/${STEM}.mp4`); assert.equal(j.item.path, `${DIR}/${STEM}.json`)
+  assert.equal(v.took, true); assert.equal(v.item.path, path.join(DIR, `${STEM}.mp4`)); assert.equal(j.item.path, path.join(DIR, `${STEM}.json`))
   v.end('completed', 1000); j.end('completed', 50)
   assert.deepEqual(w.sent, [['take:file', { stem: STEM, ext: 'mp4', state: 'completed', bytes: 1000 }], ['take:file', { stem: STEM, ext: 'json', state: 'completed', bytes: 50 }]]); n += 3
   assert.equal(w.tracker.entries().size, 0, 'both saved: the entry is dropped'); assert.equal(w.tracker.finished(), 2); assert.equal(w.tracker.failed(), 0); n += 3
@@ -95,19 +95,19 @@ function world({ existing = [], origin = ORIGIN } = {}) {
   // a failed file is deleted, told to the page as failed, and its retry keeps the same name
   const w = world({ existing: [`${STEM}.mp4`] })   // an older take of the same name is in the folder
   const v = w.download(`${STEM}.mp4`); const j = w.download(`${STEM}.json`)
-  assert.equal(v.item.path, `${DIR}/${STEM}-2.mp4`, 'never overwrites an older take'); assert.equal(j.item.path, `${DIR}/${STEM}-2.json`); n += 2
+  assert.equal(v.item.path, path.join(DIR, `${STEM}-2.mp4`), 'never overwrites an older take'); assert.equal(j.item.path, path.join(DIR, `${STEM}-2.json`)); n += 2
   j.end('completed', 40)
   v.end('interrupted', 500)
-  assert.equal(w.files.has(`${DIR}/${STEM}-2.mp4`), false, 'the partial file is deleted'); n++
+  assert.equal(w.files.has(path.join(DIR, `${STEM}-2.mp4`)), false, 'the partial file is deleted'); n++
   assert.deepEqual(w.sent[1], ['take:file', { stem: STEM, ext: 'mp4', state: 'failed', bytes: 0, reason: 'interrupted' }]); n++
   assert.equal(w.tracker.failed(), 1); assert.deepEqual(w.tracker.entries().get(STEM), { suffix: '-2', video: 'failed', json: 'completed' }); n += 2
   assert.deepEqual(w.quits, [STEM], 'a settled take (failed or not) lets a LUMI_REC_QUIT run end'); n++
   const again = w.download(`${STEM}.mp4`, { total: 700 })   // the retry
-  assert.equal(again.item.path, `${DIR}/${STEM}-2.mp4`, 'the retry writes the same name'); n++
+  assert.equal(again.item.path, path.join(DIR, `${STEM}-2.mp4`), 'the retry writes the same name'); n++
   again.end('completed', 700)
   assert.equal(w.sent[2][1].state, 'completed'); assert.equal(w.tracker.entries().size, 0, 'saved at last: entry dropped'); n += 2
   // and a later take of the same stem would now have to avoid -2 too
-  assert.equal(w.download(`${STEM}.json`).item.path, `${DIR}/${STEM}-3.json`); n++
+  assert.equal(w.download(`${STEM}.json`).item.path, path.join(DIR, `${STEM}-3.json`)); n++
 }
 {
   // sizes: only compared when the download knew its size; an empty file is never a saved take
@@ -119,7 +119,7 @@ function world({ existing = [], origin = ORIGIN } = {}) {
   const c = w.download(`${STEM}.json`, { total: -1 }); c.end('completed', 0)
   assert.equal(w.sent[2][1].state, 'failed'); assert.equal(w.sent[2][1].reason, 'empty'); n += 2
   // a file that is not there after 'completed' is a failure too
-  const d = w.download(`${STEM}.json`); d.item.path = ''; w.files.delete(`${DIR}/${STEM}.json`)
+  const d = w.download(`${STEM}.json`); d.item.path = ''; w.files.delete(path.join(DIR, `${STEM}.json`))
   d.end('completed', -1)
   assert.equal(w.sent[3][1].state, 'failed'); n++
   // a page that is gone cannot be told, and nothing throws
