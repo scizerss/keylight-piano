@@ -19,6 +19,8 @@ import { mountDiagnostics } from './diagnostics.js'
 import { mountDeviceSupport, fakeMidiAccess, fakeUsb, mpeLike } from './device-support.js'
 import { MIDI_LIGHT_MODES, LIGHT_PROBES, normalizeMidiLightMode, createMidiLights, resolveLightPort, runLightProbeStep } from './midi-lights.js'
 import { mountGuided } from './guided.js'
+import { afterSave, discard, barVisible } from './take-unsaved.js'
+import { classifyRun, contextOf, recordContext, legacyFloor, bestInfo, bestChip, bestLead, bestCaption, removedSongKeys } from './practice-bests.js'
 import { mountInstrumentControls } from './instrument-controls.js'
 import { mountPerformanceControls } from './performance-controls.js'
 import { mountCameraCoach } from './camera-coach.js'
@@ -70,7 +72,7 @@ import { BlocksLink, looksBlanked, isBlocksPacket, parseIdentity, routeRowLights
 import { NOTE_GAMES, ROUND_SECONDS, HINT_AFTER_SECONDS, nextQuestion, isRight, matchingPitches, starsFor, staffSvg, pitchClass } from './notegames.js'
 import {
   startTake, stopTake, isRecording, takeBusy, logMidi, onTakeChange, takeElapsed, takeFrameDrawn,
-  pickMimeType, MIME_TYPES, TAKE_NAME, mp4Timeline, audioEdit, AAC_PRIMING
+  pickMimeType, MIME_TYPES, TAKE_NAME, mp4Timeline, audioEdit, AAC_PRIMING, retrySave
 } from './recorder.js'
 import { MUTOPIA_SONGS, mutopiaCredit, applyTempoScale } from './songs-mutopia.js'
 import { SONG_SECONDS } from './song-durations.js'
@@ -95,6 +97,7 @@ import { mountHomeLight, handsFromNotes } from './home-light.js'
 import { enterScreen, installBackSwipe } from './ios-motion.js'
 import { playResults, mountResultsRail } from './results-motion.js'
 import { dot, starSlots, starsShown } from './studio-copy.js'
+import { isProgressKey } from './progress-keys.js'
 import { ACTIVITIES, STATS_KEY, parseStats, recordResult, recordUse, railPicks, suggestLevel, HARDER_AT } from './practice/registry.js'
 
 /* ============================== state ============================== */
@@ -213,6 +216,10 @@ const store = {
       recordDiagnosticFailure('Storage', 'Save settings or progress', error)
       showSettingsStorageError(SETTINGS_WRITE_ERROR)
     }
+  },
+  // a cleared key is removed, never stored as "null"
+  remove(k) {
+    try { localStorage.removeItem(k) } catch (error) { recordDiagnosticFailure('Storage', 'Save settings or progress', error) }
   }
 }
 const settings = Object.assign({}, DEFAULTS, store.get('lumi.settings', {}))
@@ -424,6 +431,15 @@ const guided = mountGuided({
     player.setRate(rate); player.restart(false); syncHudButtons()
     if (settings.experience === 'new') { handGuideStartPlayer = null; playFresh() }
     else if (mode !== 'PRACTISE') player.play()   // Wait mode is armed: the first key starts it
+  },
+  // a saved practice setup is put back without playing: the dialog closes and the player waits at the start of it
+  applySetup: (apply) => {
+    cancelSongGuide()
+    hideResults(); cancelCeremony()
+    handGuideStartPlayer = null
+    const ok = apply(player, settings.waitMode || 'pauseAndSnap')
+    syncHudButtons()
+    return ok
   }
 })
 async function songForEditing() {
@@ -439,13 +455,13 @@ async function songForEditing() {
 }
 const editor = mountEditor({
   getSong: songForEditing,
-  saveSong: async (edited) => { const record = await saveImported(edited); await loadImportedLibrary(); await openImported(record.id) },
+  saveSong: async (edited) => { const record = await saveImported({ ...edited, edited: Date.now() }); await loadImportedLibrary(); await openImported(record.id) },
   notice: status
 })
 // Piano roll: the main note editor. "Song details" inside it saves, then opens the form editor above.
 const rollEditor = mountRoll({
   getSong: songForEditing,
-  saveSong: async (edited) => { const record = await saveImported(edited); await loadImportedLibrary(); await openImported(record.id) },
+  saveSong: async (edited) => { const record = await saveImported({ ...edited, edited: Date.now() }); await loadImportedLibrary(); await openImported(record.id) },
   notice: status,
   audio: { noteOn: (p, v) => { initAudio(); noteOn(p, v, 0) }, noteOff: (p) => noteOff(p, 0) },
   pushOverlay: (close) => nav.pushOverlay(close),
@@ -621,7 +637,7 @@ function boot() {
       if (['0.5', '0.75', '1'].includes(q.get('speed'))) setSpeed(q.get('speed'))
       autoplayDemo(q)
       if (q.get('res')) {
-        showResults({ overallAccuracy: 0.86, noteAccuracy: 0.86, rhythmAccuracy: 0.76, totalNotes: 42, totalNotesHit: 36, perfect: 24, good: 8, early: 2, late: 2, missed: 6, longestStreak: 11, starRating: 4, ...(q.get('res') === 'best' ? { newBest: true, bestBefore: 71 } : {}) })   // res=best: a new personal best (the keyboard sweep), for screenshots
+        showResults({ overallAccuracy: 0.86, noteAccuracy: 0.86, rhythmAccuracy: 0.76, totalNotes: 42, totalNotesHit: 36, perfect: 24, good: 8, early: 2, late: 2, missed: 6, longestStreak: 11, starRating: 4, ...(q.get('res') === 'best' ? { newBest: true, bestBefore: 71 } : {}), ...demoContextBest(q.get('res')) })   // res=best: a new personal best (the keyboard sweep), for screenshots
       }
     })
   }
@@ -2062,11 +2078,10 @@ function wireUI() {
   // Progress and settings reset apart, each after saying what goes: settings hold the
   // keyboard's octave calibration, your light style and colour. Only progress keys go,
   // so favourites, added songs and anything else stored stay.
-  const PROGRESS_KEY = /^lumi\.(best|game|lesson|lessonwatched|lessonpractised|exercise|course|practice|days|streak|recent|guided\.(progress|weak|section))(\.|$)/
   $('resetProgress').onclick = async () => {
-    if (!(await askConfirm('Reset your progress on ' + THIS_COMPUTER + '?', 'This erases your stars and best scores, lessons, games, Scales & chords, guided practice progress and weak bars, your Practice results, minutes played, your streak and recently played songs. Your settings, guided practice preferences, favourites, added songs and Jam sessions are kept.', 'Reset progress'))) return
+    if (!(await askConfirm('Reset your progress on ' + THIS_COMPUTER + '?', 'This erases your stars and best scores, lessons, games, Scales & chords, guided practice progress and weak bars, your Practice results, minutes played, your streak and recently played songs. Your settings, guided practice preferences, favourites, practice bookmarks, added songs and Jam sessions are kept.', 'Reset progress'))) return
     try {
-      for (const k of Object.keys(localStorage)) if (PROGRESS_KEY.test(k)) localStorage.removeItem(k)
+      for (const k of Object.keys(localStorage)) if (isProgressKey(k)) localStorage.removeItem(k)
     } catch (error) {
       recordDiagnosticFailure('Storage', 'Reset progress', error)
       showSettingsStorageError(SETTINGS_WRITE_ERROR)
@@ -2563,12 +2578,9 @@ async function removeImportedSong(item) {
   if (!(await askConfirm(`Remove "${item.title}" from your library?`, 'The song and its best score are deleted from ' + THIS_COMPUTER + '. This can’t be undone.', 'Remove'))) return
   try { await deleteImported(item.id) } catch { return }
   libTiles.delete(item.file)
-  const scores = ['lumi.best.', 'lumi.bestacc.'].map((prefix) => prefix + item.file)
   try {
-    for (const key of Object.keys(localStorage)) {
-      if (scores.some((score) => key === score || key.startsWith(score + '.cover-v1.'))) localStorage.removeItem(key)
-    }
-    localStorage.removeItem('lumi.fav.' + item.file)
+    // scores, context bests (cover variants too), favourite, practice bookmarks and the unfinished short session of this song
+    for (const key of removedSongKeys(Object.keys(localStorage), item.file)) localStorage.removeItem(key)
     localStorage.removeItem(NOTICE_KEY + item.file)
   } catch (error) {
     recordDiagnosticFailure('Storage', 'Remove saved song progress', error)
@@ -4429,7 +4441,7 @@ async function saveSongLyrics(target, fingerprint, fields) {
   if (lyricsFingerprint(fresh) !== fingerprint) {
     return { message: 'The lyrics changed while you were editing. Open them again.', keepOpen: true }
   }
-  await saveImported({ ...fresh, ...fields })
+  await saveImported({ ...fresh, ...fields, edited: Date.now() })
   await loadImportedLibrary()
   if (song !== target) return
   Object.assign(song, fields)
@@ -4947,7 +4959,7 @@ async function importSongFile(file, { importId, microphone = false, coverRecordi
       try {
         const rec = await getImported(targetId)
         if (!rec) { status('Could not find the saved song for these lyrics'); return 'discarded' }
-        saved = await saveImported({ ...rec, lyricWords: null, lyrics, lyricsFromFile: true })
+        saved = await saveImported({ ...rec, lyricWords: null, lyrics, lyricsFromFile: true, edited: Date.now() })
       } catch { return }
     }
     lyricsEditor.close()
@@ -6756,7 +6768,7 @@ function beginTake(trigger) {
     document.body.classList.remove('hud-idle')
     resize()
   }
-  const onStop = (r) => { if (r.saved && r.sidecar.stopReason === 'time limit') status('Takes stop after 15 minutes: this one is saved in ' + TAKES_FOLDER) }
+  const onStop = (r) => trackTake(r)   // every end of a take, the time limit and recorder errors too
   const run = freeplay ? 'playground' : player
   const stem = startTake({ canvas, meta: takeMeta(trigger), save: takeSave, onStop })
   if (stem) takeRun = run
@@ -6769,22 +6781,169 @@ function beginTake(trigger) {
 function endTake(reason) {
   if (!isRecording()) return
   stopTake(reason).then((r) => {
-    if (r && r.blob && r.blob.size) status('Take saved to ' + TAKES_FOLDER)
+    trackTake(r)
+    if (r && !r.saved && r.blob && r.blob.size) status('Take saved to ' + TAKES_FOLDER)   // the self-test keeps its takes in memory
     maybeStartTake()
   })
 }
 
-// main.js asks these when the window is closing: a take still going is stopped and
-// saved first. keylightSaveTake resolves to the number of files being saved.
-window.keylightTakeBusy = () => takeBusy()
+// The desktop app says when each file of a take is really on disk (recorder.js whenSaved), so "Take saved"
+// is only said when it is true. A take that could not be saved stays in memory (one at most, the newest)
+// until it is saved again or thrown away; closing the window asks about it too (keylightSaveTake below).
+const takeSaves = new Set()           // promises of takes that are waiting to hear they are saved
+const settledTakes = new WeakSet()    // results trackTake has seen
+let unsavedTake = null                // { result }: a stopped take with files that are not saved
+const discardedTakes = new WeakSet()  // results the player threw away: a save still in flight must not bring them back
+let closingWindow = false             // keylightSaveTake is running: main asks about an unsaved take itself
+
+function trackTake(r) {
+  if (!r || !r.saved || typeof r.whenSaved !== 'function' || settledTakes.has(r)) return
+  settledTakes.add(r)
+  if (window.keylightNative && window.keylightNative.takes) status('Saving take...')
+  const limit = !!(r.sidecar && r.sidecar.stopReason === 'time limit')
+  watchSave(r.whenSaved(), r, limit)
+}
+
+function watchSave(promise, r, limit = false) {
+  const settle = (ok) => {
+    const next = afterSave(unsavedTake, discardedTakes, r, ok)
+    unsavedTake = next.unsaved
+    return next
+  }
+  const tracked = promise.then((res) => {
+    if (res && res.ok) {
+      settle(true)
+      status(limit ? 'Takes stop after 15 minutes: this one is saved in ' + TAKES_FOLDER : 'Take saved to ' + TAKES_FOLDER)
+      return
+    }
+    const next = settle(false)
+    if (next.ignored) return   // discarded while this try was running: it stays gone
+    status(next.replaced ? 'This take could not be saved. The earlier unsaved take was dropped.' : 'This take could not be saved')
+    offerUnsavedTake()
+  }).catch(() => {
+    if (settle(false).ignored) return
+    offerUnsavedTake()
+  }).finally(() => { takeSaves.delete(tracked); syncUnsavedBar() })
+  takeSaves.add(tracked)
+  syncUnsavedBar()   // the bar hides while a save is in flight
+  return tracked
+}
+
+// While a take is unsaved and its dialog is not open, a bar stays on screen with Try again and Discard take (a toast
+// would vanish after a few seconds and leave the take in memory with no way to reach it).
+function syncUnsavedBar() {
+  let bar = document.getElementById('takeUnsavedBar')
+  const show = barVisible({ unsaved: unsavedTake, dialogOpen: !!document.getElementById('takeUnsavedDialog')?.open, saving: takeSaves.size })
+  if (!show) {
+    if (bar && !bar.hidden) {
+      // a hidden bar cannot keep focus: it goes to the play button, which is always there (the page itself is the last resort)
+      const hadFocus = bar.contains(document.activeElement)
+      bar.hidden = true
+      if (hadFocus) { const stable = document.getElementById('btnPlay'); (stable && !stable.disabled && stable.offsetParent !== null ? stable : document.body).focus?.() }
+    }
+    return
+  }
+  if (!bar) {
+    bar = document.createElement('div')
+    bar.id = 'takeUnsavedBar'
+    bar.className = 'toast has-action show take-unsaved-bar'
+    bar.setAttribute('role', 'region')
+    bar.setAttribute('aria-label', 'Unsaved take')
+    const text = document.createElement('span'); text.textContent = 'This take is not saved yet'
+    const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'toast-action'; retry.textContent = 'Try again'
+    retry.onclick = () => { retryUnsavedTake() }
+    const drop = document.createElement('button'); drop.type = 'button'; drop.className = 'toast-action'; drop.textContent = 'Discard take'
+    drop.onclick = () => { discardUnsavedTake() }
+    bar.append(text, retry, drop)
+    document.body.append(bar)
+  }
+  bar.hidden = false
+}
+
+// Save the files that failed again, under the same names. Resolves to how many files were tried.
+async function retryUnsavedTake() {
+  const u = unsavedTake
+  if (!u) return 0
+  const tried = u.result.failed ? u.result.failed.length : 0
+  status('Saving take...')
+  await watchSave(retrySave(u.result), u.result)
+  return tried
+}
+
+function discardUnsavedTake() {
+  unsavedTake = discard(unsavedTake, discardedTakes)
+  syncUnsavedBar()
+  status('Take discarded')
+}
+
+// A small dialog (the same look as the confirm dialog) with the two choices. Escape leaves the take in memory
+// and offers the retry once more as a button on the message.
+function offerUnsavedTake() {
+  if (!unsavedTake) return
+  if (closingWindow) { syncUnsavedBar(); return }   // main asks Quit or Stay itself; after Stay the bar is still there
+  let dlg = document.getElementById('takeUnsavedDialog')
+  if (!dlg) {
+    dlg = document.createElement('dialog')
+    dlg.id = 'takeUnsavedDialog'
+    dlg.className = 'support-dialog confirm-dialog'
+    dlg.setAttribute('aria-labelledby', 'takeUnsavedTitle')
+    dlg.setAttribute('aria-describedby', 'takeUnsavedText')
+    const title = document.createElement('h2'); title.id = 'takeUnsavedTitle'; title.tabIndex = -1; title.textContent = 'Take not saved'
+    const text = document.createElement('p'); text.id = 'takeUnsavedText'
+    const actions = document.createElement('div'); actions.className = 'support-actions'
+    const retry = document.createElement('button'); retry.id = 'takeUnsavedRetry'; retry.type = 'button'; retry.className = 'primary'; retry.textContent = 'Try again'
+    const drop = document.createElement('button'); drop.id = 'takeUnsavedDiscard'; drop.type = 'button'; drop.className = 'ghost'; drop.textContent = 'Discard take'
+    actions.append(retry, drop)
+    dlg.append(title, text, actions)
+    document.body.append(dlg)
+  }
+  if (dlg.open) return
+  document.getElementById('takeUnsavedText').textContent = 'The take could not be saved to ' + TAKES_FOLDER + '. Check that the folder is free to write to and the disk has room, then try again.'
+  const back = document.activeElement
+  document.getElementById('takeUnsavedRetry').onclick = () => { dlg.close(); retryUnsavedTake() }
+  document.getElementById('takeUnsavedDiscard').onclick = () => { dlg.close(); discardUnsavedTake() }
+  // one handler, replaced on every open: a close event still queued from the last close can never use up the next one's
+  dlg.onclose = () => {
+    if (!dlg.open && back && back.isConnected) back.focus()
+    syncUnsavedBar()   // Escape keeps the take: the bar offers Try again and Discard take until one is chosen
+  }
+  dlg.showModal()
+  syncUnsavedBar()
+  document.getElementById('takeUnsavedRetry').focus()
+}
+
+// main.js asks these when the window is closing. keylightTakeBusy: a take is being recorded, is waiting to hear
+// it was saved, or could not be saved. keylightSaveTake: stop a take that is going, wait for the saves under way,
+// try the files that failed once more, and resolve to how many files were started now. If the take is still not
+// saved after that, main asks whether to quit anyway.
+window.keylightTakeBusy = () => takeBusy() || takeSaves.size > 0 || !!unsavedTake
 window.keylightSaveTake = async () => {
-  const r = await stopTake('app closed')
-  return r && r.saved ? 2 : 0
+  let files = 0
+  closingWindow = true
+  try {
+    files = await saveTakesForClose()
+  } finally {
+    closingWindow = false
+  }
+  return files
+}
+async function saveTakesForClose() {
+  let files = 0
+  if (takeBusy()) {
+    const r = await stopTake('app closed')
+    trackTake(r)
+    if (r && r.saved && r.files) files += r.files.length
+  }
+  while (takeSaves.size) await Promise.allSettled([...takeSaves])
+  if (unsavedTake) files += await retryUnsavedTake()
+  while (takeSaves.size) await Promise.allSettled([...takeSaves])
+  return files
 }
 
 // A take still being saved holds a new one back (endTake starts it once that is done;
 // starting it now would only fail, and say so).
 function maybeStartTake() {
+  if (closingWindow) return   // the window is closing: no new take
   if (!settings.recordTakes || takeBusy() || screen !== 'play' || lyricsEditor.isOpen()) return
   if (!$('results').classList.contains('hidden')) return
   if (freeplay) { if (takeDeclined !== 'playground') beginTake('switch'); return }
@@ -7130,6 +7289,14 @@ function onJudgement(res) {
   tvJudged()
 }
 
+// res=ctx-left | ctx-part | ctx-slow | ctx-keys (add -new for a beaten best): a results screen compared inside its own context, for screenshots
+function demoContextBest(name) {
+  const m = /^ctx-(left|part|slow|keys)(-new)?$/.exec(String(name))
+  if (!m) return {}
+  const run = { hand: 'both', sectionStart: 0, endAt: null, duration: 100, loop: {}, skipped: 0, rate: 1, minRate: 1, mode: 'PLAY', keys: 49, outside: false, ...{ left: { hand: 'left' }, part: { endAt: 40 }, slow: { rate: 0.8, minRate: 0.8 }, keys: { outside: true } }[m[1]] }
+  const prev = m[2] ? 71 : 82
+  return { bestInfo: bestInfo(classifyRun(run), { prev, now: 86, isNew: !!m[2] }), bestBefore: prev, newBest: !!m[2], bestMain: false }
+}
 function onFinish(summary) {
   handGuideStartPlayer = null
   stopBacking()
@@ -7211,18 +7378,37 @@ function onFinish(summary) {
     }
   }
   const file = song?.file && !player?.arrangementChangedMidRun ? coverScoreFile(song.file, song.coverRaw ? song.coverArrangement : null) : ''
+  // The context this run was played in: hand, whole song or a part, your keys, mode and speed. Only a whole-song, both-hands,
+  // full-speed run can set the song's main best (library stars, best accuracy); every other run is kept and compared by itself.
+  const scored = !!file && !gameMeta && !lessonMeta && !exerciseMeta
+  const runCtx = scored ? contextOf(player, song, { ...summary, mode: practise ? 'PRACTISE' : 'PLAY' }) : null
   const best = file ? store.get('lumi.best.' + file, 0) : 0
   const stars = summary.starRating
-  if (file && !gameMeta && !lessonMeta && !exerciseMeta && stars > best) {
+  if (runCtx?.main && stars > best) {
     summary.firstThree = starsShown(stars) >= 3 && starsShown(best) < 3
     store.set('lumi.best.' + file, stars)
   }
   if (!practise && !gameMeta && !lessonMeta && !exerciseMeta && stars > 0) markCalm(true)
-  if (file && !practise && !summary.watched && !gameMeta && !lessonMeta && !exerciseMeta && summary.totalNotes) {   // personal best accuracy, shown on the results
-    const key = 'lumi.bestacc.' + file, prev = store.get(key, 0), now = Math.round(summary.overallAccuracy * 100)
-    summary.bestBefore = prev
-    summary.newBest = prev > 0 && now > prev
-    if (now > prev) store.set(key, now)
+  if (runCtx && summary.totalNotes) {
+    const now = Math.round(summary.overallAccuracy * 100)
+    // Every run is compared with its own context (hand, part or song, your keys, mode, speed), never with another one: an 88-key run
+    // is not told "Your best 95%" because of a 24-key run. A short keyboard still earns the song's main best (stars and
+    // lumi.bestacc) below, so it is not shut out of the library stars; that value only stands in for the all-keys best on a song
+    // with no context bests yet (legacyFloor).
+    const ctxMap = store.get('lumi.bestctx.' + file, {})
+    const floor = !practise ? legacyFloor(ctxMap, runCtx, { acc: store.get('lumi.bestacc.' + file, 0), stars: best }) : null
+    const kept = recordContext(ctxMap, runCtx, { acc: now, stars, at: Date.now() }, undefined, floor)
+    store.set('lumi.bestctx.' + file, kept.map)
+    const info = bestInfo(runCtx, { prev: kept.prev, now, isNew: kept.isNew })
+    // the song's main best accuracy (timed main runs, also on a short keyboard): the old value stands and only a better run raises it
+    if (runCtx.main && !practise) {
+      const key = 'lumi.bestacc.' + file
+      if (now > store.get(key, 0)) store.set(key, now)
+    }
+    summary.bestInfo = info
+    summary.bestMain = runCtx.main
+    summary.bestBefore = info.prev
+    summary.newBest = info.isNew
   }
   showResults(summary)
   // results: a tap for finishing (three stars: success, then two light taps; a new best adds a heavy one)
@@ -7491,19 +7677,17 @@ function showResults(s) {
   best.classList.toggle('hidden', !(s.newBest || s.bestBefore))
   best.classList.toggle('is-new', !!s.newBest)
   $('results').classList.toggle('is-best', !!s.newBest)
-  best.textContent = s.newBest ? 'New best' + dot() + 'was ' + s.bestBefore + '%' : s.bestBefore ? 'Your best ' + s.bestBefore + '%' : ''
+  // a best is only compared with runs played the same way (practice-bests.js): "Left hand best 82%", "Section best 75%", "Best at slower speed"
+  const bi = s.bestInfo || (s.bestBefore ? bestInfo(null, { prev: s.bestBefore, now: acc, isNew: !!s.newBest }) : null)
+  best.textContent = bi ? bestChip(bi, dot()) : ''
   // the one serif line under the ring in the Studio look: "86% accurate, up from 71%", or the first-time line
   const lead = game ? `${acc}% accurate, pass mark ${Math.round(game.threshold * 100)}%`
     : practise ? `${firstTime} of ${s.totalNotes} right first time`
-    : s.newBest ? `${acc}% accurate, up from ${s.bestBefore}%`
-    : s.bestBefore ? `${acc}% accurate, your best is ${s.bestBefore}%`
-    : `${acc}% accurate, first time through`
+    : bestLead(bi, acc, s.bestMain !== false)
   // the Studio look: the ring carries the score, so the serif line under it is the caption only ("Up from 71%"); the live region keeps the full line
   const caption = game ? `Pass mark ${Math.round(game.threshold * 100)}%`
     : practise ? 'Right first time'
-    : s.newBest ? `Up from ${s.bestBefore}%`
-    : s.bestBefore ? `Your best is ${s.bestBefore}%`
-    : 'First time through'
+    : bestCaption(bi, s.bestMain !== false)
   $('resLead').textContent = STUDIO ? caption : lead
   // the stats shown by default are Perfect, Missed and Best streak; the rest sits behind Details. N/A hands are left out.
   if (STUDIO) {
@@ -12208,7 +12392,8 @@ async function runSelfTest() {
       q('#screen-practice [data-id="jam"] [data-act="start"]').click(); await sleep(100)
       showScreen('settings')
       check('switching tabs destroys it too', screen === 'settings' && jamUi === null && jamVoiceCount() === 0)
-      check('Reset progress keeps Jam sessions', !/^lumi\.(best|game|lesson|lessonwatched|lessonpractised|exercise|course|practice|days|streak|recent|guided\.(progress|weak|section))(\.|$)/.test('lumi.jam'))
+      check('Reset progress keeps Jam sessions', !isProgressKey('lumi.jam') && !isProgressKey('lumi.jam.draft'))
+      check('Reset progress clears best accuracy', isProgressKey('lumi.bestacc.imported:x') && !isProgressKey('lumi.fav.imported:x'))
     } catch (e) { check('ran to the end', false, e && e.message) }
     finally {
       URL.createObjectURL = realCreate; HTMLAnchorElement.prototype.click = realClick

@@ -10,7 +10,7 @@ const crypto = require('node:crypto')
 const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
-const { listZip, extractZip, writeZip, verifyZip, windowsInstallText, plainText, dosDateTime } = require('./package-win.js')
+const { COPYRIGHT, listZip, extractZip, writeZip, verifyZip, windowsInstallText, plainText, dosDateTime } = require('./package-win.js')
 const { SIZES, BMP_UP_TO, decodePng, dibFromRgba } = require('./make-ico.js')
 const { SENTINEL, flipFusesInBuffer, readFuses } = require('./flip-fuses.js')
 
@@ -129,6 +129,15 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'keylight-test-win-'))
     assert.equal(dib.length, 40 + 16 + 8); n++
     assert.deepEqual([...dib.subarray(40, 56)], [255, 0, 0, 128, 3, 2, 1, 255, 0, 0, 255, 255, 0, 255, 0, 0]); n++
     assert.deepEqual([...dib.subarray(56)], [0, 0, 0, 0, 0x40, 0, 0, 0]); n++
+
+    // ---- the credit on the executable, installer and Mac app is scizerss, not the first line of the stock GPL text in LICENSE
+    assert.equal(COPYRIGHT, 'Copyright (C) 2026 scizerss'); n++
+    const root = path.join(__dirname, '..')
+    assert.match(fs.readFileSync(path.join(root, 'LICENSE'), 'utf8').match(/^.*Copyright.*$/m)[0], /Free Software Foundation/, 'LICENSE is the standard GPL text'); n++
+    assert.ok(!/readFileSync\([^)]*LICENSE/.test(fs.readFileSync(path.join(__dirname, 'package-win.js'), 'utf8')), 'the copyright is not read from LICENSE'); n++
+    assert.ok(fs.readFileSync(path.join(__dirname, 'keylight-installer.nsi'), 'utf8').includes(`"LegalCopyright" "${COPYRIGHT}"`)); n++
+    assert.ok(fs.readFileSync(path.join(__dirname, 'package.sh'), 'utf8').includes(`NSHumanReadableCopyright "${COPYRIGHT}"`)); n++
+    assert.equal(require(path.join(root, 'package.json')).author, 'scizerss'); n++
 
     console.log(`package-win: ${n} checks passed`)
   } finally { fs.rmSync(tmp, { recursive: true, force: true }) }

@@ -41,6 +41,9 @@
 .jam-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--radius); border: 1px solid var(--accent-line); background: var(--pane); }
 .jam-confirm p { margin: 0; flex: 1 1 220px; }
 .jam-confirm[hidden], .jam-problem[hidden] { display: none; }
+/* an unfinished loop saved when the app closed: same card as the new-session question */
+.jam-draft-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.jam-draft-row[hidden], .jam-draft p[hidden] { display: none; }
 
 /* inside the app the top bar already says Jam */
 body[data-screen="jam"] .jam-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -115,6 +115,19 @@ body[data-screen="play"].hud-more .hud-actions .hud-edit-notes { display: flex !
 }
 html.reduce-motion #screen-settings details.kl-adv > summary::after { transition: none; }
 
+/* Restore a backup: the question (backup.js chooseRestore) and the paused automatic backup warning */
+dialog.restore-dialog { text-align: left; }
+dialog.restore-dialog h2 { text-align: left; }
+.restore-dialog .restore-lead { color: var(--text); }
+.restore-dialog .restore-list { margin: var(--s3) 0 0; padding: 0 0 0 var(--s5); display: grid; gap: var(--s2); color: var(--muted); font-size: var(--fs-sub); line-height: 1.4; }
+.restore-dialog .restore-note { margin-top: var(--s3); font-size: var(--fs-caption); line-height: 1.45; }
+dialog.restore-dialog .support-actions { flex-direction: column-reverse; align-items: stretch; }
+dialog.restore-dialog .support-actions button { width: 100%; flex: none; justify-content: center; }
+@media (min-width: 700px) { dialog.restore-dialog { width: min(440px, calc(100vw - 48px)); } }
+#screen-settings .backup-issue { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s2) var(--s3); border-left: 3px solid var(--warn); border-radius: var(--r-sm); background: var(--surface-2, transparent); }
+#screen-settings .backup-issue[hidden] { display: none; }
+#screen-settings .backup-issue p { margin: 0; flex: 1 1 220px; color: var(--text); font-size: var(--fs-sub); line-height: 1.4; }
+
 /* touch-ups after the first look on a phone */
 #screen-settings .settings-card > h3 { border: 0; box-shadow: none; background: none; padding: 0; }
 #screen-settings .settings-card > h3::before, #screen-settings .settings-card > h3::after { display: none; }

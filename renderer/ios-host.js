@@ -4,6 +4,7 @@
 import { requestMIDIAccess, onNativeEvent, nativeRequest } from './ios-midi.js'
 import { exportBlob } from './ios-export.js'
 import { incomingMime } from './incoming-types.js'
+import { SHARE_LIMIT_BYTES } from './export-limit.js'
 
 Object.defineProperty(navigator, 'requestMIDIAccess', { value: requestMIDIAccess, configurable: true })
 
@@ -75,8 +76,14 @@ if (!navigator.mediaDevices) {
 // keylight-app://app/incoming/<token>, wrapped in a File and handed to window.keylightIncomingFile(file), which queues it and fires
 // 'keylight-incoming-file' on window; incoming-file.js takes the queue (take()) and imports. A file that arrived before the page was
 // ready is found with the incomingList request at start. The importer acknowledges each staged copy after saving or discarding it.
+// A song or recording is at most 100 MB (IncomingStore.maxBytes in IncomingFiles.swift). A backup (BACKUP_EXTENSION below) may be as big as the
+// biggest backup the app can share (SHARE_LIMIT_BYTES = IncomingStore.maxBackupBytes), so every backup it makes can be opened again.
 const maxIncomingBytes = 100 * 1024 * 1024
 const tooLarge = 'This file is too large to add. The limit is 100 MB.'
+const backupTooLarge = 'This backup is too large to open. The limit is ' + Math.round(SHARE_LIMIT_BYTES / 1048576) + ' MB.'
+const isBackupName = (name) => String(name || '').toLowerCase().endsWith(BACKUP_EXTENSION)
+const incomingLimit = (name) => (isBackupName(name) ? SHARE_LIMIT_BYTES : maxIncomingBytes)
+const incomingTooLarge = (name) => (isBackupName(name) ? backupTooLarge : tooLarge)
 const incomingQueue = []
 const incomingTokens = new WeakMap()
 const incomingFile = (file) => { incomingQueue.push(file); window.dispatchEvent(new CustomEvent('keylight-incoming-file')) }
@@ -99,13 +106,13 @@ async function claimIncoming(info) {
   if (!info || typeof info.token !== 'string' || claimed.has(info.token)) return
   claimed.add(info.token)
   const discardOversize = async () => {
-    alert(tooLarge)
+    alert(incomingTooLarge(info.name))
     await nativeRequest('incomingDone', { token: info.token })
   }
   try {
     const file = await readIncoming(info, discardOversize)
     if (!file) return
-    if (file.name.toLowerCase().endsWith(BACKUP_EXTENSION)) { await restoreIncomingBackup(file, info.token); return }
+    if (isBackupName(file.name)) { await restoreIncomingBackup(file, info.token); return }
     incomingFile(file)
   } catch (error) {
     alert('Could not open the file: ' + (error instanceof Error ? error.message : 'unknown error'))
@@ -113,13 +120,14 @@ async function claimIncoming(info) {
 }
 
 async function readIncoming(info, discardOversize) {
-  if (info.size > maxIncomingBytes) return await discardOversize()
+  const limit = incomingLimit(info.name)
+  if (info.size > limit) return await discardOversize()
   if (!Number.isSafeInteger(info.size) || info.size <= 0) throw new Error('The file size could not be checked')
   const response = await fetch(new URL('/incoming/' + encodeURIComponent(info.token), location.href))
-  if (response.status === 413 || Number(response.headers?.get('Content-Length')) > maxIncomingBytes) return await discardOversize()
+  if (response.status === 413 || Number(response.headers?.get('Content-Length')) > limit) return await discardOversize()
   if (!response.ok) throw new Error('The file could not be opened')
   const blob = await response.blob()
-  if (blob.size > maxIncomingBytes) return await discardOversize()
+  if (blob.size > limit) return await discardOversize()
   const name = String(info.name || 'song')
   const file = new File([blob], name, { type: incomingMime(name) })
   incomingTokens.set(file, info.token)
@@ -144,11 +152,12 @@ const BACKUP_EXTENSION = '.keylightbackup'
 // Restore button in Settings does. The host's copy is released either way.
 async function restoreIncomingBackup(file, token) {
   try {
-    const { restoreBackup, BackupError, restorePrompt } = await import('./backup.js')
-    const { saveImportedBatch } = await import('./importer.js')
+    const { restoreBackup, BackupError, chooseRestore } = await import('./backup.js')
+    const { saveImportedBatch, listImported } = await import('./importer.js')
     try {
-      const result = await restoreBackup(file, { saveSongs: saveImportedBatch, storage: localStorage, confirm: (plan) => confirm(restorePrompt(plan)) })
-      if (result.restored) { alert(`Restored ${result.songs} ${result.songs === 1 ? 'song' : 'songs'} and your settings and progress`); location.reload() }
+      // the same dialog as Settings > Restore a backup: replace with the backup, keep both, or cancel
+      const result = await restoreBackup(file, { saveSongs: saveImportedBatch, listSongs: listImported, storage: localStorage, choose: chooseRestore })
+      if (result.restored) { alert(result.songs ? `Restored ${result.songs} ${result.songs === 1 ? 'song' : 'songs'} and your settings and progress` : 'Restored your settings and progress'); location.reload() }
     } catch (error) {
       if (!(error instanceof Error)) throw error
       alert(error instanceof BackupError ? error.message : 'That did not work: ' + error.message)

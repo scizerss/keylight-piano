@@ -73,7 +73,7 @@ function makeDocument() {
 }
 const memoryStore = () => {
   const m = new Map()
-  return { map: m, get: (k, d) => (m.has(k) ? JSON.parse(m.get(k)) : d), set: (k, v) => m.set(k, JSON.stringify(v)) }
+  return { map: m, get: (k, d) => (m.has(k) ? JSON.parse(m.get(k)) : d), set: (k, v) => m.set(k, JSON.stringify(v)), remove: (k) => m.delete(k) }
 }
 const byClass = (root, c) => root.all().filter((n) => n.classList.contains(c))
 const text = (root, c) => byClass(root, c).map((n) => n.textContent)
@@ -96,8 +96,8 @@ function rig(G, Player, song, opts = {}) {
   const doc = makeDocument()
   const store = opts.store || memoryStore()
   const ctx = { currentTime: 0, outputLatency: 0, baseLatency: 0 }
-  const h = { doc, store, ctx, begun: [], notices: [], finished: [], hidden: 0, exits: 0, song }
-  h.player = new Player({ getCtx: () => ctx, onFinish: (s) => h.finished.push(guided.onFinish(s)) })
+  const h = { doc, store, ctx, begun: [], notices: [], finished: [], summaries: [], hidden: 0, exits: 0, song }
+  h.player = new Player({ getCtx: () => ctx, onFinish: (s) => { h.summaries.push(s); h.finished.push(guided.onFinish(s)) } })
   h.player.windowKeys = 49
   h.player.load(song)
   const guided = G.mountGuided({
@@ -282,7 +282,8 @@ const test = (name, fn) => tests.push({ name, fn })
 
   test('production progress reset removes guided history and keeps preferences; cancellation keeps history', async () => {
     const source = readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8')
-    const start = source.indexOf('  const PROGRESS_KEY =')
+    const start = source.indexOf("  $('resetProgress').onclick")
+    const { isProgressKey } = await load('progress-keys.js')
     const end = source.indexOf("  if ($('resetSettings'))", start)
     assert.ok(start >= 0 && end > start, 'production reset registration is present')
     for (const accept of [false, true]) {
@@ -301,7 +302,7 @@ const test = (name, fn) => tests.push({ name, fn })
       const button = {}
       let reloads = 0
       runInNewContext(source.slice(start, end), {
-        $: () => button, localStorage, askConfirm: async () => accept, THIS_COMPUTER: 'this computer', location: { reload: () => reloads++ }
+        $: () => button, localStorage, isProgressKey, askConfirm: async () => accept, THIS_COMPUTER: 'this computer', location: { reload: () => reloads++ }
       })
       await button.onclick()
       const expected = { ...before }
@@ -417,6 +418,335 @@ const test = (name, fn) => tests.push({ name, fn })
     assert.equal(byClass(h.doc.body, 'guided-title')[0].textContent, '<img src=x onerror=alert(1)>')
     h.guided.destroy()
     assert.equal(byClass(h.doc.body, 'guided').length + byClass(h.doc.body, 'guided-btn').length, 0)
+  })
+
+
+  // ---------- context bests from real runs ----------
+  const P = await load('practice-bests.js')
+  const ctxOf = (h, i = h.summaries.length - 1) => P.contextOf(h.player, h.song, h.summaries[i])
+
+  test('context from real runs: whole song, mid-run slowdown, seeking, section, hand, mode, short keyboard', () => {
+    const run = (setup = () => {}, opts = {}) => {
+      const h = rig(G, Player, eightBars(normalise))
+      setup(h)
+      h.player.play()
+      perform(h, opts)
+      return h
+    }
+    const whole = run()
+    assert.equal(ctxOf(whole).key, 'both.song.all.timed.full'); assert.equal(ctxOf(whole).main, true)
+    assert.equal(ctxOf(run((h) => h.player.setRate(0.8))).key, 'both.song.all.timed.slow')
+    assert.equal(ctxOf(whole).speed, 'full')
+    // slow down part way through, then back to full: still a slow run (the slowest speed counts)
+    let slowed_ = 0
+    const slowedH = rig(G, Player, eightBars(normalise))
+    slowedH.player.play()
+    perform(slowedH, { onFrame: (pos) => { if (pos > 4 && !slowed_) { slowed_ = 1; slowedH.player.setRate(0.7) } else if (pos > 8 && slowed_ === 1) { slowed_ = 2; slowedH.player.setRate(1) } } })
+    assert.equal(slowedH.player.rate, 1); assert.ok(slowedH.player.minRate < 0.71)
+    assert.equal(ctxOf(slowedH).speed, 'slow'); assert.equal(ctxOf(slowedH).main, false)
+    // a seek forward skips notes: only part of the song was played
+    let jumped = false
+    const seeked = rig(G, Player, eightBars(normalise))
+    seeked.player.play()
+    perform(seeked, { onFrame: (pos) => { if (pos > 2 && !jumped) { jumped = true; seeked.player.seek(8) } } })
+    assert.ok(seeked.summaries[0].skipped > 0)
+    assert.equal(ctxOf(seeked).span, 'part'); assert.equal(ctxOf(seeked).main, false)
+    const section = run((h) => h.player.setSection(8, null))
+    assert.equal(ctxOf(section).key, 'both.part.all.timed.full')
+    assert.equal(ctxOf(run((h) => h.player.setSection(0, 8))).span, 'part')
+    assert.equal(ctxOf(run((h) => h.player.setHandFilter('left'))).key, 'left.song.all.timed.full')
+    const wait = rig(G, Player, eightBars(normalise))
+    wait.player.setMode('PRACTISE'); wait.player.play(); perform(wait)
+    assert.equal(ctxOf(wait).key, 'both.song.all.wait.full')
+    // a keyboard too short for the song: the app plays the notes you cannot reach, the run is labelled with the key count
+    const short = rig(G, Player, eightBars(normalise))
+    short.player.windowKeys = 12; short.player.load(short.song); short.player.play(); perform(short)
+    assert.equal(ctxOf(short).key, 'both.song.keys12.timed.full'); assert.equal(ctxOf(short).main, true)
+    const rightOnly = rig(G, Player, eightBars(normalise))
+    rightOnly.player.windowKeys = 12; rightOnly.player.load(rightOnly.song); rightOnly.player.setHandFilter('right'); rightOnly.player.play(); perform(rightOnly)
+    assert.equal(ctxOf(rightOnly).range, 'all', 'the right hand fits the keys, so nothing was played for you')
+  })
+
+  // ---------- bookmarks in the dialog ----------
+  const button = (h, label) => h.guided.root.all().filter((n) => n.tagName === 'BUTTON' && n.textContent === label)
+  const nameInput = (h) => h.doc.getElementById('guidedBookmarkName')
+  const markNames = (h) => text(h.guided.root, 'guided-bm-name')
+  const saveMark = (h, name) => { if (name != null) { nameInput(h).value = name; nameInput(h).dispatchEvent({ type: 'input' }) } h.doc.getElementById('guidedBookmarkSave').click() }
+  const setupOf = (p) => [p.sectionStart, p.endAt, p.handFilter, p.mode, p.rate, p.loop.on, p.loop.a, p.loop.b]
+
+  test('Save current setup suggests a name, keeps it per song and lists it with Restore and Delete', () => {
+    const h = rig(G, Player, eightBars(normalise))
+    h.guided.open()
+    assert.equal(nameInput(h).value, 'Whole song, both hands')
+    assert.equal(h.guided.root.classList.contains('hidden'), false)
+    h.player.setSection(8, 12); h.player.setHandFilter('left')
+    h.guided.close(); h.guided.open()
+    assert.equal(nameInput(h).value, 'Bars 5 to 6, left hand', 'the name follows the player when the dialog opens')
+    saveMark(h)
+    const list = h.store.get('lumi.bookmarks.Test song')
+    assert.equal(list.length, 1)
+    assert.equal(list[0].name, 'Bars 5 to 6, left hand')
+    assert.deepEqual([list[0].from, list[0].to, list[0].hand, list[0].mode, list[0].rate, list[0].sig], [8, 12, 'left', 'PLAY', 1, '40:1600'])
+    assert.deepEqual(markNames(h), ['Bars 5 to 6, left hand'])
+    assert.equal(button(h, 'Restore').length, 1); assert.equal(button(h, 'Delete').length, 1)
+    assert.equal(button(h, 'Restore')[0].getAttribute('aria-label'), 'Restore Bars 5 to 6, left hand')
+    assert.match(text(h.guided.root, 'guided-bm-msg')[0], /^Saved Bars 5 to 6, left hand/)
+    // a typed name is kept; an empty one is refused with a message
+    saveMark(h, '  My trouble spot ')
+    assert.deepEqual(markNames(h), ['Bars 5 to 6, left hand', 'My trouble spot'])
+    saveMark(h, '   ')
+    assert.match(text(h.guided.root, 'guided-bm-msg')[0], /name/)
+    assert.equal(h.store.get('lumi.bookmarks.Test song').length, 2)
+    // another song has its own list
+    h.song = eightBars(normalise, { title: 'Other song' }); h.player.load(h.song); h.guided.onSongLoaded(); h.guided.open()
+    assert.deepEqual(markNames(h), [])
+    assert.equal(h.store.get('lumi.bookmarks.Other song', null), null)
+  })
+
+  test('Restore after a guided run puts the saved setup back, does not play, and closing does not undo it', () => {
+    const h = rig(G, Player, eightBars(normalise))
+    const p = h.player
+    p.setSection(8, 12); p.setHandFilter('left'); p.setMode('PRACTISE'); p.setRate(0.8); p.setLoop(8.5, 11, true)
+    h.guided.open(); saveMark(h, 'Left hand drill')
+    const want = setupOf(p)
+    // a guided step changes everything, then finishes and shows the dialog
+    byClass(h.doc.body, 'guided-primary')[0].click()
+    perform(h)
+    assert.notDeepEqual(setupOf(p), want)
+    assert.ok(!h.guided.root.classList.contains('hidden'))
+    button(h, 'Restore')[0].click()
+    assert.deepEqual(setupOf(p), want)
+    assert.equal(p.active, false, 'restoring does not start playing')
+    assert.ok(h.guided.root.classList.contains('hidden'), 'the dialog closes')
+    assert.equal(h.doc.getElementById('app').inert, false)
+    assert.deepEqual(h.notices.at(-1), 'Restored Left hand drill')
+    assert.equal(h.exits, 0, 'the guided exit was never run, so nothing was put back')
+    h.guided.close()
+    assert.deepEqual(setupOf(p), want, 'closing afterwards does not undo it')
+    assert.equal(h.exits, 0)
+    // nothing was stored as null
+    for (const [k, v] of h.store.map) assert.notEqual(v, 'null', k)
+  })
+
+  test('an out-of-date bookmark says so and only offers Delete; deleting removes the key', () => {
+    const h = rig(G, Player, eightBars(normalise))
+    h.guided.open(); saveMark(h, 'Old setup'); saveMark(h, 'Another')
+    const edited = { ...h.song, notes: h.song.notes.slice(0, -1) }
+    h.song = edited; h.player.load(edited); h.guided.onSongLoaded(); h.guided.open()
+    assert.equal(button(h, 'Restore').length, 0)
+    assert.equal(button(h, 'Delete').length, 2)
+    assert.deepEqual(text(h.guided.root, 'guided-bm-meta'), ['This song changed since you saved this', 'This song changed since you saved this'])
+    button(h, 'Delete')[0].click()
+    assert.deepEqual(markNames(h), ['Another'])
+    assert.equal(h.doc.activeElement, nameInput(h), 'focus lands on the name field, not on the removed button')
+    button(h, 'Delete')[0].click()
+    assert.equal(h.store.map.has('lumi.bookmarks.Test song'), false, 'an empty list is removed, not stored')
+    assert.deepEqual(markNames(h), [])
+  })
+
+  test('at most 20 bookmarks per song, with a plain message', () => {
+    const h = rig(G, Player, eightBars(normalise))
+    h.guided.open()
+    for (let i = 0; i < 20; i++) saveMark(h, 'Mark ' + i)
+    assert.equal(h.store.get('lumi.bookmarks.Test song').length, 20)
+    saveMark(h, 'One too many')
+    assert.equal(h.store.get('lumi.bookmarks.Test song').length, 20)
+    assert.equal(text(h.guided.root, 'guided-bm-msg')[0], 'You can keep 20 bookmarks for a song. Delete one to save another.')
+  })
+
+  test('Tab stays inside the dialog and reaches the bookmark controls as they appear', () => {
+    const h = rig(G, Player, eightBars(normalise))
+    h.guided.open(); saveMark(h, 'One')
+    const hidden = (n) => { for (; n && n !== h.guided.root.parentNode; n = n.parentNode) if (n.classList && n.classList.contains('hidden')) return true; return false }
+    const items = h.guided.root.all().filter((n) => ['BUTTON', 'SELECT', 'INPUT'].includes(n.tagName) && !n.disabled && !hidden(n))
+    assert.ok(items.includes(nameInput(h)) && items.includes(button(h, 'Restore')[0]) && items.includes(button(h, 'Delete')[0]), 'the new controls are in the trap')
+    const last = items[items.length - 1], first = items[0]
+    last.focus()
+    const forward = h.guided.root.dispatchEvent({ type: 'keydown', key: 'Tab', target: last })
+    assert.equal(forward.defaultPrevented, true); assert.equal(h.doc.activeElement, first)
+    const back = h.guided.root.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: true, target: first })
+    assert.equal(back.defaultPrevented, true); assert.equal(h.doc.activeElement, last)
+    items[2].focus()
+    assert.equal(h.guided.root.dispatchEvent({ type: 'keydown', key: 'Tab', target: items[2] }).defaultPrevented, undefined, 'in the middle the browser moves focus')
+  })
+
+  // ---------- short session ----------
+  // a timed run that misses bars 3 and 4 and bar 7: the weak bars the session drills
+  const weakRun = (h) => {
+    h.player.setMode('PLAY'); h.player.play()
+    perform(h, { hit: (n) => !((n.start >= 4 && n.start < 8) || (n.start >= 12 && n.start < 14)) })
+  }
+  const sessionText = (h) => text(h.guided.root, 'guided-session-text')[0]
+  const planNames = (h) => text(h.guided.root, 'guided-plan-name')
+  const sessionHidden = (h) => h.doc.getElementById('guidedSession').classList.contains('hidden')
+
+  test('Short session is offered with a plan: the weakest bars, then the next step, in up to three parts', () => {
+    const h = rig(G, Player, eightBars(normalise))
+    h.guided.open()
+    assert.equal(sessionHidden(h), false, 'the next unpassed step alone is enough for a plan')
+    assert.deepEqual(planNames(h), ['Bars 1–4'])
+    h.guided.close()
+    weakRun(h)
+    h.guided.open()
+    assert.equal(sessionHidden(h), false)
+    assert.deepEqual(planNames(h), ['Bars 3–4', 'Bar 7', 'Bars 1–4'])
+    assert.match(sessionText(h), /3 parts, about \d+ minutes/)
+    assert.equal(h.store.map.has('lumi.guided.session.Test song'), false, 'nothing is stored until it starts')
+  })
+
+  test('a short session runs part by part with Next part, Try again and Stop, then ends with a summary', () => {
+    const h = rig(G, Player, eightBars(normalise))
+    weakRun(h)
+    h.guided.open()
+    button(h, 'Start short session')[0].click()
+    assert.deepEqual(h.begun[0], { from: 4, to: 8, hand: 'both', mode: 'PRACTISE', rate: 1 })
+    assert.deepEqual(h.store.get('lumi.guided.session.Test song').index, 0)
+    assert.ok(h.guided.root.classList.contains('hidden'), 'the dialog steps aside while you play')
+    perform(h)
+    assert.deepEqual(h.finished.at(-1), true)
+    assert.match(sessionText(h), /^Part 1 of 3 done: Bars 3–4/)
+    assert.equal(h.store.get('lumi.guided.session.Test song').index, 1, 'a finished part moves the resume point on')
+    assert.deepEqual([button(h, 'Next part').length, button(h, 'Try this part again').length, button(h, 'Stop session').length], [1, 1, 1])
+    button(h, 'Try this part again')[0].click()
+    assert.deepEqual(h.begun[1], h.begun[0]); assert.equal(h.store.get('lumi.guided.session.Test song').index, 0)
+    perform(h)
+    button(h, 'Next part')[0].click()
+    assert.deepEqual(h.begun[2], { from: 12, to: 14, hand: 'both', mode: 'PRACTISE', rate: 1 })
+    perform(h)
+    assert.match(sessionText(h), /^Part 2 of 3 done: Bar 7/)
+    button(h, 'Next part')[0].click()
+    assert.deepEqual(h.begun[3], { from: 0, to: 8, hand: 'right', mode: 'PRACTISE', rate: 1 }, 'the last part is the next unpassed guided step')
+    perform(h)
+    assert.equal(h.store.get('lumi.guided.progress.Test song')['1-4']['right.PRACTISE.100'].passed, true, 'a step part counts as a guided step')
+    assert.match(sessionText(h), /^Short session done: 3 parts practised/)
+    assert.deepEqual(planNames(h), ['Bars 3–4', 'Bar 7', 'Bars 1–4'])
+    assert.equal(h.store.map.has('lumi.guided.session.Test song'), false, 'a finished session is removed, not stored as null')
+    assert.equal(button(h, 'Next part').length, 0)
+    // Stop in the middle removes it too
+    h.guided.close()
+    weakRun(h)
+    h.guided.open(); button(h, 'Start short session')[0].click(); perform(h)
+    assert.ok(h.store.map.has('lumi.guided.session.Test song'))
+    button(h, 'Stop session')[0].click()
+    assert.equal(h.store.map.has('lumi.guided.session.Test song'), false)
+    for (const [k, v] of h.store.map) assert.notEqual(v, 'null', k)
+  })
+
+  test('a short session left part way can be resumed within 24 hours, not after, not for an edited song', () => {
+    const make = () => {
+      const h = rig(G, Player, eightBars(normalise))
+      weakRun(h)
+      h.guided.open(); button(h, 'Start short session')[0].click(); perform(h)
+      h.guided.close()
+      return h
+    }
+    const h = make()
+    assert.equal(h.store.get('lumi.guided.session.Test song').index, 1)
+    h.guided.open()
+    assert.deepEqual(button(h, 'Start short session').length, 0)
+    assert.match(sessionText(h), /Part 2 of 3 is next/)
+    button(h, 'Resume short session, part 2 of 3')[0].click()
+    assert.deepEqual(h.begun.at(-1), { from: 12, to: 14, hand: 'both', mode: 'PRACTISE', rate: 1 })
+    perform(h)
+    assert.match(sessionText(h), /^Part 2 of 3 done/)
+    // resuming also survives leaving the song and coming back
+    const back = make()
+    const saved = back.store.get('lumi.guided.session.Test song')
+    back.song = eightBars(normalise, { title: 'Other' }); back.player.load(back.song); back.guided.onSongLoaded()
+    assert.deepEqual(back.store.get('lumi.guided.session.Test song'), saved, 'another song leaves it alone')
+    back.song = eightBars(normalise); back.player.load(back.song); back.guided.onSongLoaded(); back.guided.open()
+    assert.equal(button(back, 'Resume short session, part 2 of 3').length, 1)
+    // expired
+    const old = make()
+    old.store.set('lumi.guided.session.Test song', { ...old.store.get('lumi.guided.session.Test song'), at: Date.now() - 25 * 3600 * 1000 })
+    old.guided.open()
+    assert.equal(old.store.map.has('lumi.guided.session.Test song'), false, 'an expired session is removed')
+    assert.equal(button(old, 'Start short session').length, 1, 'and the plan is offered again')
+    // the song was edited
+    const edited = make()
+    edited.song = { ...edited.song, notes: edited.song.notes.slice(0, -1) }; edited.player.load(edited.song); edited.guided.onSongLoaded(); edited.guided.open()
+    assert.equal(edited.store.map.has('lumi.guided.session.Test song'), false)
+    assert.equal(button(edited, 'Resume short session, part 2 of 3').length, 0)
+    // Discard
+    const d = make(); d.guided.open(); button(d, 'Discard it')[0].click()
+    assert.equal(d.store.map.has('lumi.guided.session.Test song'), false)
+    // a damaged value is dropped
+    const bad = make(); bad.store.set('lumi.guided.session.Test song', { items: 5 }); bad.guided.open()
+    assert.equal(bad.store.map.has('lumi.guided.session.Test song'), false)
+  })
+
+  test('with nothing weak and every step passed there is no short session to offer', () => {
+    const h = rig(G, Player, eightBars(normalise))
+    const all = {}
+    for (const s of G.buildCourse(h.song).sections) all[s.key] = Object.fromEntries(G.stepsFor(s, { mode: 'wait', hand: 'both', rate: 1 }).map((x) => [x.id, { passed: true, best: 1, tries: 1 }]))
+    h.store.set('lumi.guided.progress.Test song', all)
+    h.guided.open()
+    assert.equal(sessionHidden(h), true)
+  })
+
+  // ---------- review fixes: Tab from outside the list, focus with nothing enabled, stale short sessions ----------
+  test('Tab from outside the controls goes in at the first or last control instead of leaving the dialog', () => {
+    const h = rig(G, Player, eightBars(normalise))
+    h.guided.open()
+    h.doc.activeElement = h.doc.body
+    const items = h.guided.root.all().filter((n) => ['BUTTON', 'SELECT', 'INPUT'].includes(n.tagName) && !n.disabled && !n.classList.contains('hidden'))
+    const forward = h.guided.root.dispatchEvent({ type: 'keydown', key: 'Tab', target: h.doc.body })
+    assert.equal(forward.defaultPrevented, true)
+    assert.ok(h.guided.root.contains(h.doc.activeElement), 'focus is back inside the dialog')
+    assert.equal(h.doc.activeElement, items[0])
+    h.doc.activeElement = h.doc.body
+    const back = h.guided.root.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: true, target: h.doc.body })
+    assert.equal(back.defaultPrevented, true)
+    assert.ok(h.guided.root.contains(h.doc.activeElement) && h.doc.activeElement !== items[0])
+  })
+
+  test('with nothing else enabled, discarding a stored session leaves focus on the Close button', () => {
+    const h = rig(G, Player, eightBars(normalise))
+    h.store.set('lumi.guided.hand', 'left')
+    h.player.windowKeys = 5; h.player._parts = null; h.player.windowStart = 60   // the left hand's note is off the keys: no step to play
+    h.guided.onSongLoaded()
+    const step = { kind: 'step', label: 'Bars 1–4', hand: 'left', mode: 'PRACTISE', rate: 1, from: 0, to: 8, id: 'left.PRACTISE.100', sectionKey: '1-4' }
+    h.store.set('lumi.guided.session.Test song', { items: [step], index: 0, sig: '40:1600', at: Date.now() })
+    h.guided.open()
+    assert.equal(button(h, 'Discard it').length, 1, 'a step-only session is kept')
+    assert.equal(h.guided.root.all().find((n) => n.classList.contains('guided-primary') || n.textContent === 'Nothing to practise').disabled, true, 'the main button has nothing to start')
+    button(h, 'Discard it')[0].focus()   // the button the person pressed holds focus, then it goes away
+    button(h, 'Discard it')[0].click()
+    const items = h.guided.root.all().filter((n) => n.tagName === 'BUTTON' && !n.disabled && !n.classList.contains('hidden'))
+    assert.ok(h.guided.root.contains(h.doc.activeElement), 'focus stays in the dialog: ' + (h.doc.activeElement && h.doc.activeElement.tagName))
+    assert.notEqual(h.doc.activeElement, h.doc.body)
+    assert.ok(items.includes(h.doc.activeElement))
+    assert.ok(h.doc.activeElement.classList.contains('guided-close'), 'the Close button, the one control left')
+  })
+
+  test('a stored short session loses the drills whose bars are no longer weak, and goes when nothing is left', () => {
+    const drills = [
+      { kind: 'drill', label: 'Bars 3–4', hand: 'left', mode: 'PRACTISE', rate: 1, from: 4, to: 8, id: 'drill' },
+      { kind: 'drill', label: 'Bar 7', hand: 'left', mode: 'PRACTISE', rate: 1, from: 12, to: 14, id: 'drill' }
+    ]
+    const make = (weak, items = drills, index = 0) => {
+      const h = rig(G, Player, eightBars(normalise))
+      h.store.set('lumi.guided.weak.Test song', weak)
+      h.store.set('lumi.guided.session.Test song', { items, index, sig: '40:1600', at: Date.now() })
+      h.guided.open()
+      return h
+    }
+    // both bars still weak: untouched
+    let h = make({ 2: 3, 6: 2 })
+    assert.equal(h.store.get('lumi.guided.session.Test song').items.length, 2)
+    // bar 7 was cleared: its drill goes, bars 3-4 stay
+    h = make({ 2: 3 })
+    assert.deepEqual(h.store.get('lumi.guided.session.Test song').items.map((i) => i.label), ['Bars 3–4'])
+    // nothing weak any more: the whole session is dropped (removed, not stored as null)
+    h = make({})
+    assert.equal(h.store.map.has('lumi.guided.session.Test song'), false)
+    assert.equal(button(h, 'Resume short session, part 1 of 2').length, 0)
+    // parts already done stay in the list; a guided step is never dropped
+    const step = { kind: 'step', label: 'Bars 1–4', hand: 'right', mode: 'PLAY', rate: 0.6, from: 0, to: 8, id: 'right.PLAY.60', sectionKey: '1-4' }
+    h = make({}, [...drills, step], 1)
+    const kept = h.store.get('lumi.guided.session.Test song')
+    assert.deepEqual(kept.items.map((i) => i.label), ['Bars 3–4', 'Bars 1–4'])
+    assert.equal(kept.index, 1)
   })
 
   let failed = 0

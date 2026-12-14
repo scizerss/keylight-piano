@@ -69,13 +69,14 @@ const { pathToFileURL } = require('node:url')
   // Play through a song in Wait mode, then read its rating the way the Songs tile does.
   const { Player } = await import('../renderer/player.js')
   const { coverScoreFile } = await import('../renderer/importer.js')
+  const { contextOf, recordContext, legacyFloor, bestInfo } = await import('../renderer/practice-bests.js')
   const progress = new Map()
   const noop = () => {}
   // the Studio look shows three stars: app.js takes starSlots and starsShown from studio-copy.js, which reads the class studio on <html>
   const copy = await import(pathToFileURL(path.join(__dirname, '..', 'renderer/studio-copy.js')).href)
   const inStudio = (fn) => (...args) => { globalThis.document = { documentElement: { classList: { contains: (c) => c === 'studio' } } }; try { return fn(...args) } finally { delete globalThis.document } }
   const finishCtx = vm.createContext({
-    IS_IOS: true, starSlots: inStudio(copy.starSlots), starsShown: inStudio(copy.starsShown), HAS_COVERS: true, coverScoreFile,
+    IS_IOS: true, contextOf, recordContext, legacyFloor, bestInfo, starSlots: inStudio(copy.starSlots), starsShown: inStudio(copy.starsShown), HAS_COVERS: true, coverScoreFile,
     store: { get: (key, fallback) => progress.get(key) ?? fallback, set: (key, value) => progress.set(key, value) },
     stopBacking: noop, lyricsEditor: { isOpen: () => false }, guided: { onFinish: () => false },
     keysStayAt: () => null, noteHandGuideRun: noop, markCalm: noop,
@@ -123,6 +124,78 @@ const { pathToFileURL } = require('node:url')
   finishCtx.onFinish({ ...result })
   assert.equal(finishCtx.bestFor(cover.file), 5, 'an imported cover keeps stars for its arrangement')
   assert.equal(progress.has('lumi.best.' + cover.file), false, 'cover stars use the arrangement key')
+  // context bests (practice-bests.js): only a whole-song, both-hands, full-speed run sets the main best; every other run is kept by itself
+  finishCtx.song = waitSong
+  progress.clear()
+  // The earlier Wait run finished at the end of the song. Start a fresh attempt before picking a hand.
+  player.restart(false)
+  player.setHandFilter('left')
+  const leftRun = { ...result, mode: 'PLAY', overallAccuracy: 0.9, starRating: 4, totalNotes: 2, skipped: 0 }
+  finishCtx.onFinish(leftRun)
+  assert.deepEqual(Object.keys(progress.get('lumi.bestctx.' + waitSong.file)), ['left.song.all.timed.full'])
+  assert.equal(progress.has('lumi.best.' + waitSong.file) || progress.has('lumi.bestacc.' + waitSong.file), false, 'a one-hand run never sets the song best')
+  assert.equal(leftRun.newBest, false)
+  player.setHandFilter('both')
+  const mainRun = { ...result, mode: 'PLAY', overallAccuracy: 0.8, starRating: 2, totalNotes: 2, skipped: 0 }
+  finishCtx.onFinish(mainRun)
+  assert.equal(progress.get('lumi.best.' + waitSong.file), 2); assert.equal(progress.get('lumi.bestacc.' + waitSong.file), 80)
+  assert.equal(mainRun.bestInfo.label, 'Your best')
+  const betterRun = { ...mainRun, overallAccuracy: 0.92, starRating: 4 }
+  finishCtx.onFinish(betterRun)
+  assert.deepEqual([betterRun.newBest, betterRun.bestBefore, progress.get('lumi.bestacc.' + waitSong.file)], [true, 80, 92])
+  const worseRun = { ...mainRun, overallAccuracy: 0.5, starRating: 1 }
+  finishCtx.onFinish(worseRun)
+  assert.deepEqual([worseRun.newBest, worseRun.bestBefore, progress.get('lumi.bestacc.' + waitSong.file), progress.get('lumi.best.' + waitSong.file)], [false, 92, 92, 4], 'a worse run never lowers the best')
+  player.setSection(0, 0.5)
+  const partRun = { ...mainRun, overallAccuracy: 0.99, starRating: 5 }
+  finishCtx.onFinish(partRun)
+  assert.equal(progress.get('lumi.bestacc.' + waitSong.file), 92, 'a part never beats the whole-song best')
+  assert.equal(progress.get('lumi.best.' + waitSong.file), 4)
+  assert.equal(partRun.newBest, false); assert.equal(partRun.bestInfo.label, 'Section best')
+  assert.ok(progress.get('lumi.bestctx.' + waitSong.file)['both.part.all.timed.full'])
+  player.setSection(0, null)
+  // a song played before context bests existed: its old best stands for the all-keys whole-song context
+  const timed = { ...mainRun, totalNotes: 2, skipped: 0 }
+  progress.clear()
+  progress.set('lumi.best.' + waitSong.file, 4); progress.set('lumi.bestacc.' + waitSong.file, 92)
+  const legacyRun = { ...timed, overallAccuracy: 0.8, starRating: 2 }
+  finishCtx.onFinish(legacyRun)
+  assert.deepEqual([legacyRun.bestBefore, legacyRun.newBest, legacyRun.bestInfo.label], [92, false, 'Your best'], 'the old best is the one to beat')
+  assert.equal(progress.get('lumi.bestctx.' + waitSong.file)['both.song.all.timed.full'].acc, 92, 'and it moves into the context')
+  const beatLegacy = { ...timed, overallAccuracy: 0.95, starRating: 5 }
+  finishCtx.onFinish(beatLegacy)
+  assert.deepEqual([beatLegacy.bestBefore, beatLegacy.newBest, progress.get('lumi.bestacc.' + waitSong.file)], [92, true, 95])
+  // a short keyboard earns the song's main best, but a later all-keys run is not told about it
+  progress.clear()
+  const keys0 = { start: player.windowStart, count: player.windowKeys, parts: player._parts }
+  player._parts = null; player.windowStart = firstNote.pitch + 12; player.windowKeys = 12
+  const shortRun = { ...timed, overallAccuracy: 0.95, starRating: 4 }
+  finishCtx.onFinish(shortRun)
+  assert.deepEqual(Object.keys(progress.get('lumi.bestctx.' + waitSong.file)), ['both.song.keys12.timed.full'])
+  assert.deepEqual([progress.get('lumi.best.' + waitSong.file), progress.get('lumi.bestacc.' + waitSong.file)], [4, 95], 'a short keyboard keeps its credit for the stars')
+  player._parts = keys0.parts; player.windowStart = keys0.start; player.windowKeys = keys0.count
+  const allKeysRun = { ...timed, overallAccuracy: 0.8, starRating: 2 }
+  finishCtx.onFinish(allKeysRun)
+  assert.deepEqual([allKeysRun.bestBefore, allKeysRun.newBest, allKeysRun.bestInfo.prev], [0, false, 0], 'the 12-key run is not the best to beat')
+  assert.equal(progress.get('lumi.bestacc.' + waitSong.file), 95, 'the main best stays')
+  assert.equal(progress.get('lumi.bestctx.' + waitSong.file)['both.song.all.timed.full'].acc, 80)
+  // a loop that wrapped and was switched off before the end is a part of the song, not a whole-song best
+  progress.clear()
+  player.loopIteration = 2
+  const wrapped = { ...timed, overallAccuracy: 0.99, starRating: 5 }
+  finishCtx.onFinish(wrapped)
+  assert.deepEqual(Object.keys(progress.get('lumi.bestctx.' + waitSong.file)), ['both.part.all.timed.full'])
+  assert.equal(progress.has('lumi.best.' + waitSong.file) || progress.has('lumi.bestacc.' + waitSong.file), false)
+  player.loopIteration = 0
+  progress.clear()
+  player.load(waitSong)
+  player.setHandFilter('left')
+  player.seek(0.5)
+  player.setHandFilter('both')
+  finishCtx.onFinish({ ...leftRun })
+  assert.ok(progress.get('lumi.bestctx.' + waitSong.file)['both.part.all.timed.full'], 'switching hands during an attempt earns a partial best')
+  assert.equal(progress.has('lumi.best.' + waitSong.file), false, 'a mixed attempt cannot set the song best')
+  player.restart(false)
   console.log('song ratings OK: Wait saves stars for Songs, Watch and lesson practice leave them empty')
   console.log('library-tiles OK')
 })().catch((e) => { console.error('library-tiles FAIL:', e.message); process.exit(1) })

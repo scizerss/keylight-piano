@@ -14,7 +14,7 @@ const { createMaintenance } = require('./renderer/maintenance-host.cjs')
 
 // Under plain Node (scripts/test-watchdog.js) this file only lends out the blocksd
 // watchdog for testing: Electron, and with it the app, loads only under Electron.
-const { app, BrowserWindow, session, nativeTheme, screen, shell, ipcMain, protocol } = process.versions.electron ? require('electron') : {}
+const { app, BrowserWindow, session, nativeTheme, screen, shell, ipcMain, protocol, dialog } = process.versions.electron ? require('electron') : {}
 
 const ROOT = path.join(__dirname, 'renderer')
 // A tester build names itself in package.json ("keylightBuild": { title, profile, port }) and
@@ -392,88 +392,165 @@ function isTakeDownload(filename, url, origin = appScheme.APP_ORIGIN) {
 
 const takeDir = () => process.env.LUMI_REC_DIR || path.join(app.getPath('videos'), 'Keylight')
 
+// Takes: the two files of a take (video and JSON) share one name, and the page is told how each one
+// ended ('take:file' { stem, ext, state: 'completed' | 'failed', bytes, reason? }), so it only says "Take saved"
+// when it is true and can try a failed file again. A file that did not finish, came out empty or is not the
+// size the download said it would be is deleted. A take keeps its entry (so a retry writes the same names)
+// until both of its files are saved.
+//
 // LUMI_REC_QUIT=1 (scripts/record-clip.sh): quit once a take's video and JSON have both
-// finished saving (or failed). Returns { finished(), saving(), idle(since, files, ms) }: idle
-// resolves once `files` take files have finished since finished() read `since`, and
-// none is still saving, or after ms.
-function handleTakeDownloads(origin) {
-  const takes = new Map()   // stem -> { suffix, video, json }: a take's two files keep one name
-  let saving = 0, finished = 0
+// finished saving (or failed). Returns { finished(), failed(), saving(), idle(since, files, ms) }: idle
+// resolves { done, failed } once `files` take files have finished since finished() read `since`, and
+// none is still saving (done), or after ms; failed counts the files that failed in that time.
+const MAX_TAKE_ENTRIES = 20
+const takeFileSettled = (v) => v === 'completed' || v === 'failed'
+function createTakeTracker({ origin, dir = takeDir, fsApi = fs, log: say = log, quitWhenDone = () => {} } = {}) {
+  const takes = new Map()   // stem -> { suffix, video, json }: a take's two files keep one name; each is 'saving' | 'completed' | 'failed'
+  let saving = 0, finished = 0, failed = 0
   const waiters = new Set()
   const wake = () => { for (const w of waiters) w() }
-  session.defaultSession.on('will-download', (_e, item) => {
-    const name = item.getFilename()
-    if (!isTakeDownload(name, item.getURL(), origin)) return
-    const [, stem, ext] = name.match(TAKE_FILE)
-    const dir = takeDir()
+  const entryFor = (stem, folder) => {
     let entry = takes.get(stem)
     if (!entry) {
       // an older take of the same name in that folder is never overwritten
       let suffix = ''
-      for (let n = 2; ['mp4', 'webm', 'json'].some((x) => fs.existsSync(path.join(dir, `${stem}${suffix}.${x}`))); n++) suffix = '-' + n
+      for (let n = 2; ['mp4', 'webm', 'json'].some((x) => fsApi.existsSync(path.join(folder, `${stem}${suffix}.${x}`))); n++) suffix = '-' + n
       entry = { suffix, video: null, json: null }
       takes.set(stem, entry)
+      if (takes.size > MAX_TAKE_ENTRIES) takes.delete(takes.keys().next().value)   // a take nobody retries
     }
-    const file = path.join(dir, `${stem}${entry.suffix}.${ext}`)
-    try { fs.mkdirSync(dir, { recursive: true }) } catch (e) { log('[take] cannot make ' + dir + ': ' + e.message) }
-    item.setSavePath(file)
-    saving++
-    item.once('done', (_ev, state) => {
-      if (state === 'completed') log('[take] saved ' + file + ' (' + (item.getReceivedBytes() / 1e6).toFixed(2) + ' MB)')
-      else log('[take] failed to save ' + file + ': ' + state)
-      saving--
-      finished++
-      entry[ext === 'json' ? 'json' : 'video'] = state
-      if (entry.video && entry.json) {
-        takes.delete(stem)
-        if (process.env.LUMI_REC_QUIT === '1') { log('[take] both files of ' + stem + ' are done: quitting (LUMI_REC_QUIT)'); setTimeout(() => app.quit(), 200) }
-      }
-      wake()
-    })
-  })
+    return entry
+  }
   return {
+    // a download of this page; wc is the page that asked for it. Returns false when it is not a take.
+    handle(item, wc) {
+      const name = item.getFilename()
+      if (!isTakeDownload(name, item.getURL(), origin)) return false
+      const [, stem, ext] = name.match(TAKE_FILE)
+      const folder = dir()
+      const entry = entryFor(stem, folder)
+      const slot = ext === 'json' ? 'json' : 'video'
+      const file = path.join(folder, `${stem}${entry.suffix}.${ext}`)
+      try { fsApi.mkdirSync(folder, { recursive: true }) } catch (e) { say('[take] cannot make ' + folder + ': ' + e.message) }
+      item.setSavePath(file)
+      entry[slot] = 'saving'
+      saving++
+      item.once('done', (_ev, state) => {
+        let ok = state === 'completed'
+        let reason = ok ? '' : String(state)
+        let bytes = 0
+        if (ok) {
+          try { bytes = fsApi.statSync(file).size } catch (_e) { bytes = 0 }
+          const total = Number(item.getTotalBytes())
+          if (!(bytes > 0)) { ok = false; reason = 'empty' }
+          else if (total > 0 && bytes !== total) { ok = false; reason = 'size' }   // only when the download knew its size
+        }
+        if (ok) say('[take] saved ' + file + ' (' + (bytes / 1e6).toFixed(2) + ' MB)')
+        else {
+          say('[take] failed to save ' + file + ': ' + reason)
+          try { fsApi.rmSync(file, { force: true }) } catch (_e) { /* nothing left to remove */ }
+          failed++
+        }
+        saving--
+        finished++
+        entry[slot] = ok ? 'completed' : 'failed'
+        try { if (wc && !(wc.isDestroyed && wc.isDestroyed())) wc.send('take:file', { stem, ext, state: ok ? 'completed' : 'failed', bytes, ...(ok ? {} : { reason }) }) } catch (_e) { /* the page is gone */ }
+        if (entry.video === 'completed' && entry.json === 'completed') takes.delete(stem)   // a failed file keeps its entry for a retry
+        if (takeFileSettled(entry.video) && takeFileSettled(entry.json)) quitWhenDone(stem)
+        wake()
+      })
+      return true
+    },
+    entries: () => new Map([...takes].map(([k, v]) => [k, { ...v }])),
+    // takes with a file that failed and was not saved since
+    unsaved: () => [...takes.values()].filter((e) => e.video === 'failed' || e.json === 'failed').length,
     finished: () => finished,
+    failed: () => failed,
     saving: () => saving,
     idle: (since, files, ms) => new Promise((resolve) => {
       const target = since + files
+      const failedAtStart = failed
       const check = () => { if (finished >= target && saving === 0) done() }
       const timer = setTimeout(() => done(), ms)
-      function done() { clearTimeout(timer); waiters.delete(check); resolve(finished >= target && saving === 0) }
+      function done() { clearTimeout(timer); waiters.delete(check); resolve({ done: finished >= target && saving === 0, failed: failed - failedAtStart }) }
       waiters.add(check)
       check()
     })
   }
 }
 
+function handleTakeDownloads(origin) {
+  const tracker = createTakeTracker({
+    origin,
+    quitWhenDone: (stem) => {
+      if (process.env.LUMI_REC_QUIT === '1') { log('[take] both files of ' + stem + ' are done: quitting (LUMI_REC_QUIT)'); setTimeout(() => app.quit(), 200) }
+    }
+  })
+  session.defaultSession.on('will-download', (_e, item, wc) => { tracker.handle(item, wc) })
+  return tracker
+}
+
 // A take still recording when the window closes (Cmd+Q, the close button) is saved
 // before the app goes: the page stops it and downloads it (window.keylightSaveTake,
-// renderer/app.js) and the close waits for those files, at most a minute. A page
-// that does not say within 2 s whether it has a take is closed anyway.
+// renderer/app.js) and the close waits until the files are saved. A page that does not say
+// within 2 s whether it has a take is closed anyway. If a take still could not be saved the
+// player is asked whether to quit anyway; Stay keeps the window open and closing works again later.
 function saveTakeOnClose(win, takes) {
-  let asked = false
-  let allowClose = false
   const page = async (code, ms, fallback) => {
     try { return await Promise.race([win.webContents.executeJavaScript(code, true), sleep(ms).then(() => fallback)]) } catch (_e) { return fallback }
   }
-  win.on('close', (e) => {
-    if (allowClose) return
+  const confirmQuit = async () => {
+    try {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning', buttons: ['Quit', 'Stay'], defaultId: 1, cancelId: 1,
+        message: 'A take could not be saved. Quit anyway?',
+        detail: 'Stay to try saving it again.'
+      })
+      return response === 0
+    } catch (_e) { return false }
+  }
+  win.on('close', createCloseHandler({ page, takes, confirmQuit, quit: () => app.quit() }))
+}
+
+// page(code, ms, fallback) runs code in the page; confirmQuit() resolves true to quit. Returns the 'close' handler.
+function createCloseHandler({ page, takes, confirmQuit, quit, log: say = log }) {
+  let asked = false
+  let allowClose = false
+  const busyCode = 'typeof window.keylightTakeBusy === "function" && window.keylightTakeBusy()'
+  return function onClose(e) {
+    if (allowClose) return null
     e.preventDefault()
-    if (asked) return
+    if (asked) return null
     asked = true
     const since = takes.finished()
-    ;(async () => {
-      if (await page('typeof window.keylightTakeBusy === "function" && window.keylightTakeBusy()', 2000, false)) {
-        log('[take] the window is closing: saving the take first')
-        const files = await page('window.keylightSaveTake()', 60000, 0)
-        if (files > 0 && !(await takes.idle(since, files, 60000))) log('[take] gave up waiting for the take to save')
-      } else if (takes.saving() > 0) {
-        log('[take] the window is closing: letting the last take finish saving')
-        await takes.idle(since, 0, 60000)
+    return (async () => {
+      try {
+        if (await page(busyCode, 2000, false)) {
+          say('[take] the window is closing: saving the take first')
+          const files = await page('window.keylightSaveTake()', 300000, 0)
+          // keylightSaveTake has already waited for each file's own result (take:file); only downloads still writing are waited for here
+          if (takes.saving() > 0) {
+            const r = await takes.idle(since, 0, 60000)
+            if (!(r === true || !!(r && r.done))) say('[take] gave up waiting for the take to save')
+          }
+          // Is a take still unsaved? The page is asked every time: it knows whether it still holds one (a saved or discarded take is not
+          // asked about), whatever the download counts say (a file that never started a download is not counted as failed here).
+          if (await page(busyCode, 2000, false)) {
+            say('[take] the take could not be saved: asking whether to quit')
+            if (!(await confirmQuit())) { asked = false; return false }   // Stay: closing asks again next time
+          }
+        } else if (takes.saving() > 0) {
+          say('[take] the window is closing: letting the last take finish saving')
+          await takes.idle(since, 0, 60000)
+        }
+      } catch (error) {
+        say('[take] close handling failed: ' + (error && error.message))
       }
       allowClose = true
-      app.quit()
+      quit()
+      return true
     })()
-  })
+  }
 }
 
 function numberEnv(name, fallback, min, max) {
@@ -705,6 +782,6 @@ async function openWindow() {
   })
 }
 
-module.exports = { WATCHDOG, createLedWatchdog, countDiscoveredDevices, keyboardOnUsb, discoverLedDevices, portOpen, isTakeDownload }
+module.exports = { WATCHDOG, createLedWatchdog, countDiscoveredDevices, keyboardOnUsb, discoverLedDevices, portOpen, isTakeDownload, createTakeTracker, createCloseHandler }
 
 if (app) startApp()

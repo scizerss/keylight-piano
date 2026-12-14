@@ -29,12 +29,14 @@ test('repeated Electron closes wait for the renderer save and download', async (
     win.emit('close', { preventDefault() { prevented = true } })
     return !prevented
   }
-  win.webContents = { executeJavaScript: () => (++count.requests === 1 ? busy.promise : save.promise) }
+  // the page is asked: is a take busy, save it, and (after the downloads) does it still hold an unsaved take
+  win.webContents = { executeJavaScript: () => { const n = ++count.requests; return n === 1 ? busy.promise : n === 2 ? save.promise : Promise.resolve(false) } }
   const ctx = {
     app: { quit() { count.quits++; closeAllowed = close() } },
-    win, takes: { finished: () => 2, idle: (since, files) => {
+    win, takes: { finished: () => 2, saving: () => 1, idle: (since, files) => {
+      // keylightSaveTake already waited for each file's own result: only the downloads still writing are waited for
       assert.equal(since, 2)
-      assert.equal(files, 2)
+      assert.equal(files, 0)
       count.waits++
       return download.promise
     } },
@@ -52,6 +54,8 @@ test('repeated Electron closes wait for the renderer save and download', async (
   assert.deepEqual(count, { requests: 2, waits: 1, quits: 0 })
   download.resolve(true)
   await turn()
+  await turn()
+  assert.equal(count.requests, 3, 'the page is asked once more whether a take is still unsaved')
   assert.equal(count.quits, 1)
   assert.equal(closeAllowed, true)
 })

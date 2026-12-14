@@ -1,6 +1,6 @@
 # Third-party notices
 
-Keylight for desktop is licensed under GPL-3.0-or-later (see `LICENSE`). It bundles or adapts the following.
+Keylight for desktop is Copyright (C) 2026 scizerss, licensed under GPL-3.0-or-later (see `LICENSE`, the standard licence text). It bundles or adapts the following.
 
 ## ROLILearn4All — MIT
 The SysEx config-packet encoder in `renderer/lights.js` (7-bit packing and checksum) is

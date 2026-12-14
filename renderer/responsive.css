@@ -129,3 +129,9 @@ dialog { scrollbar-color: var(--surface-3) transparent; scrollbar-width: thin; }
   .celebrate { inset: 0; overflow: hidden; }
   .cam-pip { width: min(200px, 50%); }
 }
+
+/* an unsaved desktop take (app.js syncUnsavedBar): stays until Try again saves it or Discard take drops it; sits above the toast */
+.toast.take-unsaved-bar { bottom: calc(var(--nav) + 78px); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toast.take-unsaved-bar[hidden] { display: none; }
+.toast.take-unsaved-bar .toast-action { min-height: 44px; }
+body[data-screen="play"] .toast.take-unsaved-bar { top: 140px; bottom: auto; }

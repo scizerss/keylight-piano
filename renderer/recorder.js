@@ -568,11 +568,106 @@ function download(blob, name) {
   a.click()
   a.remove()
   // the download reads the blob on its own; let go of it once that has surely finished
-  setTimeout(() => URL.revokeObjectURL(url), Math.max(60000, blob.size / 20e3))
+  const later = setTimeout(() => URL.revokeObjectURL(url), Math.max(60000, blob.size / 20e3))
+  if (later && typeof later.unref === 'function') later.unref()   // never keeps a test process (Node) alive
 }
 
-// Stop the take and save it. Resolves to { stem, video, json, blob, jsonBlob, sidecar, saved }
+// The desktop app tells the page how each file of a take ended (keylightNative.takes.onFile, main.js
+// 'take:file' { stem, ext, state: 'completed' | 'failed', bytes, reason? }). Without that (a browser, the phone
+// apps, the self-test) a download is taken as saved once it is asked for, as it always was.
+const nativeTakes = () => {
+  const n = typeof globalThis !== 'undefined' ? globalThis.keylightNative : null
+  return n && n.takes && typeof n.takes.onFile === 'function' ? n.takes : null
+}
+export const saveTimeoutMs = (bytes) => Math.max(60000, (Number(bytes) || 0) / 25e3)   // 40 MB a second, at least a minute
+
+// Download `files` ({ ext, name, blob }) of take `stem` and wait for the app to say how each ended. Resolves
+// { ok, failed: [ext], reasons: { ext: why }, timedOut }. The listener is attached before the first download, so
+// no answer can come too early to be heard; a file that has not answered by the deadline counts as failed
+// ('timeout').
+export function saveFiles(stem, files, { timeoutMs } = {}) {
+  const takes = nativeTakes()
+  if (!takes) {
+    const failed = [], reasons = {}
+    for (const f of files) {
+      try { download(f.blob, f.name) } catch (error) { failed.push(f.ext); reasons[f.ext] = 'not started: ' + (error && error.message ? error.message : 'error') }
+    }
+    return Promise.resolve({ ok: failed.length === 0, failed, reasons, timedOut: false })
+  }
+  return new Promise((resolve) => {
+    const waiting = new Map(files.map((f) => [f.ext, f]))
+    const failed = []
+    const reasons = {}
+    let off = null
+    let timer = 0
+    let timedOut = false
+    let over = false
+    const end = () => {
+      if (over) return
+      over = true
+      clearTimeout(timer)
+      if (typeof off === 'function') { try { off() } catch (_e) { /* already removed */ } }
+      resolve({ ok: failed.length === 0, failed: [...failed], reasons, timedOut })
+    }
+    const fail = (ext, why) => { if (!failed.includes(ext)) failed.push(ext); reasons[ext] = why }
+    off = takes.onFile((info) => {
+      if (over || !info || info.stem !== stem || !waiting.has(info.ext)) return
+      waiting.delete(info.ext)
+      if (info.state !== 'completed') fail(info.ext, String(info.reason || info.state || 'failed'))
+      if (!waiting.size) end()
+    })
+    timer = setTimeout(() => {
+      timedOut = true
+      for (const ext of waiting.keys()) fail(ext, 'timeout')
+      waiting.clear()
+      end()
+    }, timeoutMs || saveTimeoutMs(files.reduce((n, f) => n + (f.blob ? f.blob.size : 0), 0)))
+    for (const f of files) {           // after the listener is attached
+      try { download(f.blob, f.name) } catch (error) {
+        // only this file could not even be asked for: the others that did start are still heard
+        waiting.delete(f.ext)
+        fail(f.ext, 'not started: ' + (error && error.message ? error.message : 'error'))
+      }
+    }
+    if (!waiting.size) end()
+  })
+}
+
+// Add save tracking to a stopTake() result: result.whenSaved() -> Promise<{ ok, failed: [ext], ... }> (the
+// latest attempt), result.failed (the extensions that are not saved yet) and result.retry().
+export function trackSave(result, files) {
+  let current = null
+  result.files = files
+  result.failed = []
+  const run = (list) => {
+    current = saveFiles(result.stem, list).then((r) => {
+      const ran = new Set(list.map((f) => f.ext))
+      result.failed = result.failed.filter((e) => !ran.has(e)).concat(r.failed)
+      return { ...r, ok: result.failed.length === 0, failed: [...result.failed] }
+    })
+    return current
+  }
+  let retrying = null
+  result.whenSaved = () => current
+  // one retry at a time: a second call while one runs gets the same promise (two downloads of one file would race on its path)
+  result.retry = () => {
+    if (retrying) return retrying
+    const list = files.filter((f) => result.failed.includes(f.ext))
+    if (!list.length) return Promise.resolve({ ok: true, failed: [], reasons: {}, timedOut: false })
+    retrying = run(list).finally(() => { retrying = null })
+    return retrying
+  }
+  run(files)
+}
+
+// Save again only the files of `result` that did not make it, under the same names.
+export function retrySave(result) {
+  return result && typeof result.retry === 'function' ? result.retry() : Promise.resolve({ ok: true, failed: [], reasons: {}, timedOut: false })
+}
+
+// Stop the take and save it. Resolves to { stem, video, json, blob, jsonBlob, sidecar, saved, whenSaved }
 // (or null when nothing was recording); a second call while stopping gets the same promise.
+// result.whenSaved() resolves { ok, failed } once the app has said how each file ended.
 export function stopTake(reason = 'stop') {
   if (!take) return Promise.resolve(null)
   if (take.stopping) return take.stopping
@@ -626,14 +721,16 @@ export function stopTake(reason = 'stop') {
       const info = sidecar(t, durationSec, sync, midiOffsetMs, size)
       const json = new Blob([JSON.stringify(info, null, 1)], { type: 'application/json' })
       const video = info.file, jsonName = t.stem + '.json'
-      if (t.save && blob.size) { download(blob, video); download(json, jsonName) }
+      const saving = !!(t.save && blob.size)
+      const result = { stem: t.stem, video, json: jsonName, blob, jsonBlob: json, sidecar: info, saved: saving }
+      if (saving) trackSave(result, [{ ext: extensionFor(t.mimeType), name: video, blob }, { ext: 'json', name: jsonName, blob: json }])
+      else result.whenSaved = () => Promise.resolve({ ok: true, failed: [], reasons: {}, timedOut: false })
       t.log(`TAKE stop ${t.stem} reason=${reason} ${durationSec.toFixed(1)}s ${(blob.size / 1e6).toFixed(2)}MB midi=${t.midi.length} ` +
         `${size.width}x${size.height} firstFrame=${sync.firstFrameMs}ms late=${sync.lateMs}ms ` +
         (sync.method === 'edit list' ? `audioDelay=${sync.audioDelayMs}ms audioSkip=${sync.audioSkipSamples}` : `videoShift=${sync.videoShiftMs}ms audioShift=${sync.audioShiftMs}ms`) +
         (sync.applied ? ` durationsOff=${sync.durationsOffMs.video}/${sync.durationsOffMs.audio}ms` : ' (not lined up)') + `${t.save && blob.size ? ' saving' : ''}`)
       take = null
       emit()
-      const result = { stem: t.stem, video, json: jsonName, blob, jsonBlob: json, sidecar: info, saved: !!(t.save && blob.size) }
       if (t.onStop) { try { t.onStop(result) } catch (_e) {} }
       resolve(result)
     }

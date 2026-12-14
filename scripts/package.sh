@@ -93,6 +93,7 @@ set_string CFBundleIconFile "$NAME.icns"
 set_string CFBundleVersion "$VERSION"
 set_string CFBundleShortVersionString "$VERSION"
 set_string LSApplicationCategoryType public.app-category.music
+set_string NSHumanReadableCopyright "Copyright (C) 2026 scizerss"
 set_string NSCameraUsageDescription "Keylight uses the camera for hand tracking"
 set_string NSMicrophoneUsageDescription "Keylight records a song you play or sing so it can write out the notes. Recordings stay on this device."
 # Keylight only captures audio from the microphone.

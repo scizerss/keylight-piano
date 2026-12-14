@@ -5,7 +5,7 @@
 // deps: { audio: { audioContext, initAudio, createTrack, jamFx, click, instrumentList,
 //                  sampledPianoStatus? },
 //         lights: { show(pitches, colour), clear() } | null,
-//         store: { get(key, fallback), set(key, value) },
+//         store: { get(key, fallback), set(key, value), remove?(key) },
 //         exit(), download?(filename, bytes, mime) }
 // Returns { destroy, noteOn, noteOff, bend, press, slide, state }.
 import { createClock } from './clock.js'
@@ -15,10 +15,12 @@ import { SCALES, inScale, snap, scalePitches } from './scales.js'
 import { sessionToMidi } from './midi-export.js'
 import { DRUMS } from './drums.js'
 import {
-  createSession, drumForPitch, barsOf, BEATS_PER_BAR, DRUM_TRACK, DEFAULT_INSTRUMENTS, QUANTISE_CHOICES
+  createSession, drumForPitch, barsOf, BEATS_PER_BAR, DRUM_TRACK, DEFAULT_INSTRUMENTS, QUANTISE_CHOICES,
+  DRAFT_KEY, parseDraft, describeDraft, createDraftKeeper
 } from './session.js'
 
 const STORE_KEY = 'lumi.jam'
+const DRAFT_EVERY_MS = 2000   // a take being played is copied to storage this often
 // the lock-to-key scale lights sent to the keyboard: right-hand amber in the iPhone/iPad app (Illuminated Studio has no mint), mint elsewhere
 const lightColour = () => (typeof document !== 'undefined' && document.documentElement && document.documentElement.classList.contains('studio') ? '#ff8a3d' : '#7cf0c6')
 const KEY_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
@@ -57,7 +59,7 @@ export function mountJam(root, deps) {
   const doc = root.ownerDocument || document
   const h = makeH(doc)
   const audio = deps.audio || {}
-  const store = deps.store || { get: (_k, f) => f, set() {} }
+  const store = deps.store || { get: (_k, f) => f, set() {}, remove() {} }
   const lights = deps.lights || null
   const id = ++uid
   let alive = true
@@ -83,6 +85,13 @@ export function mountJam(root, deps) {
     dirty = false
     try { store.set(STORE_KEY, JSON.parse(session.serialise())) } catch (_e) { /* storage full or blocked: the session stays in memory */ }
   }
+
+  // An unfinished take is copied to lumi.jam.draft while it is played; the copy is offered back on the next visit.
+  let beatNow = () => 0
+  const keeper = createDraftKeeper({ session, store, beat: () => beatNow() })
+  // the page is going away (hidden, frozen, closed): save the session and the take at once
+  const persistNow = () => { flush(); keeper.write() }
+  let lastPhase = session.get().rec.phase
 
   const nowSec = () => {
     const c = audio.audioContext && audio.audioContext()
@@ -134,6 +143,7 @@ export function mountJam(root, deps) {
   let sweepTimer = 0
   let tickTimer = 0
   const currentBeat = () => (clock.running ? Math.max(0, clock.beatAt(nowSec())) : 0)
+  beatNow = currentBeat
 
   function sweep() {
     if (!alive || !pending.length) return
@@ -376,7 +386,29 @@ export function mountJam(root, deps) {
     ui.back,
     h('h1', { class: 'jam-title', id: `jam-title-${id}` }, 'Jam'),
     h('div', { class: 'jam-head-actions' }, ui.undo, ui.export, ui.new)))
-  page.append(ui.confirm, ui.problem, ui.status, ui.live)
+  /* ----- an unfinished loop saved when the app closed ----- */
+  let pendingDraft = null
+  try {
+    const raw = store.get(DRAFT_KEY, null)
+    pendingDraft = parseDraft(raw)
+    if (raw !== null && raw !== undefined && !pendingDraft) keeper.drop()   // junk is never offered
+  } catch (_e) { pendingDraft = null }
+  ui.draftText = h('p', { id: `jam-draft-text-${id}` })
+  ui.draftAsk = h('p', { id: `jam-draft-ask-${id}` })
+  // the visible words are the names (voice control says what it sees); the region and its text say what they are about
+  ui.draftKeep = btn('Keep it', 'primary jam-btn', () => keepDraft(false))
+  ui.draftDiscard = btn('Discard', 'ghost jam-btn', () => discardDraft())
+  ui.draftReplace = btn('Replace slot', 'primary jam-btn', () => keepDraft(true))
+  ui.draftBack = btn('Cancel', 'ghost jam-btn', () => { showDraftAsk(''); ui.draftKeep.focus() })
+  ui.draftReplace.setAttribute('aria-describedby', `jam-draft-ask-${id}`)
+  ui.draftRow = h('div', { class: 'jam-draft-row' }, ui.draftKeep, ui.draftDiscard)
+  ui.draftAskRow = h('div', { class: 'jam-draft-row' }, ui.draftReplace, ui.draftBack)
+  ui.draft = h('div', { class: 'jam-confirm jam-draft', role: 'region', 'aria-label': 'Unfinished loop', 'aria-describedby': ui.draftText.id },
+    ui.draftText, ui.draftAsk, ui.draftRow, ui.draftAskRow)
+  ui.draftAsk.hidden = true; ui.draftAskRow.hidden = true
+  ui.draft.hidden = !pendingDraft
+  if (pendingDraft) text(ui.draftText, `An unfinished loop was saved when Keylight closed (${describeDraft(pendingDraft, session.get().tracks)}).`)
+  page.append(ui.confirm, ui.draft, ui.problem, ui.status, ui.live)
 
   /* ----- transport ----- */
   ui.play = btn('Play', 'primary jam-play', () => (clock.running ? stop() : play()), 'Play')
@@ -648,6 +680,41 @@ export function mountJam(root, deps) {
     }
   }
 
+  // A take ended: its copy goes. A draft from an earlier run that the player has not decided about yet is put back, so recording
+  // something new never loses it.
+  function clearOwnDraft() {
+    keeper.clear()
+    if (pendingDraft) { try { store.set(DRAFT_KEY, pendingDraft) } catch (_e) { /* storage blocked: the banner still offers it now */ } }
+  }
+  function showDraftAsk(message) {
+    ui.draftAsk.hidden = ui.draftAskRow.hidden = !message
+    ui.draftRow.hidden = !!message
+    text(ui.draftAsk, message)
+    if (message) text(ui.live, message)   // a region that was hidden a moment ago is often not read: the live region says it
+  }
+  function closeDraftBanner() {
+    pendingDraft = null
+    keeper.drop()
+    showDraftAsk('')
+    ui.draft.hidden = true
+    ui.play.focus()
+  }
+  function keepDraft(replace) {
+    if (!pendingDraft) return
+    const r = session.keepDraft(pendingDraft, { replace })
+    if (r.ok) { flush(); closeDraftBanner(); return }
+    if (r.why === 'full') {
+      const t = session.get().tracks[pendingDraft.track]
+      showDraftAsk(`Every slot on ${t.name} has a loop. Replace slot ${pendingDraft.slot + 1}? You can undo this.`)
+      ui.draftReplace.focus()
+    } else if (r.why === 'busy') say('Finish the recording first, then keep the unfinished loop')
+    else { say('The unfinished loop could not be used'); closeDraftBanner() }
+  }
+  function discardDraft() {
+    closeDraftBanner()
+    say('Unfinished loop discarded')
+  }
+
   function askNew() { ui.confirm.hidden = false; ui.keep.focus() }
   function doNew() {
     ui.confirm.hidden = true
@@ -845,8 +912,18 @@ export function mountJam(root, deps) {
     dirty = true
     if (saveTimer) { clearTimeout(saveTimer); timers.delete(saveTimer) }
     saveTimer = later(() => { saveTimer = 0; flush() }, 500)
+    // the take ended (committed, closing into its slot, or cancelled): the session is saved first, then the copy goes
+    const phase = st.rec.phase
+    if ((lastPhase === 'recording' || lastPhase === 'stopping') && phase !== 'recording' && phase !== 'stopping') { flush(); clearOwnDraft() }
+    lastPhase = phase
     render(st)
   })
+
+  // a take being played is copied every 2 s; hiding, freezing or closing the page saves everything at once
+  const draftTimer = setInterval(() => { if (alive) keeper.write() }, DRAFT_EVERY_MS)
+  listen(doc, 'visibilitychange', () => { if (doc.visibilityState === 'hidden' || doc.hidden) persistNow() })
+  listen(doc, 'freeze', persistNow)
+  if (doc.defaultView) listen(doc.defaultView, 'pagehide', persistNow)
 
   buildGrid(16)
   buildKeyboard()
@@ -866,7 +943,7 @@ export function mountJam(root, deps) {
     clock.stop()
     unWindow()
     unsubscribe()
-    clearInterval(sweepTimer); clearInterval(tickTimer)
+    clearInterval(sweepTimer); clearInterval(tickTimer); clearInterval(draftTimer)
     for (const t of timers) clearTimeout(t)
     timers.clear()
     pending = []
@@ -878,7 +955,9 @@ export function mountJam(root, deps) {
     }
     tracks = []
     if (lights) { try { lights.clear() } catch (_e) { /* no keyboard attached */ } }
+    // stop() above has put a running take into its slot; the session is saved before its copy is removed
     flush()
+    clearOwnDraft()
     for (const fn of cleanups.splice(0)) fn()
     root.replaceChildren()
   }

@@ -67,6 +67,18 @@ async function main() {
   assert.throws(() => output.send([0x90, 1, 1]), { name: 'InvalidStateError' })
   globalThis.__keylightNativeReceive({ kind: 'ports', ports })
   assert.equal(access.inputs.get(ports[0].id).state, 'connected')
+  const reconnected = access.inputs.get(ports[0].id)
+  respond = () => { throw new Error('Could not open the MIDI input') }
+  const beforeOpen = log.length
+  const opens = [reconnected.open(), reconnected.open()]
+  assert.equal(reconnected.connection, 'closed', 'an open request alone does not mark the port open')
+  const results = await Promise.allSettled(opens)
+  assert.ok(results.every((result) => result.status === 'rejected'))
+  assert.equal(log.length - beforeOpen, 1, 'concurrent opens send one request')
+  assert.equal(reconnected.connection, 'closed')
+  respond = () => true
+  await reconnected.open()
+  assert.equal(reconnected.connection, 'open', 'retry can succeed after the host rejects an open')
   // events of other bridge consumers (audio) are ignored by the MIDI adapter and reach subscribers
   const heard = []
   const stop = ios.onNativeEvent((event) => heard.push(event.kind))
@@ -76,6 +88,62 @@ async function main() {
   assert.equal(await ios.pairBluetooth(), true); assert.equal(log.at(-1).op, 'blePair')
   console.error = realError
   console.log('iOS MIDI: shared adapter, request shapes, stream parsing, send validation, errors, hotplug and pairing passed')
+}
+
+async function selection() {
+  const fs = require('node:fs')
+  const vm = require('node:vm')
+  const source = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8')
+  const bound = [], failures = [], notices = []
+  let complete, fail, opens = 0
+  const port = {
+    name: 'Piano', connection: 'closed',
+    open() {
+      opens++
+      return new Promise((resolve, reject) => {
+        complete = () => { port.connection = 'open'; resolve() }
+        fail = reject
+      })
+    }
+  }
+  let selected = port
+  const context = vm.createContext({
+    midi: { inputs: new Map(), outputs: new Map() }, midiInput: null, midiInput2: null,
+    performanceControls: null, settings: { kbPort: '', kbChoice: '' }, normalizeChoice: (c) => c || '', IS_IOS: true, IS_WIN: false, IS_NATIVE_HOST: true,
+    pickPorts: () => ({ input: selected, output: null }),
+    partyBound: () => false, syncPartyLights() {},   // key-light keyboards (party-lights.js): not in play here
+    applyMidiPorts: ({ input }) => { context.midiInput = input; bound.push(input?.name) },
+    recordDiagnosticFailure: (...args) => failures.push(args), status: (...args) => notices.push(args)
+  })
+  vm.runInContext(source.slice(source.indexOf('const rowPorts = '), source.indexOf('let freeplay = ')), context)
+  vm.runInContext(source.slice(source.indexOf('let midiState ='), source.indexOf('function applyMidiPorts(')), context)
+  const state = () => context.midiConnectionStatus()
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+  context.bindMidiPorts()
+  assert.equal(state(), 'Connecting...')
+  assert.equal(context.midiInput, null)
+  context.bindMidiPorts()
+  assert.equal(opens, 1, 'statechange during open does not start another attempt')
+  fail(new Error('Native open failed'))
+  await settle()
+  assert.equal(state(), 'Could not connect to Piano. Try again.')
+  assert.equal(failures[0][1], 'Open Piano')
+  context.bindMidiPorts()
+  assert.equal(opens, 1, 'unrelated statechange does not retry a failed open')
+  notices[0][1].run()
+  assert.equal(state(), 'Connecting...')
+  complete()
+  await settle()
+  assert.equal(state(), 'Keyboard connected')
+  assert.deepEqual(bound, [undefined, undefined, undefined, 'Piano'])
+
+  port.connection = 'closed'
+  context.bindMidiPorts()
+  selected = null
+  context.bindMidiPorts()
+  complete()
+  await settle()
+  assert.equal(context.midiInput, null, 'a late acknowledgement cannot bind a disconnected selection')
 }
 
 async function exports() {
@@ -123,6 +191,46 @@ async function pairing() {
   console.log('iOS pairing: button asks the host for the system sheet and reports a busy screen')
 }
 
+// The Bluetooth keyboard API (ios-ble.js) against a fake iOS host: request shapes, event checking, the connect-screen handoff.
+async function ble() {
+  const b = await load('ios-ble.js')
+  assert.equal(b.bleAvailable(), false, 'not the iOS host without webkit message handlers')
+  globalThis.webkit = { messageHandlers: { keylight: {} } }
+  assert.equal(b.bleAvailable(), true)
+  const id = '6F1C2A3B-4D5E-4F60-8172-93A4B5C6D7E8'
+  respond = (message) => (message.op === 'bleConnect' ? message.device === id : message.op === 'bleList' ? { bluetooth: 'on', devices: [{ id, name: 'LUMI Keys 1', rssi: -60, state: 'connected', known: true }] } : true)
+  b.bleScan(true); await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(log.at(-1), { id: log.at(-1).id, op: 'bleScan', on: true })
+  assert.equal(await b.bleConnect(id), true); assert.deepEqual(log.at(-1), { id: log.at(-1).id, op: 'bleConnect', device: id })
+  const before = log.length
+  assert.equal(await b.bleConnect('../x'), false); assert.equal(await b.bleConnect(id.toLowerCase()), false); assert.equal(log.length, before, 'bad ids never reach the host')
+  await b.bleForget(id); assert.equal(log.at(-1).op, 'bleForget')
+  assert.deepEqual((await b.bleList()).devices[0], { id, name: 'LUMI Keys 1', rssi: -60, state: 'connected', known: true })
+  const events = []
+  const off = b.onBle((ev) => events.push(ev))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(events.map((e) => e.type), ['state', 'devices'], 'the latest state is replayed to a new listener')
+  events.length = 0
+  globalThis.__keylightNativeReceive({ kind: 'bleState', bluetooth: 'off' })
+  globalThis.__keylightNativeReceive({ kind: 'bleState', bluetooth: 'maybe' })
+  globalThis.__keylightNativeReceive({ kind: 'bleDevices', devices: [{ id, name: 'LUMI Keys 2', rssi: null, state: 'reconnecting', known: true }, { id: 'bad', state: 'found' }, { id, state: 'weird' }] })
+  assert.deepEqual(events, [{ type: 'state', bluetooth: 'off' }, { type: 'devices', devices: [{ id, name: 'LUMI Keys 2', rssi: null, state: 'reconnecting', known: true }] }])
+  off(); globalThis.__keylightNativeReceive({ kind: 'bleState', bluetooth: 'on' }); assert.equal(events.length, 2)
+  // the Settings button: a connect screen that takes the event keeps Apple's sheet closed; nobody listening opens it after 300 ms
+  const win = new EventTarget()
+  const host = { request: (op) => { log.push({ op }); return Promise.resolve(true) } }
+  win.addEventListener('keylight:open-connect', (e) => e.preventDefault(), { once: true })
+  let n = log.length
+  assert.equal(await b.openConnect(host, () => {}, win), true); assert.equal(log.length, n)
+  win.addEventListener('keylight:open-connect', (e) => setTimeout(() => e.detail.ack(), 100), { once: true })
+  assert.equal(await b.openConnect(host, () => {}, win), true); assert.equal(log.length, n, 'a late ack within 300 ms still counts')
+  const started = Date.now()
+  assert.equal(await b.openConnect(host, () => {}, win), true); assert.equal(log.at(-1).op, 'blePair'); assert.ok(Date.now() - started >= 290)
+  delete globalThis.webkit
+  respond = (message) => (message.op === 'list' ? ports : true)
+  console.log('iOS Bluetooth: scan/connect/forget/list requests, strict ids, checked events, connect screen with sheet fallback')
+}
+
 // The Xcode build phase must put every renderer file (the 76 illustrated covers above all) into the app's web folder.
 function bundle() {
   const fs = require('node:fs'), os = require('node:os'), { spawnSync } = require('node:child_process')
@@ -136,16 +244,26 @@ function bundle() {
     assert.equal(run.status, 0, run.stderr)
     const web = path.join(out, 'Keylight.app', 'web', 'renderer')
     const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)).map((f) => path.join(e.name, f)) : [e.name]))
-    const wanted = walk(path.join(root, 'renderer')).filter((f) => !f.endsWith('.cjs') && path.basename(f) !== 'package.json' && path.basename(f) !== '.DS_Store')
+    // the camera is never used on iOS: the hand tracker's library and model are left out of the app (handtrack.js loads them only from the camera path)
+    // the Source Serif 4 title font is the Mac and Windows face (New York is the system serif here), so it stays out too
+    const cameraOnly = (f) => f.startsWith('vendor/mediapipe') || f.startsWith('vendor/onnxruntime-web') || f === path.join('models', 'hand_landmarker.task') || f.startsWith(path.join('fonts', 'SourceSerif4'))
+    const wanted = walk(path.join(root, 'renderer')).filter((f) => !f.endsWith('.cjs') && path.basename(f) !== 'package.json' && path.basename(f) !== '.DS_Store' && !f.split(path.sep).some((p) => p.startsWith('.')) && !cameraOnly(f))   // hidden files and folders are not bundled
+    assert.ok(!fs.existsSync(path.join(web, 'vendor', 'mediapipe')) && !fs.existsSync(path.join(web, 'models', 'hand_landmarker.task')), 'the camera-only files stay out of the iOS bundle')
+    assert.ok(!fs.existsSync(path.join(web, 'vendor', 'onnxruntime-web')), 'the desktop piano cover runtime stays out of the iOS bundle')
+    assert.ok(!fs.readdirSync(path.join(web, 'fonts')).some((f) => f.startsWith('SourceSerif4')), 'the desktop title font and its licence stay out of the iOS bundle')
     const missing = wanted.filter((f) => !fs.existsSync(path.join(web, f)))
     assert.deepEqual(missing, [], 'files missing from the bundle')
-    const covers = fs.readdirSync(path.join(root, 'renderer', 'covers')).filter((f) => f.endsWith('.png'))
-    assert.ok(covers.length >= 70, 'the repository has its cover art')
-    for (const f of covers) assert.equal(fs.statSync(path.join(web, 'covers', f)).size, fs.statSync(path.join(root, 'renderer', 'covers', f)).size, f)
+    const covers = ['cover-art.js', 'cover-prints.js']      // covers are generated: the generator and the songs' prints ship instead of pictures
+    for (const f of covers) assert.equal(fs.statSync(path.join(web, f)).size, fs.statSync(path.join(root, 'renderer', f)).size, f)
+    assert.ok(!fs.existsSync(path.join(web, 'covers')), 'no cover pictures in the bundle')
     assert.ok(!walk(web).some((f) => f.endsWith('.cjs')), 'desktop-only files stay out')
-    assert.match(fs.readFileSync(path.join(web, 'index.html'), 'utf8'), /ios-host\.js/)
-    console.log(`iOS bundle copy: ${wanted.length} renderer files, ${covers.length} covers, bootstrap added`)
+    const page = fs.readFileSync(path.join(web, 'index.html'), 'utf8')
+    assert.match(page, /ios-host\.js/)
+    assert.match(page, /<html lang="en" class="studio ios">/, 'the page carries both classes: the Studio look and the iPhone/iPad shell')
+    assert.deepEqual(page.match(/<link rel="stylesheet" href="[^"]*"/g).slice(-1), ['<link rel="stylesheet" href="studio.css"'], 'studio.css is the last stylesheet, as ios.css was')
+    assert.ok(!/ios\.css/.test(page) && !fs.existsSync(path.join(web, 'ios.css')), 'no ios.css in the bundle')
+    console.log(`iOS bundle copy: ${wanted.length} renderer files, ${covers.length} cover files, bootstrap added`)
   } finally { fs.rmSync(out, { recursive: true, force: true }) }
 }
 
-main().then(exports).then(pairing).then(bundle).catch((error) => { console.error(error); process.exit(1) })
+main().then(selection).then(exports).then(pairing).then(ble).then(bundle).catch((error) => { console.error(error); process.exit(1) })

@@ -54,6 +54,7 @@ export class Player {
     // section changes). The TV page snaps on it; play, pause and waits do not move it, so they ease instead.
     this.rev = 0
     this.loopIteration = 0
+    this.handChangedMidRun = false  // the hand was changed inside the current attempt, see setHandFilter()
 
     this._anchorAt = 0
     this._anchorPos = 0
@@ -75,6 +76,7 @@ export class Player {
     this._fitWindow(stay)
     this._partStart = this.windowStart
     this.loop = { a: null, b: null, on: false }
+    this.loopIteration = 0
     this.endAt = null
     this.position = 0
     this.playing = false
@@ -82,6 +84,7 @@ export class Player {
     this.needPitches.clear()
     this.finished = false
     this.arrangementChangedMidRun = false
+    this.handChangedMidRun = false
     this.sectionStart = 0
     this.score = null
     this.minRate = Infinity
@@ -309,6 +312,7 @@ export class Player {
 
   restart(countIn = true) {
     this.arrangementChangedMidRun = false
+    this.handChangedMidRun = false
     this.position = this.sectionStart || 0
     this.waiting = false
     this.needPitches.clear()
@@ -317,6 +321,9 @@ export class Player {
     this.playing = false
     this.score = null
     this.minRate = Infinity
+    // a new run: loops wrapped in the last one do not make this one a part of the song (the reset key is rev - loopIteration,
+    // and rev goes up here too, so the TV still sees a jump)
+    this.loopIteration = 0
     this._reindex()
     this.epoch++
     // Wait mode doesn't count in: it is armed and the first key starts it
@@ -330,6 +337,8 @@ export class Player {
     this.endAt = to != null && to > this.sectionStart ? to : null
     this.score = null
     this.minRate = Infinity
+    this.loopIteration = 0   // a new score starts here, so earlier loop wraps do not count against it
+    this.handChangedMidRun = false
     this._reindex()
     this.seek(this.sectionStart)
   }
@@ -394,6 +403,10 @@ export class Player {
     this._emit()
   }
   setHandFilter(hand) {
+    // a real hand change inside an attempt (playing, or judgements/progress already there) carries earlier judgements into the
+    // new hand, so the run can no longer earn a whole-song best; choosing a hand before play does not count
+    if (hand !== this.handFilter && (this.active || this.position > (this.sectionStart || 0) + 1e-3 ||
+        (this.score && this.score.expected.some((e) => e.state !== 'pending')))) this.handChangedMidRun = true
     if (this.active) this.pause()
     this.handFilter = hand
     this._reindex()

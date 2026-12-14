@@ -119,7 +119,7 @@ function parseActive(active, slotCount, track) {
   throw new Error(`Jam session: track ${track} has a bad active slot`)
 }
 
-function parseClip(c, what, beatsPerBar) {
+export function parseClip(c, what, beatsPerBar) {
   if (!c || typeof c !== 'object') throw new Error(`Jam session: ${what} is not a clip`)
   const lengthBeats = num(c.lengthBeats, `${what} length`)
   if (lengthBeats <= 0) throw new Error(`Jam session: ${what} has no length`)

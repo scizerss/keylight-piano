@@ -472,6 +472,166 @@ async function main() {
     assert.ok(s.get().tracks[0].slots[0])
   }
 
+  // ---- unfinished take draft (lumi.jam.draft)
+  {
+    const s = S.createSession()
+    s.setQuantise(0)
+    assert.equal(s.draft(2, 1000), null, 'idle: no draft')
+    s.armRecord(2, 1)
+    assert.equal(s.draft(4, 1000), null, 'armed: no draft')
+    s.setPlaying(true)
+    s.onBar(0); s.onBar(4)
+    assert.equal(s.get().rec.phase, 'recording')
+    assert.equal(s.draft(5, 1000), null, 'recording with nothing played: no draft')
+    s.recNoteOn(2, '0:60', 60, 100, 4.5)
+    s.recNoteOff(2, '0:60', 64, 5)
+    s.recNoteOn(2, '0:64', 64, 90, 5.5)   // still held
+    const d = s.draft(6, 4242)
+    assert.ok(d, 'recording with notes: a draft')
+    assert.equal(d.v, 1); assert.equal(d.track, 2); assert.equal(d.slot, 1); assert.equal(d.at, 4242)
+    assert.equal(d.clip.lengthBeats, 4, 'one bar so far')
+    assert.deepEqual(d.clip.events.map((e) => e.pitch), [60, 64], 'the held note is in the draft too')
+    assert.deepEqual(S.parseDraft(JSON.parse(JSON.stringify(d))), d, 'a draft survives storage unchanged')
+    assert.equal(s.draft(NaN, 1), null, 'a bad beat gives no draft')
+    // drafting never changes the session or the take
+    assert.equal(s.get().tracks[2].slots[1], null)
+    const d2 = s.draft(7, 4243)
+    assert.equal(d2.clip.events.length, 2)
+    s.stopRecord()
+    assert.equal(s.get().rec.phase, 'stopping')
+    assert.ok(s.draft(7.5, 1), 'stopping: still a draft')
+    s.onBar(8)
+    assert.equal(s.get().rec.phase, 'closing')
+    assert.equal(s.draft(8, 1), null, 'closing: never a draft (the take is already in its slot)')
+    s.settle(8)
+    assert.equal(s.draft(9, 1), null, 'idle again')
+    assert.ok(s.get().tracks[2].slots[1])
+  }
+  {
+    // a take that only holds what an overdub started with is empty: no draft
+    const s = S.createSession()
+    s.setQuantise(0)
+    s.setPlaying(true)
+    s.armRecord(0, 0)
+    s.onBar(0); s.onBar(4)
+    assert.equal(s.get().rec.overdub, true)
+    assert.equal(s.draft(6, 1), null, 'overdub with nothing new: no draft')
+    s.recNoteOn(0, '0:62', 62, 100, 5)
+    s.recNoteOff(0, '0:62', 64, 5.5)
+    const d = s.draft(6, 1)
+    assert.ok(d)
+    assert.ok(d.clip.events.length > s.get().tracks[0].slots[0].events.length, 'the draft holds the loop it is laid over plus the new notes')
+  }
+
+  // ---- draft validation
+  {
+    const good = { v: 1, track: 3, slot: 2, at: 99, clip: { lengthBeats: 8, events: [{ t: 0, dur: 1, pitch: 60, vel: 90, lift: 64, g: [] }] } }
+    assert.ok(S.parseDraft(good))
+    assert.ok(S.parseDraft(JSON.stringify(good)), 'a JSON string works too')
+    const bad = [
+      null, undefined, 0, 'x', '{', [], {},
+      { ...good, v: 2 }, { ...good, track: 4 }, { ...good, track: -1 }, { ...good, track: 1.5 }, { ...good, slot: 4 }, { ...good, at: 'now' }, { ...good, at: Infinity },
+      { ...good, clip: null }, { ...good, clip: { lengthBeats: 3, events: good.clip.events } }, { ...good, clip: { lengthBeats: 4 } },
+      { ...good, clip: { lengthBeats: 4, events: [] } }, 'null',
+      { ...good, clip: { lengthBeats: 4, events: Array.from({ length: 4001 }, () => good.clip.events[0]) } },
+      { ...good, clip: { lengthBeats: 4, events: [{ t: 'a', dur: 1, pitch: 60, vel: 90 }] } },
+      { ...good, clip: { lengthBeats: 4, events: [{ t: 0, dur: 1, pitch: 60, vel: 90, g: [{ k: 'zap', dt: 0, v: 1 }] }] } },
+      { ...good, clip: { lengthBeats: 4, events: [{ t: 0, dur: 1, pitch: 60, vel: 90, g: Array.from({ length: 2001 }, () => ({ k: 'bend', dt: 0, v: 0 })) }] } }
+    ]
+    for (const b of bad) assert.equal(S.parseDraft(b), null, `junk draft: ${JSON.stringify(b)?.slice(0, 60)}`)
+    // values are clamped like a saved session's
+    const wild = S.parseDraft({ ...good, clip: { lengthBeats: 4, events: [{ t: 1, dur: 1, pitch: 999, vel: 0, lift: 64, g: [] }] } })
+    assert.equal(wild.clip.events[0].pitch, 127); assert.equal(wild.clip.events[0].vel, 1)
+    assert.equal(S.describeDraft(S.parseDraft(good), S.defaultState().tracks), 'Lead, slot 3, 2 bars')
+    // the stored shape check (backups) agrees about the same junk
+    const V = await load('../storage-validation.js')
+    assert.equal(V.validStoredValue('lumi.jam.draft', good), true)
+    assert.equal(V.validStoredValue('lumi.jam.draft', null), true, 'null is accepted')
+    for (const b of [{ ...good, v: 2 }, { ...good, track: 4 }, { ...good, slot: 9 }, { ...good, clip: { lengthBeats: 3, events: [] } }, 'x', 5, [], { ...good, clip: { lengthBeats: 4, events: [{ t: 'a' }] } }]) {
+      assert.equal(V.validStoredValue('lumi.jam.draft', b), false, `stored junk: ${JSON.stringify(b)}`)
+    }
+  }
+
+  // ---- keepDraft: its own slot, else the first empty slot, else ask first; always with undo
+  {
+    const draftOf = (track, slot, pitch = 60) => ({ v: 1, track, slot, at: 1, clip: { lengthBeats: 4, events: [{ t: 0, dur: 1, pitch, vel: 90, lift: 64, g: [] }] } })
+    const s = S.createSession()
+    let r = s.keepDraft(draftOf(3, 2))
+    assert.deepEqual(r, { ok: true, slot: 2 })
+    assert.equal(s.get().tracks[3].slots[2].events[0].pitch, 60)
+    assert.equal(s.get().canUndo, true)
+    r = s.keepDraft(draftOf(3, 2, 61))
+    assert.deepEqual(r, { ok: true, slot: 0 }, 'its slot is taken: the first empty one')
+    assert.equal(s.get().tracks[3].slots[2].events[0].pitch, 60, 'nothing was overwritten')
+    s.keepDraft(draftOf(3, 0, 62)); s.keepDraft(draftOf(3, 0, 63))
+    assert.ok(s.get().tracks[3].slots.every(Boolean))
+    r = s.keepDraft(draftOf(3, 1, 64))
+    assert.deepEqual(r, { ok: false, why: 'full' }, 'a full track asks first')
+    assert.equal(s.get().tracks[3].slots[1].events[0].pitch, 62)
+    r = s.keepDraft(draftOf(3, 1, 64), { replace: true })
+    assert.deepEqual(r, { ok: true, slot: 1 })
+    assert.equal(s.get().tracks[3].slots[1].events[0].pitch, 64)
+    assert.equal(s.undo(), true)
+    assert.equal(s.get().tracks[3].slots[1].events[0].pitch, 62, 'undo brings back the replaced loop')
+    assert.deepEqual(s.keepDraft({ junk: true }), { ok: false, why: 'invalid' })
+    // not into the slot that is being recorded
+    const t = S.createSession()
+    t.setPlaying(true); t.armRecord(1, 0); t.onBar(0); t.onBar(4)
+    assert.deepEqual(t.keepDraft(draftOf(1, 0)), { ok: false, why: 'busy' })
+  }
+  {
+    const t = S.createSession()
+    t.setPlaying(true); t.armRecord(1, 0); t.onBar(0); t.onBar(4)
+    for (let k = 1; k < 4; k++) t.commitTake(1, k, { lengthBeats: 4, events: [{ t: 0, dur: 1, pitch: 40, vel: 90, lift: 64, g: [] }] })
+    const d = { v: 1, track: 1, slot: 0, at: 1, clip: { lengthBeats: 4, events: [{ t: 0, dur: 1, pitch: 41, vel: 90, lift: 64, g: [] }] } }
+    assert.deepEqual(t.keepDraft(d, { replace: true }), { ok: false, why: 'busy' }, 'the slot being recorded is never replaced')
+  }
+
+  // ---- the draft keeper: written while recording, only when it changed, removed when the take ends
+  {
+    const store = { data: new Map(), sets: 0, removes: 0, set(k, v) { this.sets++; this.data.set(k, JSON.parse(JSON.stringify(v))) }, remove(k) { this.removes++; this.data.delete(k) } }
+    const s = S.createSession()
+    s.setQuantise(0)
+    let beat = 0
+    const keeper = S.createDraftKeeper({ session: s, store, beat: () => beat, now: () => 77 })
+    assert.equal(keeper.write(), false, 'idle: nothing to write')
+    keeper.clear()
+    assert.equal(store.removes, 0, 'clear removes nothing it did not write')
+    s.setPlaying(true); s.armRecord(3, 0); s.onBar(0); s.onBar(4)
+    beat = 5
+    assert.equal(keeper.write(), false, 'nothing played yet')
+    s.recNoteOn(3, '0:60', 60, 100, 4.5); s.recNoteOff(3, '0:60', 64, 5)
+    assert.equal(keeper.write(), true)
+    assert.equal(store.sets, 1)
+    assert.equal(S.DRAFT_KEY, 'lumi.jam.draft')
+    const stored = S.parseDraft(store.data.get('lumi.jam.draft'))
+    assert.equal(stored.track, 3); assert.equal(stored.at, 77); assert.equal(stored.clip.events.length, 1)
+    assert.equal(keeper.write(), false, 'unchanged: not written again')
+    assert.equal(store.sets, 1)
+    beat = 6
+    s.recNoteOn(3, '0:62', 62, 100, 5.2)
+    assert.equal(keeper.write(), true, 'the take grew')
+    assert.equal(store.sets, 2)
+    keeper.clear()
+    assert.equal(store.data.has('lumi.jam.draft'), false, 'removed, never stored as null')
+    assert.equal(store.removes, 1)
+    // a draft written before (a previous run) is only removed once the player decided
+    store.data.set('lumi.jam.draft', { stale: true })
+    keeper.clear()
+    assert.equal(store.data.has('lumi.jam.draft'), true, 'a draft waiting on the banner survives leaving the screen')
+    keeper.drop()
+    assert.equal(store.data.has('lumi.jam.draft'), false)
+    // a store that throws, or has no remove, never breaks a take
+    const bad = S.createDraftKeeper({ session: s, store: { set() { throw new Error('full') } }, beat: () => beat })
+    assert.equal(bad.write(), false)
+    const noRemove = S.createDraftKeeper({ session: s, store: { set() {} }, beat: () => beat })
+    assert.equal(noRemove.write(), true)
+    noRemove.clear()
+    s.setPlaying(false, 6)
+    assert.equal(s.draft(6, 1), null, 'stopping the transport commits the take: no draft left')
+    assert.ok(s.get().tracks[3].slots[0], 'and the loop is in its slot')
+  }
+
   // ---- scales module stays what session relies on
   assert.ok(Object.hasOwn(sc.SCALES, 'blues'))
 

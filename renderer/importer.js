@@ -615,7 +615,29 @@ export function cleanCoverArrangement(arr) {
   if (!Number.isInteger(r.lo) || !Number.isInteger(r.hi) || r.lo < 0 || r.hi > 127 || r.lo > r.hi) return null
   return { difficulty: arr.difficulty, keyRange: { lo: r.lo, hi: r.hi } }
 }
-export function importedRecord(song) {
+// Text from a file's own metadata (MIDI track names, tags) is cut to the length a backup accepts (backup-format.js LIMIT.text),
+// so one odd file can never make a song impossible to back up. Never splits a surrogate pair.
+export const META_TEXT_MAX = 300, IMPORT_NOTICE_MAX = 400
+export function clipText(value, max = META_TEXT_MAX) {
+  if (typeof value !== 'string' || value.length <= max) return value
+  const cut = value.slice(0, max)
+  const last = cut.charCodeAt(max - 1)
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut
+}
+export function clipParts(parts) {
+  if (!Array.isArray(parts)) return parts
+  return parts.map((part) => {
+    if (!part || typeof part !== 'object' || Array.isArray(part)) return part
+    return Object.fromEntries(Object.entries(part).map(([key, value]) => [key, clipText(value)]))
+  })
+}
+// title, artist, album, part strings and the import note of a song, cut to length (a copy; the input is untouched)
+export const clipSongText = (song) => (!song || typeof song !== 'object' ? song : {
+  ...song, title: clipText(song.title), artist: clipText(song.artist), album: clipText(song.album),
+  parts: clipParts(song.parts), importNotice: clipText(song.importNotice, IMPORT_NOTICE_MAX)
+})
+export function importedRecord(input) {
+  const song = clipSongText(input)
   const id = song.id || ('imp-' + Date.now().toString(36))
   const coverRaw = cleanCoverRaw(song.coverRaw)
   return {
@@ -627,8 +649,9 @@ export function importedRecord(song) {
     cover: isSafeCover(song.cover) ? song.cover : null, lyrics: song.lyrics || null, lyricsFromFile: !!song.lyricsFromFile,
     lyricWords: sanitizeLyrics(song.lyricWords).length ? sanitizeLyrics(song.lyricWords) : null,   // syllable timing; songs saved earlier have none
     audio: song.audio || null,     // a File/Blob is stored as is (no copy into memory)
-    importNotice: typeof song.importNotice === 'string' && song.importNotice ? song.importNotice.slice(0, 400) : null,   // the importer's note about this song (shown on its card)
-    source: song.source, added: song.added || Date.now()
+    importNotice: typeof song.importNotice === 'string' && song.importNotice ? song.importNotice : null,   // the importer's note about this song (shown on its card)
+    source: song.source, added: song.added || Date.now(),
+    ...(Number.isFinite(song.edited) && song.edited >= 0 ? { edited: song.edited } : {})     // when the notes were last changed in the editor (backup restore tells which copy is newer)
   }
 }
 export async function saveImported(song) {

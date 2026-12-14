@@ -33,6 +33,9 @@ const { stageModels } = require('./cover-models.js')
 const ROOT = path.join(__dirname, '..')
 const NAME = 'Keylight'
 const COMPANY = 'scizerss'
+// LICENSE holds the unmodified GPL text, whose first "Copyright" line is the Free Software Foundation's:
+// the credit stamped on the executable is this line, never read from that file.
+const COPYRIGHT = 'Copyright (C) 2026 scizerss'
 const deflateRaw = promisify(zlib.deflateRaw)
 
 /* ------------------------------------------------------------------ zip files */
@@ -344,7 +347,7 @@ function windowsInstallText(version, readme = fs.readFileSync(path.join(ROOT, 'd
   const m = readme.match(/^## Install on Windows\n([\s\S]*?)(?=^## |(?![\s\S]))/m)
   if (!m) throw new Error('docs/REFERENCE.md has no "## Install on Windows" section')
   const body = plainText(m[1].trim().replaceAll('<version>', version))
-  return (`${NAME} ${version} for Windows (x64)\n\n${body}\n\nhttps://github.com/scizerss/keylight-piano\n`).replace(/\r?\n/g, '\r\n')
+  return (`${NAME} ${version} for Windows (x64)\n\n${body}\n\nhttps://github.com/scizerss/keylight-piano\n${COPYRIGHT}. GPL 3.0 or later.\n`).replace(/\r?\n/g, '\r\n')
 }
 
 async function main() {
@@ -364,7 +367,7 @@ async function main() {
   }
   const want = checksums[`electron-v${electronVersion}-win32-x64.zip`]
   if (!want) throw new Error(`node_modules/electron/checksums.json has no win32-x64 zip for ${electronVersion}`)
-  const copyright = (fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8').match(/^Copyright .*$/m) || ['Copyright (c) scizerss'])[0]
+  const copyright = COPYRIGHT
 
   console.log(`Building ${NAME} ${version} for Windows x64 from Electron ${electronVersion}`)
   const zipIn = await electronZip(electronVersion, want)
@@ -429,7 +432,7 @@ async function main() {
   }
 }
 
-module.exports = { listZip, readZipEntry, extractZip, writeZip, verifyZip, describeExe, windowsInstallText, plainText, dosDateTime }
+module.exports = { COPYRIGHT, listZip, readZipEntry, extractZip, writeZip, verifyZip, describeExe, windowsInstallText, plainText, dosDateTime }
 
 if (require.main === module) {
   main().catch((e) => { console.error('error: ' + (e && e.message)); process.exit(1) })

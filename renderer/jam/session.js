@@ -12,7 +12,7 @@
 //     canUndo, announce: { n, text } }                  // n changes with every announcement
 // The parts looper.serialise/parse know (bpm, swing, key, scale, tracks) are saved as they
 // are; the prefs travel beside them in the same JSON and are checked separately on load.
-import { parse, serialise as serialiseData, createLooper, toggleStep, lengthBarsFor, MAX_GESTURES } from './looper.js'
+import { parse, parseClip, serialise as serialiseData, createLooper, toggleStep, lengthBarsFor, MAX_GESTURES } from './looper.js'
 import { SCALES } from './scales.js'
 
 export const BEATS_PER_BAR = 4
@@ -43,6 +43,66 @@ export function drumForPitch(pitch) {
 
 export const barsOf = (clip) => Math.max(1, Math.round(clip.lengthBeats / BEATS_PER_BAR))
 const barsText = (clip) => { const n = barsOf(clip); return `${n} ${n === 1 ? 'bar' : 'bars'}` }
+
+/* ---------- the unfinished-take draft ---------- */
+
+// While a take is being played, the screen keeps a copy of it in storage (lumi.jam.draft) so a quit or a
+// killed app does not lose it. A draft is { v: 1, track, slot, clip, at }; it is only ever offered back
+// to the player (never put into a slot by itself).
+export const DRAFT_KEY = 'lumi.jam.draft'
+
+// Stored value (an object or a JSON string) -> a draft that is safe to use, or null. The clip goes
+// through the same rules as a saved session (looper.parseClip: whole-bar length, event and gesture caps).
+export function parseDraft(raw) {
+  try {
+    const d = typeof raw === 'string' ? JSON.parse(raw) : raw
+    if (!d || typeof d !== 'object' || d.v !== 1) return null
+    if (!isIndex(d.track, TRACK_COUNT) || !isIndex(d.slot, SLOT_COUNT)) return null
+    if (typeof d.at !== 'number' || !Number.isFinite(d.at)) return null
+    const clip = parseClip(d.clip, 'draft', BEATS_PER_BAR)
+    if (!clip.events.length) return null
+    return { v: 1, track: d.track, slot: d.slot, clip, at: d.at }
+  } catch (_e) {
+    return null
+  }
+}
+
+// "Lead, slot 2, 4 bars" for the banner
+export function describeDraft(draft, tracks) {
+  const t = tracks && tracks[draft.track]
+  const name = (t && t.name) || ['Drums', 'Bass', 'Chords', 'Lead'][draft.track] || 'Track'
+  return `${name}, slot ${draft.slot + 1}, ${barsText(draft.clip)}`
+}
+
+// Writes and clears the draft in a store ({ set(key, value), remove(key) }) for a session. `beat()` is the
+// beat the take has reached. It only removes a draft this keeper wrote (or one the player decided about
+// with drop()), so a draft still waiting on the banner survives leaving the screen.
+export function createDraftKeeper({ session, store, beat, now = Date.now, key = DRAFT_KEY }) {
+  let last = ''
+  let owned = false
+  const remove = () => { try { if (store && typeof store.remove === 'function') store.remove(key) } catch (_e) { /* storage blocked */ } }
+  return {
+    // true when something was written
+    write() {
+      const d = session.draft(beat(), now())
+      if (!d) return false
+      const sig = JSON.stringify([d.track, d.slot, d.clip])
+      if (owned && sig === last) return false
+      try { store.set(key, d) } catch (_e) { return false }
+      last = sig; owned = true
+      return true
+    },
+    // the take ended (kept, cancelled or turned into a loop): the copy is no longer needed
+    clear() {
+      if (!owned) return
+      owned = false; last = ''
+      remove()
+    },
+    // the player decided about a stored draft: remove it whoever wrote it
+    drop() { owned = false; last = ''; remove() },
+    get written() { return owned }
+  }
+}
 
 /* ---------- the default session ---------- */
 
@@ -401,6 +461,32 @@ export function createSession(raw) {
       log.push({ op: 'off', id, lift, beat })
     },
     commitTake,
+
+    // The take that is being played, as it stands at `beat`: null unless it is recording or stopping
+    // (a take that is closing has already been put into its slot), and null while nothing has been played.
+    draft(beat, at = Date.now()) {
+      const r = st.rec
+      if ((r.phase !== 'recording' && r.phase !== 'stopping') || !takeCtx || !Number.isFinite(beat)) return null
+      const end = clamp(beat, takeCtx.alignedStart + 1e-6, r.startBeat + MAX_RECORD_BARS * BEATS_PER_BAR)
+      const clip = buildClip(log, takeCtx.alignedStart, end, takeCtx.onto, st.prefs.quantise, takeCtx.realStart)
+      if (isEmptyTake(clip, takeCtx.onto)) return null
+      return { v: 1, track: r.track, slot: r.slot, clip, at }
+    },
+    // Put a draft the player chose to keep into a slot, with undo: its own slot when that is empty, else the
+    // first empty slot of that track. A track with no empty slot needs { replace: true } (its own slot is
+    // then replaced). Returns { ok: true, slot } | { ok: false, why: 'invalid' | 'busy' | 'full' }.
+    keepDraft(raw, { replace = false } = {}) {
+      const d = parseDraft(raw)
+      if (!d) return { ok: false, why: 'invalid' }
+      const t = st.tracks[d.track]
+      let slot = !t.slots[d.slot] ? d.slot : t.slots.findIndex((c) => !c)
+      if (slot < 0) {
+        if (!replace) return { ok: false, why: 'full' }
+        slot = d.slot
+      }
+      if (busyWith(d.track, slot)) return { ok: false, why: 'busy' }
+      return commitTake(d.track, slot, d.clip) ? { ok: true, slot } : { ok: false, why: 'invalid' }
+    },
 
     // A bar line has been reached (called once per bar line, in order, a little before the
     // audio gets there). Applies queued loop changes and moves the record state machine.

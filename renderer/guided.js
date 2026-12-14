@@ -7,12 +7,16 @@
 // The app owns the player: beginStep({ from, to, hand, mode, rate }) applies those
 // settings and plays. This module owns its dialog, its button in the player bar and its
 // lumi.guided.* keys.
-import { KEY, HAND_NAME, readPrefs, songKey, buildCourse, stepsFor, stepLabel, evaluateRun, weakBars, spanLabel } from './guided-course.js'
-import { el, createGuidedView, paintGuidedSteps } from './guided-view.js'
+import { KEY, HAND_NAME, readPrefs, songKey, buildCourse, stepsFor, stepLabel, evaluateRun, weakBars, spanLabel, barAt } from './guided-course.js'
+import { el, createGuidedView, paintGuidedSteps, paintSession, paintBookmarks } from './guided-view.js'
 import { dot } from './studio-copy.js'
+import { KEY as BOOKMARK_KEY, MAX_BOOKMARKS, songSig, cleanName, currentSetup, suggestName, makeBookmark, readBookmarks, usable, addBookmark, removeBookmark, applyBookmark } from './bookmarks.js'
+import { KEY as SESSION_KEY, planSession, planText, readSession, pruneSession, sessionState, resumeText, partText } from './short-session.js'
 export { RATES, PASS, readPrefs, songKey, barGrid, barAt, spanLabel, buildCourse, stepsFor, stepLabel, evaluateRun, weakBars } from './guided-course.js'
+export { songSig } from './bookmarks.js'
 
-export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () => {}, hideResults = null, onExit = () => {}, doc = globalThis.document }) {
+// applySetup(apply): puts a saved bookmark on the player without playing; calls apply(player, waitAdvancement) and returns its result.
+export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () => {}, hideResults = null, onExit = () => {}, applySetup = (apply) => apply(getPlayer(), 'pauseAndSnap'), doc = globalThis.document }) {
   let course = null       // for the song below
   let song = null
   let selected = 0        // index into course.sections
@@ -21,9 +25,12 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
   let last = null         // the last run's verdict, shown at the top of the dialog
   let weakBtn = null
   let returnFocus = null
+  let session = null      // a short session in flight: { items, index, sig, at, finished, results }
+  let sessionDone = null  // the summary of the short session that just ended
+  let nameDirty = false   // the bookmark name was typed, so it is no longer replaced by the suggestion
 
-  const { button, root, closeBtn, primary, title, verdict, lead, note, selects, phraseList, stepList, stepHead } = createGuidedView(doc, {
-    open, close, start: startCurrent,
+  const { button, root, closeBtn, primary, title, verdict, lead, note, selects, phraseList, stepList, stepHead, session: sessionView, marks } = createGuidedView(doc, {
+    open, close, start: startCurrent, saveBookmark, nameTyped: () => { nameDirty = true },
     preference: (key, value) => { store.set(KEY + key, key === 'rate' ? Number(value) : value); last = null; render() }
   })
 
@@ -32,14 +39,31 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
     e.stopPropagation()
     if (e.key === 'Escape') { e.preventDefault(); close() }
     else if (e.key === 'Tab') {
-      const items = [closeBtn, ...verdict.children, primary, ...Object.values(selects), ...[...phraseList.children].map((li) => li.firstChild)]
-        .filter((x) => (x.tagName === 'BUTTON' || x.tagName === 'SELECT') && !x.disabled)
+      const items = focusable()
+      if (!items.length) { e.preventDefault(); closeBtn.focus(); return }
       const i = items.indexOf(doc.activeElement)
-      if (e.shiftKey ? i <= 0 : i === items.length - 1) { e.preventDefault(); items[e.shiftKey ? items.length - 1 : 0].focus() }
+      // focus outside the controls (on the dialog itself) goes in at the first or last control; the ends wrap
+      if (i < 0 || (e.shiftKey ? i === 0 : i === items.length - 1)) { e.preventDefault(); items[e.shiftKey ? items.length - 1 : 0].focus() }
     }
   })
 
+  // Every control that can take focus right now, in page order: the dialog changes (verdict, plan, bookmarks), so it is read each time.
+  function focusable() {
+    const out = []
+    const walk = (node) => {
+      for (const child of node.children) {
+        if (child.classList.contains('hidden')) continue
+        if ((child.tagName === 'BUTTON' || child.tagName === 'SELECT' || child.tagName === 'INPUT') && !child.disabled) out.push(child)
+        walk(child)
+      }
+    }
+    walk(root)
+    return out
+  }
+
   const progressKey = () => KEY + 'progress.' + songKey(song)
+  const bookmarksKey = () => BOOKMARK_KEY + songKey(song)
+  const sessionKey = () => SESSION_KEY + songKey(song)
   const weakKey = () => KEY + 'weak.' + songKey(song)
   const sectionKey = () => KEY + 'section.' + songKey(song)
   const progressOf = (key) => store.get(progressKey(), {})[key] || {}
@@ -87,6 +111,169 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
       : 'Phrases follow the bars of the score.'
     renderPhrases(prefs)
     paintGuidedSteps(doc, { list: stepList, head: stepHead }, { current: cur, progress: cur ? progressOf(cur.section.key) : {} })
+    renderSession()
+    renderBookmarks()
+  }
+
+  // ---------- short session ----------
+  const handNote = (it) => HAND_NAME[it.hand] + dot() + (it.mode === 'PRACTISE' ? 'Wait mode' : Math.round(it.rate * 100) + '% speed')
+  const planRows = (items, current = -1) => items.map((it, i) => ({ name: it.label, kind: (it.kind === 'drill' ? 'Weak bars' : 'Next step') + dot() + handNote(it), current: i === current }))
+
+  // The plan: the weakest bars as Wait-mode drills for the hand in use, then the next step not yet passed.
+  function buildPlan() {
+    if (!course) return []
+    const p = getPlayer()
+    const cur = current()
+    const prefs = readPrefs(store)
+    const step = cur && nextIn(cur.section, prefs) ? { label: cur.section.label, step: cur.step, sectionKey: cur.section.key } : null
+    return planSession({ weak: store.get(weakKey(), {}), starts: course.grid.starts, hand: p ? p.handFilter : 'both', spanText: (a, b) => spanLabel(song, course.grid, a, b), step })
+  }
+
+  // A short session left unfinished within the last day for this version of the song; anything else is removed.
+  function storedSession() {
+    if (!song) return null
+    const raw = store.get(sessionKey(), null)
+    if (raw == null) return null
+    const read = readSession(raw, songSig(song), Date.now(), song.duration)
+    // drills for bars that are no longer weak are dropped; with nothing left the stored session goes too
+    const ok = read && course ? pruneSession(read, store.get(weakKey(), {}), course.grid.starts) : read
+    if (!ok) store.remove(sessionKey())
+    else if (ok !== read) store.set(sessionKey(), sessionState(ok.items, ok.index, ok.sig, ok.at))
+    return ok
+  }
+  const saveSession = () => store.set(sessionKey(), sessionState(session.items.map((it) => ({ ...it })), session.index, session.sig, session.at))
+  const endSession = () => { session = null; sessionDone = null; if (song) store.remove(sessionKey()) }
+
+  function renderSession() {
+    let model = { hidden: true }
+    const none = { hidden: true }
+    if (!course) model = none
+    else if (sessionDone) {
+      model = { text: 'Short session done: ' + sessionDone.results.length + (sessionDone.results.length === 1 ? ' part' : ' parts') + ' practised.', results: sessionDone.results, plan: [], actions: [] }
+    } else if (session && session.finished != null) {
+      const done = session.items[session.finished]
+      model = {
+        text: 'Part ' + (session.finished + 1) + ' of ' + session.items.length + ' done: ' + done.label + '.',
+        plan: planRows(session.items, session.index),
+        actions: [
+          { label: 'Next part', run: () => startPart(session.index) },
+          { label: 'Try this part again', run: () => startPart(session.finished) },
+          { label: 'Stop session', run: () => { endSession(); render(); focusFirst() } }
+        ]
+      }
+    } else {
+      const stored = storedSession()
+      if (stored) {
+        model = {
+          text: 'You stopped this short session before the end. ' + partText(stored) + ' is next.',
+          plan: planRows(stored.items, stored.index),
+          actions: [
+            { label: resumeText(stored), run: () => { session = { ...stored, finished: null, results: [] }; sessionDone = null; startPart(stored.index) } },
+            { label: 'Discard it', run: () => { endSession(); render(); focusFirst() }, danger: true }
+          ]
+        }
+      } else {
+        const plan = buildPlan()
+        model = plan.length
+          ? {
+            text: 'Your weakest bars and the next step: ' + planText(plan, song.duration) + '.', plan: planRows(plan),
+            actions: [{ label: 'Start short session', run: () => startSession(plan) }]
+          }
+          : none
+      }
+    }
+    paintSession(doc, sessionView, model)
+  }
+
+  function startSession(items) {
+    session = { items, index: 0, sig: songSig(song), at: Date.now(), finished: null, results: [] }
+    sessionDone = null
+    startPart(0)
+  }
+
+  function startPart(i) {
+    if (!session || !session.items[i]) return
+    const it = session.items[i]
+    session.index = i
+    session.finished = null
+    session.at = Date.now()
+    saveSession()
+    start({ step: { hand: it.hand, mode: it.mode, rate: it.rate, id: it.id, from: it.from, to: it.to }, sectionKey: it.kind === 'step' ? it.sectionKey || null : null, drill: it.kind === 'drill', part: true })
+  }
+
+  // a part of the session has been played (counted or not): on to the next, or the summary after the last
+  function partDone(r) {
+    if (!session) return
+    const i = session.index
+    const it = session.items[i]
+    session.results[i] = { name: it.label, text: r.earned ? Math.round(r.accuracy * 100) + '%' + (r.passed ? ', passed' : '') : 'did not count' }
+    if (i + 1 >= session.items.length) {
+      sessionDone = { results: session.results.filter(Boolean) }
+      session = null
+      store.remove(sessionKey())
+    } else {
+      session.finished = i
+      session.index = i + 1
+      session.at = Date.now()
+      saveSession()
+    }
+  }
+
+  // ---------- bookmarks ----------
+  const marksMeta = (b) => HAND_NAME[b.hand] + dot() + (b.mode === 'PRACTISE' ? 'Wait mode' : Math.round(b.rate * 100) + '% speed') + (b.loop.on ? dot() + 'loop' : '')
+
+  function renderBookmarks() {
+    marks.box.classList.toggle('hidden', !course)
+    if (!course) return
+    const p = getPlayer()
+    if (!nameDirty && p) marks.input.value = suggestName(currentSetup(p), song, course.grid, barAt)
+    const list = readBookmarks(store.get(bookmarksKey(), []))
+    paintBookmarks(doc, marks, list.map((b) => ({ id: b.id, name: b.name, meta: marksMeta(b), ok: usable(b, song) })), { restore: restoreBookmark, remove: deleteBookmark })
+  }
+
+  function saveBookmark() {
+    const p = getPlayer()
+    if (!p || !song || !course) return
+    const name = cleanName(marks.input.value)
+    if (!name) { marks.msg.textContent = 'Give the bookmark a name first.'; marks.input.focus(); return }
+    const r = addBookmark(store.get(bookmarksKey(), []), makeBookmark(name, currentSetup(p), song))
+    if (!r.ok) { marks.msg.textContent = 'You can keep ' + MAX_BOOKMARKS + ' bookmarks for a song. Delete one to save another.'; return }
+    store.set(bookmarksKey(), r.list)
+    nameDirty = false
+    render()
+    marks.msg.textContent = 'Saved ' + name + '.'
+  }
+
+  function deleteBookmark(id) {
+    const gone = readBookmarks(store.get(bookmarksKey(), [])).find((b) => b.id === id)
+    const rest = removeBookmark(store.get(bookmarksKey(), []), id)
+    if (rest.length) store.set(bookmarksKey(), rest)
+    else store.remove(bookmarksKey())
+    render()
+    marks.msg.textContent = gone ? 'Deleted ' + gone.name + '.' : ''
+    marks.input.focus()
+  }
+
+  // Put the saved setup on the player (bars, loop, hands, speed, mode) without playing, and leave the dialog. The guided run's own
+  // memory of the player's earlier settings is dropped first, so closing does not undo what was just restored.
+  function restoreBookmark(id) {
+    const b = readBookmarks(store.get(bookmarksKey(), [])).find((x) => x.id === id)
+    if (!b) return
+    if (!usable(b, song)) { render(); marks.msg.textContent = 'This song changed since you saved this. You can delete the bookmark.'; return }
+    saved = null
+    active = null
+    session = null
+    last = null
+    hide()
+    const ok = applySetup((p, wait) => applyBookmark(p, b, song, wait))
+    notice(ok ? 'Restored ' + b.name : 'That bookmark could not be restored')
+  }
+
+  // the session's first action, else the main button, else (nothing else is enabled) the close button
+  function focusFirst() {
+    const first = [...(sessionView.actions.children || [])][0] || primary
+    const target = first && !first.disabled ? first : (focusable()[0] || closeBtn)
+    target.focus()
   }
 
   function renderVerdict() {
@@ -158,11 +345,13 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
     store.set(weakKey(), kept)
   }
 
-  function start({ step, sectionKey: key, drill = false }) {
+  function start({ step, sectionKey: key, drill = false, part = false }) {
     const p = getPlayer()
     if (!p || !song) return
+    if (!part) session = null          // a run of its own ends the short session in the dialog (a stored one stays for resuming)
+    sessionDone = null
     if (!saved) saved = { song, mode: p.mode, advancement: p.advancement, hand: p.handFilter, rate: p.rate, from: p.sectionStart || 0, to: p.endAt, loop: { ...p.loop } }
-    active = { song, step, sectionKey: key, drill }
+    active = { song, step, sectionKey: key, drill, part }
     hide()
     beginStep({ from: step.from, to: step.to, hand: step.hand, mode: step.mode, rate: step.rate })
   }
@@ -211,6 +400,9 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
   function open() {
     getPlayer()?.pause()
     if (getSong() !== song || !course) loadCourse()
+    sessionDone = null
+    marks.msg.textContent = ''
+    nameDirty = false
     render()
     show()
   }
@@ -218,6 +410,7 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
   function close() {
     hide()
     active = null
+    session = null      // a stored short session stays, so it can be resumed
     restore()
   }
 
@@ -227,6 +420,9 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
     active = null
     saved = null
     last = null
+    session = null
+    sessionDone = null
+    nameDirty = false
     course = null
     song = null
     button.classList.add('hidden')
@@ -259,7 +455,7 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
       }
       return false
     }
-    const { step, sectionKey: key, drill } = active
+    const { step, sectionKey: key, drill, part } = active
     active = null
     const r = evaluateRun(step, p, summary)
     if (r.earned) recordWeak(p)
@@ -276,6 +472,7 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
         if (nxt >= 0) { selected = nxt; store.set(sectionKey(), course.sections[nxt].key) }
       }
     }
+    if (part) partDone(r)
     last = { ...r, step, drill }
     notice(r.passed ? stepLabel(step) + ' passed' : r.earned ? 'Not passed yet. Try it again' : 'That run didn’t count')
     render()
