@@ -24,6 +24,8 @@
 
 Keylight shows falling notes over a keyboard that looks like yours, lights the next key on the keyboard itself, and runs lessons, songs, games and a Playground on your own computer with no account.
 
+**Why Keylight exists:** Light-up keyboards like the ROLI LUMI Keys and Piano M often sit unused once owners step away from paid subscriptions or cloud-tethered apps. Keylight is a free, open-source (GPL-3.0), 100% offline alternative that revives ROLI, PartyKeys, and MIDI light-up keyboards (plus DIY Raspberry Pi LED strips) with real key lights, 94 lessons, sheet music, and local audio-to-notes import. Adopted by hundreds of learners from Reddit's piano and MIDI communities (450+ desktop downloads across 10 releases) and featured in PartyKeys' official Developer Community Project Library.
+
 Keylight 1.2 gives the Mac and Windows app the look of the iPhone and iPad app: a dark studio where the only light comes from the music, with the left hand in blue and the right hand in orange.
 
 ## Download
