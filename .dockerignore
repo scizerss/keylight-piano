@@ -1,0 +1,13 @@
+**
+!package.json
+!LICENSE
+!BRANDING.md
+!THIRD_PARTY_NOTICES.md
+!LICENSES/
+!LICENSES/**
+!renderer/
+!renderer/**
+!port/
+!port/web/
+!port/web/**
+port/web/tests/

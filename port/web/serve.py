@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serve the static web preview, on loopback only, from a verified manifest."""
+"""Serve the static web preview, from a verified manifest (loopback by default)."""
 import argparse
 import hashlib
 import json
@@ -124,6 +124,8 @@ def make_handler(directory, base, allowed, policy):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", choices=("127.0.0.1", "0.0.0.0"), default="127.0.0.1",
+                        help="listen on all IPv4 interfaces only when explicitly requested")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--base", default="/")
     parser.add_argument("--directory", default="dist/web")
@@ -148,8 +150,8 @@ def main():
             raise ValueError("Preview headers differ from source policy; rebuild first")
     except (ValueError, OSError, KeyError, TypeError) as error:
         parser.error(str(error))
-    with ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(directory, args.base, allowed, policy)) as server:
-        print(f"Keylight web preview: http://127.0.0.1:{server.server_port}{args.base}", flush=True)
+    with ThreadingHTTPServer((args.host, args.port), make_handler(directory, args.base, allowed, policy)) as server:
+        print(f"Keylight web preview: http://{args.host}:{server.server_port}{args.base}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

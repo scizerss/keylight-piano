@@ -520,3 +520,35 @@ P00. Future patches make their narrow changes and compare against this baseline.
   BLE packet rules follow the [MIDI Association BLE-MIDI specification](https://midi.org/midi-over-bluetooth-low-energy-ble-midi).
   Browser chooser and permission behaviour are documented by
   [Web Bluetooth](https://webbluetoothcg.github.io/web-bluetooth/).
+
+### Run the web preview with Docker
+
+From the repository root:
+
+```sh
+docker compose up --build
+```
+
+Open http://localhost:8080/. Stop with Ctrl+C or run
+`docker compose down` from a separate terminal. To change the published
+port, run `KEYLIGHT_PORT=8081 docker compose up --build` and use
+http://localhost:8081/. Browser storage is specific to the hostname and port.
+
+With Docker alone:
+
+```sh
+docker build -t keylight-web .
+docker run --rm -p 127.0.0.1:8080:8080 keylight-web
+```
+
+To serve at `/play/`, add `--host 0.0.0.0 --base /play/` after the image
+name and open http://localhost:8080/play/. Arguments after the image name
+replace its default arguments, so retain the container-side host flag.
+
+The image runs the existing static preview server as a non-root user.
+It serves the manifest-verified bundle with the existing browser security
+headers. The build uses the supplied renderer assets and needs no npm
+dependency installation. Browser storage and MIDI devices are managed by
+the browser. The server requires no persistent volume or device passthrough.
+Compose publishes to host loopback. For access from another machine, use an
+HTTPS reverse proxy so secure-context browser features remain available.
