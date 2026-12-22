@@ -184,6 +184,11 @@ export async function build({ root = ROOT, output = 'dist/web' } = {}) {
       !runtime.every(allowedRuntime)) throw new Error('Invalid runtime allowlist')
   const version = JSON.parse(await text(path.join(root, 'package.json'))).version
   const policy = JSON.parse(await text(path.join(web, 'policy.json')))
+  // GitHub Pages cannot apply the generated response headers. Set CSP
+  // before any script or style so the default same-origin rules still apply.
+  const csp = policy['Content-Security-Policy'].split(';').map(rule => rule.trim())
+    .filter(rule => !rule.startsWith('frame-ancestors ')).join('; ')
+    .replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
   const headers = '/*\n' + Object.entries(policy).map(([k, v]) => '  ' + k + ': ' + v).join('\n') + '\n'
   await replaceArtifact(target, async stage => {
     const assets = []
@@ -200,8 +205,10 @@ export async function build({ root = ROOT, output = 'dist/web' } = {}) {
         const anchor = '<script src="fx.js"></script>'
         if (source.split(anchor).length !== 2) throw new Error('Preview entry anchor changed')
         const head = '</head>'
-        if (source.split(head).length !== 2) throw new Error('Preview head anchor changed')
+        const openingHead = '<head>'
+        if (source.split(head).length !== 2 || source.split(openingHead).length !== 2) throw new Error('Preview head anchor changed')
         bytes = Buffer.from(source.replace(anchor, '<script src="' + PREVIEW + '"></script>\n' + anchor)
+          .replace(openingHead, openingHead + '\n<meta http-equiv="Content-Security-Policy" content="' + csp + '">')
           .replace(head, '<link rel="manifest" href="manifest.webmanifest">\n' +
             '<link rel="apple-touch-icon" href="icons/piano-192.png">\n' + head))
       }

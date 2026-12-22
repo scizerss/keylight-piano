@@ -116,3 +116,18 @@ unavailable: no interactive page, audio, camera, native self-test or MIDI
 hardware verification claimed. P02/P03 should add a real browser boot
 test when a runner is available. The P01 artifact is a guarded development
 preview rather than a supported application release.
+
+### Publish the sookyboo fork on GitHub Pages
+
+In the fork's Settings → Pages, set Source to **GitHub Actions**. From the
+default branch, run **Publish Keylight web preview** under Actions. The job
+tests and builds the web app, stages it at `/play/`, and deploys the existing
+download page and browser preview as one artifact. The root has a link to
+the preview. Builds and deploys run only when manually requested on the
+sookyboo fork's default branch.
+
+GitHub Pages does not apply the generated `_headers`. The preview embeds
+a Content Security Policy in its HTML to maintain same-origin script and
+connection rules. Header-only controls such as cross-origin isolation and
+frame-ancestors are absent on Pages. The Docker preview retains the full
+response policy.

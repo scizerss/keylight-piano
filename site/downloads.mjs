@@ -1,4 +1,4 @@
-const repository = 'https://github.com/scizerss/keylight-piano/releases/download/'
+const repository = 'https://github.com/sookyboo/keylight-piano/releases/download/'
 
 export function releaseDownloads(release) {
   if (!release || typeof release !== 'object' || !Array.isArray(release.assets) || release.draft || release.prerelease) return null
@@ -18,7 +18,7 @@ export function releaseDownloads(release) {
 export async function refreshDownloads(document) {
   const status = document.getElementById('releaseStatus')
   try {
-    const response = await fetch('https://api.github.com/repos/scizerss/keylight-piano/releases/latest', { signal: AbortSignal.timeout(6000) })
+    const response = await fetch('https://api.github.com/repos/sookyboo/keylight-piano/releases/latest', { signal: AbortSignal.timeout(6000) })
     if (!response.ok) { status.textContent = 'Open the releases page for available downloads and installation instructions.'; return }
     const release = releaseDownloads(await response.json())
     if (!release) { status.textContent = 'Open the releases page to choose a download.'; return }
