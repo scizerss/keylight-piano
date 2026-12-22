@@ -8530,7 +8530,7 @@ function syncWebLightUi(s=webMidi?.snapshot()) {
   button.textContent=active?'Disable lights':'Enable lights'
   $('webLightsTest').disabled=webLightState!=='ready'||!s.lightOutput
   $('webLightsBrightnessRow').classList.toggle('hidden',mode.value!=='roli-temporary')
-  $('webLightsHint').textContent=mode.value==='roli-temporary'?'Experimental: matched LUMI / Piano M on firmware 1.3.4/1.3.5, SysEx required. No persistent configuration changes.':'Select a dedicated lighting output only. Generic MIDI notes can sound on instruments; do not route them back into Keylight.'
+  $('webLightsHint').textContent=mode.value==='roli-temporary'?'Experimental: matched LUMI / Piano M on firmware 1.3.2/1.3.4/1.3.5, SysEx required. No persistent configuration changes.':'Select a dedicated lighting output only. Generic MIDI notes can sound on instruments; do not route them back into Keylight.'
   $('webLightsStatus').textContent=webLightMessage
 }
 function wireWebLights() {

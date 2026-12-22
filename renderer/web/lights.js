@@ -16,7 +16,7 @@ export function allowedLightPort(mode,p,input,sysex) {
     (!input || (p.id!==input.id && label(p)!==label(input))) && !!label(p)
 }
 const BLACK=[0,0,0]
-const firmwareAllowed=fw=>fw==='1.3.4'||fw==='1.3.5'
+const firmwareAllowed=fw=>fw==='1.3.2'||fw==='1.3.4'||fw==='1.3.5'
 const topologyKey = (m,master) => JSON.stringify([master,m.devices.map(d=>[d.serial,d.index]).sort(),m.links.map(l=>[l.a,l.portA,l.b,l.portB]).sort()])
 function safeTopology(m) {
   const d=m.devices
@@ -57,7 +57,10 @@ export function createWebRoliLights({port,report=()=>{},onFailure=()=>{},hasDirt
   }
   function fail(message,end=true) {if(!alive||stopping)return;stop(end);report('error',message);onFailure()}
   function check() {
-    if(!alive||running||!identity||!topology||!link.info) return
+    // Some verified LUMI firmware does not answer Universal Device Inquiry.
+    // A supplied identity must still match, but the complete Blocks topology,
+    // per-block firmware and config reads are the activation proof.
+    if(!alive||running||!topology||!link.info) return
     const blocks=link.info.blocks
     if(blocks.length!==topology.devices.length||blocks.some(b=>b.model!=='keys24')) return fail('Unverified keyboard topology; lights disabled.')
     if(blocks.some(b=>b.firmware && !firmwareAllowed(b.firmware))) return fail('Firmware not verified for browser RGB; lights disabled.')
@@ -114,8 +117,20 @@ export function createWebRoliLights({port,report=()=>{},onFailure=()=>{},hasDirt
     sig=key
     link.info.blocks.forEach((b,i)=>link.setKeyFrame(b.serial,frame.slice(i*24,(i+1)*24),brightness))
   }
-  report('probing','Checking keyboard identity, topology and firmware…')
-  probeTimer=timers.setTimeout(()=>fail('No verified keyboard reply or renderer acknowledgement. Lights disabled.'),12000)
+  report('probing','Checking keyboard topology, firmware and config…')
+  probeTimer=timers.setTimeout(() => {
+    console.log('LUMI timeout', {
+      identityReceived: identity,
+      topologyReceived: !!topology,
+      blocks: (link.info?.blocks ?? []).map(b => ({
+        firmware: b.firmware ?? null,
+        responded: link.responders.has(b.serial),
+        octave: link.config.get(b.index)?.[4] ?? null,
+        transpose: link.config.get(b.index)?.[5] ?? null
+      }))
+    })
+    fail('No verified keyboard reply or renderer acknowledgement. Lights disabled.')
+  }, 12000)
   watchdog=timers.setInterval(()=>{if(now()-lastReply>9000)fail('Keyboard stopped replying. Lights disabled.')},1000)
   link.start()
   return {receive,update,test(){if(ready){testUntil=now()+800;sig=null;update(new Map())}},stop,

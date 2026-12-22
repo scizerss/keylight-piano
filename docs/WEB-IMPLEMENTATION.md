@@ -347,8 +347,10 @@ P00. Future patches make their narrow changes and compare against this baseline.
   either port is opening, and selecting a different input tears down lights.
   No hardware lights start automatically on Connect MIDI or after reconnect.
 - The ROLI path accepts only an unambiguous matched LUMI/Piano M input/output
-  pair, SysEx permission, ROLI identity family 2/model 6, a complete supported
-  topology, firmware 1.3.4/1.3.5 and octave/transpose read replies from every
+  pair and SysEx permission. A Universal Device Inquiry reply is checked when
+  present, but is not required because tested 1.3.2 keyboards did not return
+  one. Activation instead requires a complete supported
+  topology, firmware 1.3.2/1.3.4/1.3.5 and octave/transpose read replies from every
   block. It uses the existing temporary LittleFoot renderer and heap ACK
   budget, not the daemon. One 24-key block or two joined 24-key blocks on
   **one** MIDI link may be attempted; two separate cables and RP4/49-key
