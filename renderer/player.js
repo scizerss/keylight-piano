@@ -11,10 +11,52 @@
 //                       minus the audio output latency. Falling notes, key lights,
 //                       wait gating and scoring all use this one so they agree
 //                       with the sound.
-import { judgeHit, markHit, markWrong, tickMisses, summarize, resetExpected, carryOver, WINDOWS } from './scoring.js'
+import { judgeHit, markHit, markWrong, tickMisses, summarize, resetExpected, carryOver, skipExpected, isHit, WINDOWS } from './scoring.js'
 import { noteGroups } from './songloader.js'
 
 export const WINDOW_KEYS = 24      // a longer keyboard sets player.windowKeys
+
+// ---------- search index over a note list (per frame: which notes sound now, which come next) ----------
+// Built once per notes array and trusted only while it is the same array at the same length with the same first, middle and
+// last note start/dur. A list that is not sorted by start (or has a start that is not a number) gets no index: the
+// callers then run the plain full scans, so an odd song behaves exactly as before.
+const NOTE_BLOCK = 128
+
+function buildNoteIndex(notes) {
+  const n = notes.length
+  const idx = {
+    notes, len: n, sorted: true, prefix: null, blocks: null,
+    probe: n ? [notes[0].start, notes[0].dur, notes[n >> 1].start, notes[n >> 1].dur, notes[n - 1].start, notes[n - 1].dur] : []
+  }
+  let prev = -Infinity
+  for (let i = 0; i < n; i++) {
+    const s = notes[i].start
+    if (!(Number.isFinite(s) && s >= prev)) { idx.sorted = false; return idx }
+    prev = s
+  }
+  // prefix[i]: the latest end among notes 0..i. blocks[b]: the latest end inside block b (long held notes, drones and
+  // pedals, are found through these however early they started). An end that is not a number can never sound, so it is left out.
+  idx.prefix = new Float64Array(n)
+  idx.blocks = new Float64Array(Math.ceil(n / NOTE_BLOCK)).fill(-Infinity)
+  let run = -Infinity
+  for (let i = 0; i < n; i++) {
+    const end = notes[i].start + notes[i].dur
+    if (end > run) run = end
+    idx.prefix[i] = run
+    const b = (i / NOTE_BLOCK) | 0
+    if (end > idx.blocks[b]) idx.blocks[b] = end
+  }
+  return idx
+}
+
+function noteIndexFits(idx, notes) {
+  if (!idx || idx.notes !== notes || idx.len !== notes.length) return false
+  const n = notes.length
+  if (!n) return true
+  const p = idx.probe, m = n >> 1
+  return Object.is(p[0], notes[0].start) && Object.is(p[1], notes[0].dur) && Object.is(p[2], notes[m].start) &&
+    Object.is(p[3], notes[m].dur) && Object.is(p[4], notes[n - 1].start) && Object.is(p[5], notes[n - 1].dur)
+}
 
 export class Player {
   // onWindow(start): a song in window parts moved the keys (the app moves the keyboard)
@@ -81,6 +123,7 @@ export class Player {
     this.position = 0
     this.playing = false
     this.waiting = false
+    this._waitGroup = null
     this.needPitches.clear()
     this.finished = false
     this.arrangementChangedMidRun = false
@@ -125,9 +168,17 @@ export class Player {
   }
 
   // Notes the app plays for you: the other hand, and anything the keys can't reach.
+  // The same array comes back until the song, the hand or the keys change (the scheduler asks again at every wait
+  // and transport change, and keeps its own search state per array), so treat it as read-only.
   accompanimentNotes() {
     if (!this.song) return []
-    return this.song.notes.filter((n) => !(this.handFilter === 'both' || n.hand === this.handFilter) || !this._reachable(n))
+    const notes = this.song.notes
+    const c = this._accompaniment
+    if (c && c.notes === notes && c.len === notes.length && c.hand === this.handFilter && c.ws === this.windowStart &&
+        c.keys === this.windowKeys && c.parts === this._parts && c.partsKey === partsKey(this._parts)) return c.out
+    const out = notes.filter((n) => !(this.handFilter === 'both' || n.hand === this.handFilter) || !this._reachable(n))
+    this._accompaniment = { notes, len: notes.length, hand: this.handFilter, ws: this.windowStart, keys: this.windowKeys, parts: this._parts, partsKey: partsKey(this._parts), out }
+    return out
   }
 
   // A song can move the keys part way through (song.windows, e.g. a both-hands
@@ -155,17 +206,39 @@ export class Player {
   _reindex() {
     this.rev++
     this.speedNotes = this.filteredNotes()
-    this._groups = noteGroups(this.playableNotes())
+    this._accompaniment = null
+    const playable = this.playableNotes()
+    this._groups = noteGroups(playable)
     this._groupIndex = this._firstGroupAtOrAfter(this.position)
     // keep judgements for notes that stay playable; new ones behind the playhead are skipped
-    this.score = carryOver(this.score, this.playableNotes())
-    for (const e of this.score.expected) if (e.state === 'pending' && e.start < this.position - 1e-4) e.state = 'skipped'
+    this.score = carryOver(this.score, playable)
+    for (const e of this.score.expected) if (e.start < this.position - 1e-4) skipExpected(this.score, e)
     this.finished = false
   }
 
+  // Index of the first note group at or after song time t. Groups come sorted by time, so this is a binary search; a
+  // list with a time that is not a number (or one swapped in unsorted) is searched in order, as before.
   _firstGroupAtOrAfter(t) {
-    for (let i = 0; i < this._groups.length; i++) if (this._groups[i].time >= t - 1e-4) return i
-    return this._groups.length
+    const g = this._groups
+    let c = this._groupSort
+    if (!c || c.groups !== g || c.len !== g.length) {
+      let sorted = true, prev = -Infinity
+      for (let i = 0; i < g.length; i++) { const x = g[i].time; if (!(Number.isFinite(x) && x >= prev)) { sorted = false; break } prev = x }
+      c = this._groupSort = { groups: g, len: g.length, sorted }
+    }
+    if (!c.sorted) {
+      for (let i = 0; i < g.length; i++) if (g[i].time >= t - 1e-4) return i
+      return g.length
+    }
+    let lo = 0, hi = g.length
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (g[mid].time >= t - 1e-4) hi = mid; else lo = mid + 1 }
+    return lo
+  }
+
+  _noteIndex() {
+    const notes = this.speedNotes
+    if (!noteIndexFits(this._noteIdx, notes)) this._noteIdx = buildNoteIndex(notes)
+    return this._noteIdx
   }
 
   // ---------- clocks ----------
@@ -349,7 +422,7 @@ export class Player {
     if (this.score) {
       for (const e of this.score.expected) {
         if (e.start >= clamped - 1e-4) { if (e.state !== 'pending') resetExpected(this.score, e) }
-        else if (e.state === 'pending') e.state = 'skipped'
+        else skipExpected(this.score, e)
       }
     }
     this.position = clamped
@@ -510,7 +583,7 @@ export class Player {
   }
 
   _isHit(note) {
-    return this.score.expected.some((e) => e.note === note && e.state === 'hit')
+    return isHit(this.score, note)
   }
 
   _enterWait(group, pending) {
@@ -595,15 +668,58 @@ export class Player {
 
   // ---------- render snapshot ----------
   activeNotes(pos = this.currentPosition()) {
-    return this.speedNotes.filter((n) => pos >= n.start - 1e-4 && pos < n.start + n.dur)
+    const notes = this.speedNotes
+    const idx = this._noteIndex()
+    if (!idx.sorted) return notes.filter((n) => pos >= n.start - 1e-4 && pos < n.start + n.dur)
+    // notes sorted by start: nothing from `end` on has begun, and nothing before `from` is still sounding
+    let lo = 0, hi = notes.length
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (pos >= notes[mid].start - 1e-4) lo = mid + 1; else hi = mid }
+    const end = lo
+    lo = 0; hi = end
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (idx.prefix[mid] > pos) hi = mid; else lo = mid + 1 }
+    const out = []
+    for (let i = lo; i < end;) {
+      const b = (i / NOTE_BLOCK) | 0
+      const stop = Math.min(end, (b + 1) * NOTE_BLOCK)
+      if (!(pos < idx.blocks[b])) { i = stop; continue }   // nothing in this block reaches pos
+      for (; i < stop; i++) { const n = notes[i]; if (pos < n.start + n.dur) out.push(n) }
+    }
+    return out
+  }
+
+  // When the same key is struck again within `lead` seconds of song time, or null.
+  nextStrike(pitch, pos, lead) {
+    const notes = this.speedNotes
+    const sorted = this._noteIndex().sorted
+    let i = 0
+    if (sorted) {
+      let hi = notes.length
+      while (i < hi) { const mid = (i + hi) >>> 1; if (notes[mid].start <= pos + 1e-4) i = mid + 1; else hi = mid }
+    }
+    let at = null
+    for (; i < notes.length; i++) {
+      const n = notes[i]
+      if (n.start > pos + lead) { if (sorted) break; continue }
+      if (n.pitch !== pitch || n.start <= pos + 1e-4) continue
+      if (sorted) return n.start
+      if (at == null || n.start < at) at = n.start
+    }
+    return at
   }
 
   // The next note group (native: lookahead 2.0 s, at most one group).
   upcomingNotes(pos = this.currentPosition()) {
     const lead = 2.0
     const out = []
+    const notes = this.speedNotes
+    let from = 0
+    if (this._noteIndex().sorted) {   // sorted: the notes at or before pos + 1e-4 are all skipped, so start after them
+      let hi = notes.length
+      while (from < hi) { const mid = (from + hi) >>> 1; if (notes[mid].start <= pos + 1e-4) from = mid + 1; else hi = mid }
+    }
     let t = null
-    for (const n of this.speedNotes) {
+    for (let i = from; i < notes.length; i++) {
+      const n = notes[i]
       if (n.start <= pos + 1e-4) continue
       if (t == null) t = n.start
       if (n.start > t + 1e-3) break
@@ -643,6 +759,11 @@ export class Player {
   }
 
   _emit() { this.onState({}) }
+}
+
+// What the window parts look like right now (their starts move with the octave buttons), to tell a cached list is stale.
+function partsKey(parts) {
+  return parts ? parts.map((p) => p.at + ':' + p.start).join('|') : ''
 }
 
 // Pick the window of `keys` keys that covers the most notes, aligned to an octave.

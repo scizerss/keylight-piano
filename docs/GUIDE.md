@@ -91,6 +91,19 @@ What differs between systems:
 
 Keylight is an unofficial community project. It is not affiliated with or endorsed by ROLI.
 
+### DIY piano lights
+
+These steps are for the updated desktop build. **Version 1.3.0 sends regular notes in Finger channels mode.** The updated build sends guide notes at velocity 1. We checked the messages against the [Piano LED Visualizer's Learning router](https://github.com/onlaj/Piano-LED-Visualizer/blob/db014b49d6477bc1904b1ee7d0883367ead865c5/lib/learning_router.py). A physical strip still needs testing.
+
+1. Use a bridge that exposes a MIDI output to your computer. A Wi-Fi strip by itself cannot receive these messages. For the Pi visualizer, follow its [port setup](https://github.com/onlaj/Piano-LED-Visualizer/blob/db014b49d6477bc1904b1ee7d0883367ead865c5/Docs/features.md#learning_with_synthesia) and choose **Learning**.
+2. In **Settings > Keyboard lights**, choose **MIDI key lights > Finger channels (LED strips)**. Set **Light output port** to the bridge. Leave your synth and piano sound outputs separate. A regular synth can play even a very quiet guide note.
+3. Lower the instrument volume. Press **Test lights** with playback stopped. MIDI pitches 48, 60 and 64 should light briefly and go dark together. Stop if the piano plays those notes. Check the selected port and receiver mode before trying again.
+4. In Wait mode, play one note of a chord and pause. The guides should stay on. Finish the chord. All its guides should clear together, even over a held bass. Pause, leave the player and reconnect. Check for lights that stay on.
+
+For builders, the test sends `91 30 01`, `97 3C 01`, `98 40 01` and then `81 30 00`, `87 3C 00`, `88 40 00` in hexadecimal. MIDI channels numbered from 1 use 2 to 6 for left fingers, 7 to 11 for right fingers, 12 and 13 for unknown fingers, and 1 when no hand is known.
+
+If anything differs, include the app version, operating system, bridge and firmware version, connection type, which keys lit and whether any sounded or stayed on. Review **Settings > Support my device** before sharing a report. Leave personal information out of public issues.
+
 ## Playing a song
 
 ### Find a song
@@ -117,7 +130,9 @@ The speed track at the top of the player offers **Wait**, **0.5x**, **0.75x** an
 
 ### Loop, metronome and count-in
 
-- **Loop:** mark a section and repeat it until you are happy with it.
+- **Loop** repeats the next section, starting half a second before the playhead. It stays inside the current lesson.
+- **Missed a phrase?** Choose **More > Retry 8s** or press **L** to repeat up to eight seconds around the note you just reached. Near the start, the loop includes the opening bars. If you were paused, press Play when ready. Choose **Loop** to stop repeating. A retried run counts as partial practice. Retry is unavailable during guided practice, games, exams and exercises.
+- **Speed** works with the keyboard. In a narrow window, focus the speed button and press Space or Enter. Use the up and down arrows to move, Enter to choose or Escape to close the list and stay in the song.
 - **Click:** a metronome over the song.
 - **Count-in:** clicks before the song starts.
 

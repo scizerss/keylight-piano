@@ -24,6 +24,8 @@ const cut = (from, to) => {
   const party = await load('renderer/party-lights.js')
   const lights = await load('renderer/lights.js')
   const { noteColor } = await load('renderer/views.js')
+  const { Player } = await load('renderer/player.js')
+  const { isHit } = await load('renderer/scoring.js')
   const { fakeClock, paletteState } = await load('scripts/partykeys-upstream/midi-light-helpers.mjs')
 
   // ---------------------------------------------------------------------------------------------------------
@@ -55,7 +57,7 @@ const cut = (from, to) => {
     console: { log() {} }, performance: { now: () => clock.now() }, document: { hidden: false },
     setTimeout: (fn, ms) => clock.clock.set(fn, ms), clearTimeout: (id) => clock.clock.clear(id),
     partyProfileFor: party.partyProfileFor, planParty: party.planParty,
-    noteColor: (note, view) => noteColor(note, view, true),
+    noteColor: (note, view) => noteColor(note, view, true), isHit,
     createPartyLights: (opts) => party.createPartyLights({ ...opts, clock: clock.clock }),   // production code, a fake clock
     clearLights: lights.clearLights, noteBursts: lights.noteBursts, velocityForColour: lights.velocityForColour,
     Array, Map, Set, Number, Math, JSON, Uint8Array, Error
@@ -79,7 +81,8 @@ const cut = (from, to) => {
     let midi = null, midiInput = null, midiInput2 = null, midiOutput = null, midiOutput2 = null, midiRowInput = null
     let midiSysexGranted = true, daemon = null, midiOutputFailure = null, midiOpening = null
     let player = null, song = null, screen = 'home', freeplay = false, handGuideRun = null, held = new Set(), litNotes = new Map()
-    let kbOctave = 0, kbSetAt = 0, rawLogged = 0, quizHints = [], jamLit = new Set()
+    const letGoAt = new Map()
+    let kbOctave = 0, kbSetAt = 0, rawLogged = 0, quiz = null, quizHints = [], jamLit = new Set()
     let jamSink = null
     const pair = { side: [0, 1], low: [48, 48] }
     const pageLights = { gaveUp: false }
@@ -106,6 +109,7 @@ const cut = (from, to) => {
     const keysAuto = () => 24
   `)
   for (const s of slices) run(s)
+  el('results').classList.add('hidden')
 
   // ---------------------------------------------------------------------------------------------------------
   // fake ports the way the hosts expose them; every byte written is recorded in `sent`
@@ -188,7 +192,7 @@ const cut = (from, to) => {
 
   {
     const saved = run('({ screen, player, song, partyLights, color: settings.partyColor, view: settings.view })')
-    set("screen = 'play'; player = { active: true }; song = {}; partyLights = { status: () => ({ profile: 'rgb15' }) }; settings.partyColor = 'rgb'; held.add(61)")
+    set("screen = 'play'; player = { active: true, nextStrike: () => null }; song = {}; partyLights = { status: () => ({ profile: 'rgb15' }) }; settings.partyColor = 'rgb'; held.add(61)")
     const note = { pitch: 61, hand: 'left' }
     ctx.__snap = { ...snapOf([]), upcomingNotes: [note] }
     for (const view of ['CASCADE', 'RAINBOW', 'COLORNOTE']) {
@@ -199,6 +203,176 @@ const cut = (from, to) => {
       assert.deepEqual(Array.from(target.rgb), noteColor(note, view, true).slice(1).match(/../g).map((s) => parseInt(s, 16)))
     }
     assert.equal(noteColor(note, 'CASCADE', true), '#86b6ff')
+    set("settings.view = 'CASCADE'")
+    const n = { pitch: 60, hand: 'right', start: 2 }
+    const chord = [n, { ...n, pitch: 64 }]
+    const show = (changes = {}) => {
+      ctx.__snap = { ...snapOf([]), upcomingNotes: [n], rate: 1, position: 0, ...changes }
+      return run('partyTarget(__snap)')
+    }
+    const sig = (position) => { show({ position }); return run('partySignature(partyTarget(__snap))') }
+    assert.equal(show().get(60).brightness, 0.04)
+    assert.equal(sig(0), sig(0.7))
+    assert.notEqual(sig(0.7), sig(0.8))
+    assert.equal(show({ position: 0.8 }).get(60).brightness, 0.09)
+    assert.equal(show({ position: 1.5 }).get(60).brightness, 0.22)
+    assert.equal(show({ position: 1.5, rate: 0.5 }).get(60).brightness, 0.09)
+    assert.equal(show({ rate: NaN }).get(60).brightness, undefined)
+    const counting = { now: 5, countInUntil: 5.75, position: 2, activeNotes: [n], upcomingNotes: [{ ...n, pitch: 62, start: 2.5 }] }
+    assert.equal(show(counting).get(60).brightness, 0.09)
+    assert.equal(show(counting).get(62).brightness, 0.04)
+    assert.equal(show({ ...counting, now: 5.75 }).get(60).dim, false)
+    const waiting = { waiting: true, needPitches: new Set([64]), waitNotes: chord, position: 1.97 }
+    for (const notes of [{ upcomingNotes: chord }, { activeNotes: chord, upcomingNotes: [] }]) {
+      const lights = show({ ...waiting, ...notes })
+      assert.equal(lights.has(60), false, 'answered member of a frozen chord stays off')
+      assert.equal(lights.get(64).dim, false)
+    }
+    assert.equal(show({ ...waiting, activeNotes: chord, upcomingNotes: [{ ...n, start: 2.25 }] }).get(60).brightness, 0.04)
+    // The real player and the real scoring, E E F with no gap between the notes (28% of quick repeats in the built-in MIDI files have
+    // under 50 ms): bright means press now, a note already played is dark, and the second E is visibly a second E.
+    {
+      let t = 0
+      const seq = [64, 64, 65].map((pitch, i) => ({ pitch, start: 1 + i, dur: 1, vel: 90, hand: 'right' }))
+      const start = (mode, notes = seq) => {
+        t = 0
+        const p = new Player({ getCtx: () => ({ currentTime: t }), onState() {}, onJudgement() {}, onFinish() {}, onWindow() {} })
+        p.load({ title: 'repeat', tempo: 60, duration: 5, notes: notes.map((x) => ({ ...x })) })
+        p.countIn = 0
+        p.setMode(mode)
+        p.play()
+        return p
+      }
+      const level = (p, pitch) => { ctx.__snap = p.tick(); ctx.__p = p; set('player = __p'); const e = run('partyTarget(__snap)').get(pitch); return !e ? 'dark' : e.dim ? e.brightness : 'press' }
+      const at = (p, time, pitch) => { t = time; return level(p, pitch) }
+      const w = start('PRACTISE')
+      assert.equal(at(w, 1.01, 64), 'press', 'Wait: the first E asks')
+      assert.ok(w.waiting)
+      w.noteOn(64)
+      assert.equal(level(w, 64), 0.09, 'Wait: played, so the key shows only that the next E is a second away')
+      assert.equal(at(w, 1.7, 64), 0.22, 'Wait: and brightens as it comes')
+      assert.equal(at(w, 2.02, 64), 'press', 'Wait: the second E asks again')
+      w.noteOn(64)
+      assert.equal(level(w, 64), 'dark', 'Wait: played and not coming back: dark while it still sounds')
+      const c = start('PRACTISE', [60, 64].map((pitch) => ({ ...seq[0], pitch })))
+      at(c, 1.01, 60); c.noteOn(60)
+      assert.deepEqual([level(c, 60), level(c, 64)], ['dark', 'press'])
+      c.noteOn(64)
+      assert.deepEqual([level(c, 60), level(c, 64)], ['dark', 'dark'], 'a finished chord does not light up again when the song goes on')
+      const l = start('WATCH')
+      assert.equal(at(l, 1.5, 64), 'press', 'Watch: a sounding note is lit')
+      assert.equal(at(l, 1.9, 64), 0.22, 'Watch: it dips just before the same key is struck again')
+      const mid = l.tick()
+      assert.equal(run('partyRestrikes')(mid.activeNotes[0], mid), true)
+      assert.equal(run('partyRestrikes')(mid.activeNotes[0], { ...mid, countInUntil: mid.now + 1 }), false, 'nothing is about to be struck again while a count-in runs')
+      assert.equal(at(l, 2.01, 64), 'press')
+      assert.equal(at(l, 2.95, 64), 'press', 'no dip before a different key')
+      const f = start('WATCH', [0, 1, 2].map((i) => ({ ...seq[0], start: 1 + i * 0.2, dur: 0.2 })))
+      assert.deepEqual([1.03, 1.12, 1.15].map((x) => at(f, x, 64)), ['press', 'press', 0.22], 'a quick repeat stays lit for most of the note')
+      const g = start('WATCH', [0, 1, 2].map((i) => ({ ...seq[0], start: 1 + i * 0.1, dur: 0.1 })))
+      assert.deepEqual([1.03, 1.07, 1.09].map((x) => at(g, x, 64)), ['press', 'press', 'press'], 'too fast for a blink to reach the keys: steady')
+      const b = start('WATCH', [seq[0], { ...seq[1], pitch: 48, start: 1.95, hand: 'left' }, seq[1]])
+      assert.equal(at(b, 1.9, 64), 0.22, 'another note just before the repeat does not hide the dip')
+      const s = start('PLAY')
+      t = 0.95; s.tick(); s.noteOn(64)
+      assert.equal(level(s, 64), 'dark', 'Play: a note hit a little early is done')
+      assert.equal(at(s, 1.1, 64), 0.09, 'Play: and does not light up as due, only as the next E coming')
+      const m = start('PLAY')
+      assert.equal(at(m, 1.6, 64), 'press', 'Play: a missed note still shows where it was')
+      // under a finger the light is left alone; the off goes out when the key comes up
+      const h = start('PRACTISE', [seq[0], { ...seq[2], start: 4 }])
+      at(h, 1.01, 64); h.noteOn(64); set('held.add(64)')
+      assert.equal(level(h, 64), 'press', 'played and still held: the light is not touched')
+      assert.equal(at(h, 2.5, 64), 'press', 'also when the note ends first')
+      set('held.delete(64)')
+      assert.equal(level(h, 64), 'dark', 'released: dark')
+      assert.equal(at(h, 2.6, 64), 'dark')
+      set('held.add(62)'); assert.equal(level(h, 62), 'dark', 'a held key the song never lit stays the keyboard\'s own'); set('held.delete(62)')
+      // the very first key of a song: lit while the song is armed, and pressing it starts and scores in one go
+      const o = start('PRACTISE', [seq[0], { ...seq[1], pitch: 62 }])
+      ctx.__armed = { active: false, armed: true, finished: false, handFilter: o.handFilter, windowStart: o.windowStart, firstWaitNotes: () => [{ pitch: 64, hand: 'right' }] }
+      set('player = __armed; partyTarget({})')
+      at(o, 1.01, 65); o.noteOn(64)
+      set('player = __armed; partyTarget({}); held.add(64)')
+      assert.equal(level(o, 64), 'press', 'the first key is not switched off under the finger either')
+      const sent64 = () => run('partySignature([...partyTarget(__snap)].filter(([p]) => p === 64))')      // what the controller is told about that one key
+      // Whatever happens to the song, the key under the finger keeps its light until the release, and then gets the right one at once:
+      // an off sent under the finger would be undone by the keyboard's own release, with nothing left to send after it.
+      const keeps = (label, change, undo = '') => {
+        set('held.add(64)')
+        set("partyLast = new Map([[64, { hand: 'right', dim: false, rgb: [255, 0, 0] }]])")
+        const under = '64:right:255.0.0'
+        set(change); assert.equal(level(o, 64), 'press', label + ': nothing changes under the finger')
+        assert.equal(sent64(), under, label + ': and nothing is sent for it')
+        set('held.delete(64)'); assert.equal(level(o, 64), 'dark', label + ': dark on release')
+        set('held.add(64)'); assert.equal(level(o, 64), 'dark', label + ': and nothing of it comes back'); set('held.delete(64)')
+        if (undo) set(undo)
+      }
+      keeps('hand', "player.handFilter = 'left'", "player.handFilter = 'both'")
+      keeps('section', 'player.windowStart += 12', 'player.windowStart -= 12')
+      keeps('song', 'song = {}')
+      keeps('finished', 'player.finished = true', 'player.finished = false')
+      keeps('home', "screen = 'home'", "screen = 'play'")
+      // a new connection, a hidden page, another octave and the hand guide start clean
+      const drop = (label, change, undo = '') => {
+        set('held.add(64)')
+        set("partyLast = new Map([[64, { hand: 'right', dim: false, rgb: [255, 0, 0] }]])")
+        assert.equal(level(o, 64), 'press', label + ': carried before')
+        set(change); assert.equal(level(o, 64), 'dark', label + ': nothing carried over'); if (undo) set(undo)
+      }
+      set("partyLights = { status: () => ({ profile: 'rgb15' }), hold: () => false, off() {}, dispose() {} }")
+      drop('octave button', 'partyRangeChanged({ low: 48, high: 83, units: 0, octave: 0 })')
+      drop('page hidden', 'partyClear()')
+      drop('hand guide', "handGuideRun = {}", 'handGuideRun = null')
+      ctx.__lights = run('partyLights')
+      set('partyLights = null'); drop('page hidden while disconnected', 'partyClear()'); set('partyLights = __lights')
+      drop('reconnected', 'disposeParty()'); set('partyLights = __lights')
+      set('held.delete(64)')
+      // the last chord of a song is still down when it finishes, or when Pause is pressed
+      for (const [label, stop] of [['finished', (p) => { at(p, 9, 64); assert.ok(p.finished) }], ['paused', (p) => p.pause()]]) {
+        const f = start('PRACTISE', label === 'finished' ? [seq[0]] : seq)
+        assert.equal(at(f, 1.01, 64), 'press'); const lit = sent64()
+        f.noteOn(64); set('held.add(64)'); level(f, 64); stop(f); level(f, 64)
+        assert.equal(sent64(), lit, label + ' with the key down: nothing sent under the finger')
+        set('held.delete(64)'); assert.equal(level(f, 64), 'dark', label + ': the off goes out on release')
+      }
+      // back to the start of the loop with the key down: it waits for the release, then shows what the new pass asks for
+      const lp = start('PRACTISE')
+      at(lp, 1.01, 64); lp.noteOn(64); set('held.add(64)'); level(lp, 64)
+      lp.restart(false); lp.play()
+      assert.equal(level(lp, 64), 'press'); set('held.delete(64)')
+      assert.equal(level(lp, 64), 0.09, 'the new pass: the first E is a second away')
+      // Play: the first E is hit a little early, still faint, and the second is further away
+      const e1 = start('PLAY')
+      assert.equal(at(e1, 0.93, 64), 0.22); set('held.add(64)'); level(e1, 64); const early = sent64()
+      e1.noteOn(64); at(e1, 1.05, 64)
+      assert.equal(sent64(), early, 'faint to fainter waits for the release too')
+      set('held.delete(64)'); assert.equal(level(e1, 64), 0.09, 'then it shows how far the second E is')
+      // the relay cannot show a faint light, so a fainter level would be an off under the finger
+      const y = start('PRACTISE')
+      at(y, 1.01, 64); y.noteOn(64); set('held.add(64)')
+      assert.equal(level(y, 64), 'press', 'held: the coming repeat does not dim it either')
+      set('held.delete(64)')
+      assert.equal(level(y, 64), 0.09, 'released: the coming repeat shows')
+      // and nothing at all is sent for a key between the press and the release
+      const z = start('PRACTISE')
+      at(z, 1.01, 64); const before = run('partySignature(partyTarget(__snap))')
+      z.noteOn(64); set('held.add(64)'); ctx.__snap = z.tick()
+      assert.equal(run('partySignature(partyTarget(__snap))'), before, 'a scored press sends no new light')
+      set('held.delete(64)')
+      h.pause(); assert.equal(level(h, 64), 'dark', 'paused is dark'); set('held.add(64)'); assert.equal(level(h, 64), 'dark', 'paused is dark, also with a key down'); set('held.delete(64)')
+      const r = start('PRACTISE')
+      at(r, 1.01, 64); r.noteOn(64); at(r, 2.02, 64); r.noteOn(64)
+      assert.equal(level(r, 64), 'dark')
+      r.restart(false); r.play()
+      assert.equal(at(r, t + 1.01, 64), 'press', 'starting again asks for the same keys again')
+    }
+    for (const profile of ['palette71', 'popu']) {
+      ctx.__profile = profile
+      set('partyLights = { status: () => ({ profile: __profile }) }')
+      assert.equal(show(counting).get(60).dim, false)
+      assert.equal(show().get(60).brightness, undefined)
+    }
     ctx.__saved = saved
     set('screen = __saved.screen; player = __saved.player; song = __saved.song; partyLights = __saved.partyLights; settings.partyColor = __saved.color; settings.view = __saved.view; held.delete(61)')
   }
@@ -221,7 +395,9 @@ const cut = (from, to) => {
   assert.equal(run('partyUsable()'), true)
   assert.equal(run('lightFallbackMessage()'), '', 'nothing to complain about while it works')
   assert.equal(run('partyStateText()'), 'On: keys to play (beta)', 'brand-neutral status')
-  assert.ok(A.sent.length >= 2 && A.sent[0].join() === [0xf0, 0x7f, 0x30, 0x7f, 0x7f, 0x20, 0, 0x0f, 5, 0xf7].join(), 'init: mode 05 first')
+  const MODE_05 = [0xf0, 0x7f, 0x30, 0x7f, 0x7f, 0x20, 0, 0x0f, 5, 0xf7].join(), OWN = [0xf0, 0x7f, 0x30, 0x7f, 0x7f, 0x20, 0, 0x0f, 0, 0xf7].join()
+  const DARK = [0xf0, 5, 0x30, 0x7f, 0x7f, 0x20, 0, 0x71, 0, 0xf7].join(), ASK = [0xf0, 5, 0x30, 0x7f, 0x7f, 0x20, 0, 1, 0xf7].join()
+  assert.deepEqual(A.sent.map((f) => f.join()), [ASK], 'connecting only asks where the keys are: the keyboard keeps its own colours')
   const idle = A.sent.length
 
   // the old light paths, each pointed at the party port: all of them must be silent
@@ -242,13 +418,16 @@ const cut = (from, to) => {
   assert.equal(afterOld.filter((f) => f[0] !== 0xf0).length, 0, 'the old paths wrote nothing channel-like')
 
   // 3. play, pause, resume
-  ctx.__player = { active: true, armed: false, firstWaitNotes: () => [] }
+  ctx.__player = { active: true, armed: false, firstWaitNotes: () => [], nextStrike: () => null }
   set('player = __player; song = {}; screen = "play"; freeplay = false')
   A.sent.length = 0
+  play([], [])
+  clock.tick(200)
+  assert.deepEqual(A.sent.map((f) => f.join()), [MODE_05, DARK], 'a song takes the keys: mode 05 first, then every key dark')
   play([60, 64], [67])
   clock.tick(100)
   assert.deepEqual(frameLit(A.sent), [60, 64], 'play: the notes to play are lit (the upcoming one is not, on the palette71 default)')
-  assert.ok(A.sent.every((f) => f[7] === 0x71), 'palette71 frames')
+  assert.ok(A.sent.slice(1).every((f) => f[7] === 0x71), 'palette71 frames')
   const slot = A.sent.find((f) => f[7] === 0x71 && f[8] > 0)[10]
   assert.equal(slot, 8, 'the verified one colour: palette slot 8')
   A.sent.length = 0
@@ -268,7 +447,116 @@ const cut = (from, to) => {
   clock.tick(100)
   assert.deepEqual(frameLit(A.sent), [65], 'armed Wait mode lights the first group (B6), not the next-note dim one')
   set('player.armed = false; player.active = true')
+  // Random playing through the real wiring and the real controller, on a pretend keyboard. Nobody has confirmed what the firmware does
+  // when a finger leaves a key, so three keyboards are tried: one puts back the colour the key had before the press, one goes dark and
+  // one keeps the last colour it was sent. Whatever happened, once the fingers are off, every key shows what the app wants.
+  {
+    const keep = run('({ player, song, screen, partyLights, held, partySig, partyStatus, colour: settings.partyColor, handGuideRun, partyTestOn })')
+    const decode = (profile, frame, show) => {
+      if (profile === 'popu') { if (frame[2] === 0x20) for (let i = 0; i < 29; i++) show(48 + frame[4 + 2 * i], frame[5 + 2 * i]); return }
+      if (profile === 'palette71' && frame[7] === 0x71) {
+        if (!frame[8]) for (let n = 0; n < 128; n++) show(n, 0)
+        for (let i = 9; i < frame.length - 1; i += 2) show(frame[i], frame[i + 1])
+      }
+      if (profile !== 'rgb15' || frame[7] !== 0x15) return
+      for (let i = 9, g = frame[8]; g > 0; g--) {
+        const rgb = frame.slice(i, i + 6).join('.'), n = frame[i + 6]
+        for (const k of frame.slice(i + 7, i + 7 + n)) show(48 + k, /[1-9]/.test(rgb) ? rgb : 0)
+        i += 7 + n
+      }
+    }
+    const NAMES = { rgb15: 'PartyKeys 36', palette71: 'SAM5704', popu: 'PopuPiano MIDI' }
+    const keyboard = (profile, onRelease, time, onDemand = true) => {
+      const now = new Map(), before = new Map()
+      let own = false                                                                     // showing its own rainbow; it starts that way
+      const rainbow = () => { for (let n = 48; n < 84; n++) now.set(n, 'rainbow') }
+      if (profile !== 'popu') { own = true; rainbow(); time.clock.set(rainbow, 1500) }        // and its hello animation paints over anything
+      const receive = (f) => {
+        if (f[7] === 0x0f && profile !== 'popu') { own = !f[8]; if (own) rainbow(); return }
+        if (own) assert.ok(![0x15, 0x71].includes(f[7]), 'no light is sent while the keyboard has its own colours')
+        decode(profile, f, show)
+      }
+      let palette = []                                                                    // PopuPiano: each controller fills its own colour slots
+      const show = (n, c) => (c ? now.set(n, c) : now.delete(n))
+      const input = { id: 'i', name: NAMES[profile], state: 'connected' }
+      const output = { id: 'o', name: NAMES[profile], state: 'connected', send: (f) => { if (profile === 'popu' && f[2] === 0x1e) palette = [...f].slice(5, -1); receive([...f]) } }
+      const lights = party.createPartyLights({ output, inputs: [input], outputs: [output], sysexGranted: true, mode: 'rgb', onDemand, clock: time.clock, onStatus() {}, onRange() {} })
+      assert.equal(lights.profile, profile)
+      time.tick(600)
+      return { lights, own: () => own,
+        colours: () => [...now].map(([n, c]) => n + ':' + (profile === 'popu' ? palette.slice(3 * (c - 1), 3 * c).join('.') : c)).sort(),
+        press(n) { before.set(n, own ? null : now.get(n)) },
+        release(n) { if (own) rainbow(); else if (onRelease === 'old colour') show(n, before.get(n)); else if (onRelease === 'dark') show(n, 0) } }
+    }
+    let seed = Number(process.env.SEED) || 7
+    const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n }
+    let checked = 0, lit = 0, back = 0
+    for (const profile of ['rgb15', 'palette71', 'popu']) for (const onRelease of ['old colour', 'dark', 'last colour']) for (let round = 0; round < 12; round++) {
+      const notes = Array.from({ length: 60 }, (_, i) => ({ pitch: 60 + rnd(5), start: 0.4 + i * 0.28, dur: [0.1, 0.28, 0.5][rnd(3)], vel: 90, hand: rnd(4) ? 'right' : 'left' }))
+      let t = 0
+      const p = new Player({ getCtx: () => ({ currentTime: t }), onState() {}, onJudgement() {}, onFinish() {}, onWindow() {} })
+      p.load({ title: 'random', tempo: 100, duration: 18, notes }); p.countIn = 0; p.setMode(['PRACTISE', 'PLAY', 'WATCH'][round % 3]); p.play()
+      const born = clock.now(), kb = keyboard(profile, onRelease, clock)
+      ctx.__p = p; ctx.__kb = kb.lights
+      run("player = __p; song = {}; screen = 'play'; held = new Set(); letGoAt.clear(); partyLast = new Map(); handGuideRun = null; partyTestOn = false; settings.partyColor = 'rgb'; partyLights = __kb; partySig = '\\0'; partyStatus = { state: 'ready', detail: '' }")
+      const down = new Set()
+      let usedAt = clock.now()
+      ctx.__snap = null
+      const inUse = () => run("!!handGuideRun || (screen === 'play' && $('results').classList.contains('hidden'))")
+      const frame = (dt = 0.016) => { t += dt; ctx.__snap = p.tick(); if (inUse()) usedAt = clock.now(); run("updatePartyLights(screen === 'play' ? __snap : null)"); clock.tick(16) }
+      const press = (n) => { if (down.has(n)) return; down.add(n); kb.press(n); ctx.__n = n; run('held.add(__n)'); if (run('screen') === 'play') p.noteOn(n) }
+      const lift = (n) => { down.delete(n); kb.release(n); ctx.__n = n; run('held.delete(__n); letGoAt.set(__n, performance.now())') }
+      for (let step = 0; step < 260; step++) {
+        const asked = ctx.__snap?.waiting ? ctx.__snap.waitNotes : p.activeNotes()
+        if (!rnd(5) && asked.length) press(asked[rnd(asked.length)].pitch)
+        if (!rnd(30)) press(60 + rnd(6))
+        if (down.size && !rnd(9)) lift([...down][rnd(down.size)])
+        const event = rnd(400)
+        if (event === 0) p.pause()
+        else if (event < 4) { if (!p.active) { el('results').classList.add('hidden'); p.play() } }
+        else if (event === 4) { el('results').classList.add('hidden'); p.restart(false); p.play() }
+        else if (event === 5) { run("partyClear(); screen = 'home'"); usedAt = -Infinity }  // the page hides on the way out
+        else if (event > 398) run("screen = 'home'")                                    // leaving the song
+        else if (event > 397) { p.pause(); el('results').classList.remove('hidden') }         // the song ended
+        else if (event > 385) el('results').classList.add('hidden')
+        else if (event < 14 && event > 5 && run('screen') !== 'play') run("screen = 'play'")
+        else if (event < 9) {}
+        else if (event === 9) run('handGuideRun = handGuideRun ? null : {}')
+        else if (event === 10) p.setHandFilter(['left', 'right', 'both'][rnd(3)])
+        else if (event === 11) run('partyRangeChanged({ low: 48, high: 83, units: 1, octave: 0 })')
+        else if (event === 12) p.setSection(0.4, 6)
+        frame()
+        if (step % 20 !== 19) continue
+        for (const n of [...down]) lift(n)
+        for (let i = 0; i < 12; i++) frame(0)                                            // the song stands still, the lights catch up
+        for (let i = 0; i < 12; i++) frame(0)                                            // and a song that has just taken the keys settles
+        while (clock.now() < born + 2300) frame(0)                                        // the hello animation is over and painted out
+        const given = clock.now() - usedAt
+        if (profile !== 'popu' && !inUse() && given > 1100) {                             // Keylight is done with the keys: the rainbow is back
+          while (clock.now() - usedAt < 1300) frame(0)
+          assert.deepEqual([kb.own(), kb.colours().length], [true, 36], `${profile}: away from the song the keyboard has its own colours, round ${round}, step ${step}`)
+          back++
+          continue
+        }
+        assert.ok(!kb.own() || run('partyTarget(null)').size === 0 && !inUse(), `${profile}: a song has the keys, round ${round}, step ${step}`)
+        const wants = keyboard(profile, 'last colour', clock, false)
+        wants.lights.set(run("partyTarget(screen === 'play' ? __snap : null)")); clock.tick(400)
+        assert.deepEqual(kb.colours(), wants.colours(), `${profile}, a keyboard that shows its ${onRelease} on release, round ${round}, step ${step}`)
+        checked++; lit += wants.colours().length
+        wants.lights.dispose()
+      }
+      kb.lights.dispose()
+      if (profile !== 'popu') assert.ok(kb.own(), 'quitting leaves the keyboard with its own colours')
+      el('results').classList.add('hidden')
+    }
+    if (!process.env.SEED) assert.ok(checked > 1000 && lit > 500 && back > 50, 'the random playing really lit keys: ' + checked + ' checks, ' + lit + ' lit, ' + back + ' times given back')
+    ctx.__keep = keep
+    run('({ player, song, screen, partyLights, held, partySig, partyStatus, handGuideRun, partyTestOn } = __keep); settings.partyColor = __keep.colour; letGoAt.clear(); partyLast = new Map()')
+  }
+
   // idle, held keys, hand guide
+  set('player = __player; song = {}; screen = "play"; held = new Set()')
+  play([64], []); clock.tick(300)
   A.sent.length = 0
   set('screen = "home"; player = null; song = null')
   ctx.__held = new Set([60, 62])
@@ -276,7 +564,54 @@ const cut = (from, to) => {
   run('updatePartyLights(null)')
   clock.tick(100)
   assert.deepEqual(A.sent.map((f) => f.join(',')), [[0xf0, 5, 0x30, 0x7f, 0x7f, 0x20, 0, 0x71, 0, 0xf7].join(',')], 'leaving the song: one clear')
-  set('quizHints = [72]'); run('updatePartyLights(null)'); clock.tick(100)
+  A.sent.length = 0
+  const idleFor = (ms) => { for (let t = 0; t < ms; t += 16) { run('updatePartyLights(null)'); clock.tick(16) } }
+  idleFor(700)
+  assert.equal(A.sent.length, 0, 'a quick change of screen does not flash the keyboard')
+  idleFor(700)
+  assert.deepEqual(A.sent.map((f) => f.join()), [DARK, OWN], 'then the keyboard gets its own colours back, by itself')
+  idleFor(3000)
+  run("partyRangeChanged({ low: 48, high: 83, units: 1, octave: 0 })"); idleFor(100)
+  assert.equal(A.sent.length, 2, 'and keeps them: nothing more is sent')
+  // the next song takes the keys again with the full start, so whatever the keyboard was showing is gone
+  A.sent.length = 0
+  set('screen = "play"; player = __player; song = {}; held = new Set()')
+  play([64], []); clock.tick(300)
+  assert.deepEqual(A.sent.slice(0, 2).map((f) => f.join()), [MODE_05, DARK], 'every song starts by taking the keys')
+  assert.deepEqual(frameLit(A.sent), [64], 'and then lights the note to play')
+  // the results: the song is over although its screen is still there
+  el('results').classList.remove('hidden'); set('player = { active: false, armed: false }')
+  A.sent.length = 0
+  idleFor(1500)
+  assert.equal(A.sent.at(-1).join(), OWN, 'the results give the keys back')
+  el('results').classList.add('hidden'); idleFor(300)
+  assert.equal(A.sent.at(-2).join(), MODE_05, 'closing them for another go takes the keys again')
+  // the same notes as before the results: they are lit again, not taken for already lit
+  set('player = __player'); play([64], []); clock.tick(300)
+  el('results').classList.remove('hidden')
+  for (let i = 0; i < 100; i++) { play([64], []); clock.tick(16) }
+  assert.equal(A.sent.at(-1).join(), OWN)
+  A.sent.length = 0
+  el('results').classList.add('hidden'); play([64], []); clock.tick(300)
+  assert.deepEqual(frameLit(A.sent), [64], 'the same target is sent again after taking the keys')
+  // a note game has the keys from its first question to its last
+  set('screen = "home"; player = null; song = null'); idleFor(1500)
+  A.sent.length = 0
+  set('screen = "quiz"; quiz = { over: false }'); idleFor(4000)
+  assert.deepEqual(A.sent.map((f) => f.join()), [MODE_05, DARK], 'a note game takes the keys once, hints or not')
+  set('quiz.over = true'); idleFor(1500)
+  assert.equal(A.sent.at(-1).join(), OWN, 'and gives them back at the end')
+  set('screen = "home"; quiz = null; held = __held')
+  // a hidden page: at once, and not taken again until it is back
+  set('screen = "play"; player = __player; song = {}'); play([64], []); clock.tick(300)
+  A.sent.length = 0
+  ctx.document.hidden = true; run('clearNoteLights()'); idleFor(2000)
+  assert.deepEqual(A.sent.map((f) => f.join()), [DARK, OWN], 'a hidden page gives the keys back at once')
+  ctx.document.hidden = false; play([64], []); clock.tick(300)
+  assert.deepEqual(frameLit(A.sent.slice(2)), [64], 'and takes them again when it is back')
+  set('screen = "home"; player = null; song = null'); idleFor(1500)
+  A.sent.length = 0
+  set('quizHints = [72]'); run('updatePartyLights(null)'); clock.tick(300)
   assert.deepEqual(frameLit(A.sent), [72], 'a note-game hint is lit (it is a key to press)')
   set('quizHints = []')
   A.sent.length = 0
@@ -395,6 +730,9 @@ const cut = (from, to) => {
   const clears = A.sent.length
   bind([B], { input: B.input, output: B.output })      // the first one was unplugged: the second takes the lights
   clock.tick(300)
+  assert.deepEqual(B.sent.map((f) => f.join()), [ASK], 'the new output keeps its own colours until a song needs them')
+  B.sent.length = 0
+  set('screen = "play"; player = __player; song = {}'); play([60], []); clock.tick(300)
   assert.ok(A.sent.length >= clears, 'the old output was cleared when it went')
   noChannelBytes(A.sent, 'old output on change')
   noChannelBytes(B.sent, 'new output')
@@ -446,6 +784,7 @@ const cut = (from, to) => {
     assert.equal(H.sent.length, 0, 'nothing is written before the keyboard is paired')
     bind([H], { input: H.input, output: H.output, midiAccess: access(H) })
     const made = run('partyLights')
+    set('screen = "play"; player = __player; song = {}'); play([60], [])      // plugged in with a song open
     assert.ok(made, 'the input arrived: the lights attached')
     clock.tick(20)
     const afterInit = H.sent.length
@@ -453,9 +792,18 @@ const cut = (from, to) => {
     for (let i = 0; i < 6; i++) { run('syncPartyLights()'); clock.tick(5) }
     assert.equal(run('partyLights'), made, 'the same controller: a port-open statechange rebuilds nothing')
     clock.tick(300)
-    assert.equal(run('partyStatus.state'), 'ready', 'the 120 ms init was not aborted')
+    assert.equal(run('partyStatus.state'), 'sent', 'the 120 ms init was not aborted')
+    assert.deepEqual(frameLit(H.sent), [60], 'and the note to play is lit')
     assert.equal(H.sent.filter((f) => f[7] === 0x0f).length, 1, 'the mode frame was sent exactly once')
     assert.ok(H.sent.length >= afterInit)
+    // The keyboard says hello with its own colours when it connects, over whatever was lit: the keys are taken once more after that.
+    H.sent.length = 0
+    clock.tick(1500)
+    assert.equal(H.sent.length, 0)
+    clock.tick(600)
+    assert.deepEqual([H.sent[0].join(), H.sent[1].join(), frameLit(H.sent)], [MODE_05, DARK, [60]], 'taken again two seconds after connecting, with the note lit')
+    clock.tick(5000)
+    assert.equal(H.sent.filter((f) => f[7] === 0x0f).length, 1, 'once')
     // a colour change is a real change: one clean rebuild, and never 0F 05 mixed with 0F 01 without a clear in between
     set("settings.partyColor = 'hands'"); run('syncPartyLights()')
     assert.notEqual(run('partyLights'), made, 'changing the colour mode rebuilds')
@@ -532,15 +880,21 @@ const cut = (from, to) => {
     bind([R])
     await new Promise((r) => setImmediate(r)); clock.tick(300)
     assert.equal(run('partyStatus.state'), 'ready')
+    set('screen = "play"; player = __player; song = {}'); play([60], []); clock.tick(300)
     times.length = 0
-    set("settings.partyColor = 'hands'"); run('syncPartyLights()')
+    set("settings.partyColor = 'hands'"); run('syncPartyLights()'); play([60], [])
     await new Promise((r) => setImmediate(r)); clock.tick(300)
-    const off = times.find(([, f]) => f[7] === 0x71 && f[8] === 0), mode = times.find(([, f]) => f[7] === 0x0f)
+    const off = times.find(([, f]) => f[7] === 0x71 && f[8] === 0), mode = times.find(([, f]) => f[7] === 0x0f && f[8])
     assert.ok(off && mode, 'a clear and a mode frame')
     assert.ok(mode[0] - off[0] >= 8, 'the mode frame is at least one pace (8 ms) after the old clear: ' + (mode[0] - off[0]) + ' ms')
-    assert.equal(run('partyStatus.state'), 'ready')
+    const left = times.findIndex(([, f]) => f[7] === 0x0f && f[8] === 0)
+    assert.ok(left > 0 && times.slice(left + 1).every(([at], i, all) => at - (i ? all[i - 1][0] : times[left][0]) >= 8), 'and so is everything after the old one left')
+    assert.deepEqual(frameLit(R.sent), [60], 'the note to play is lit again in the new colours')
+    assert.equal(run('partyStatus.state'), 'sent')
     set("settings.partyColor = 'one'")
+    times.length = 0
     unbind()
+    assert.deepEqual(times.map(([, f]) => f.join()), [DARK, OWN], 'unplugged or quitting: dark, then the keyboard has its own colours')
   }
   {
     // (3) not "on" until the port is open and initialised

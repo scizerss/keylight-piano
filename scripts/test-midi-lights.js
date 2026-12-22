@@ -161,3 +161,188 @@ test('a port that throws on send never stops the other keys from being let go, a
   ctrl.clear()
   assert.equal(ctrl.state().litCount, 0)
 })
+
+test('finger guides use velocity 1 and one light per key, including the wizard', async () => {
+  const { createMidiLights, runLightProbeStep } = await load()
+  const sent = []
+  const port = { send: bytes => sent.push(bytes) }
+  const lights = createMidiLights()
+  lights.setMode('finger-channels')
+  lights.setPort(port)
+  lights.update([{ pitch: 60, hand: 'left', finger: 1 }, { pitch: 60, hand: 'right', finger: 2 }])
+  lights.update([{ pitch: 60, hand: 'right', finger: 2, vel: 127 }])
+  lights.clear()
+  assert.deepEqual(sent, [[0x91, 60, 1], [0x81, 60, 0]], 'release on original channel even if hand changes')
+  sent.length = 0
+  await runLightProbeStep(port, 'finger-channels', { sleep: async () => {} })
+  assert.deepEqual(sent, [[0x91, 48, 1], [0x97, 60, 1], [0x98, 64, 1], [0x81, 48, 0], [0x87, 60, 0], [0x88, 64, 0]])
+  lights.setMode('note-ch1')
+  lights.update([{ pitch: 60, vel: 79 }])
+  assert.deepEqual(sent.at(-1), [0x90, 60, 79])
+})
+
+test('a refused note-on or release is retried and an old native reply cannot erase a new light', async () => {
+  const { createMidiLights } = await load()
+  const lights = createMidiLights()
+  const chord = [{ pitch: 60 }]
+  const sent = []
+  let busy = true
+  lights.setMode('note-ch1')
+  lights.setPort({ send(bytes) { if (busy) throw Error('busy'); sent.push(bytes) } })
+  lights.update(chord)
+  assert.equal(lights.state().litCount, 0)
+  busy = false
+  lights.update(chord)
+  busy = true
+  lights.update([])
+  busy = false
+  lights.update([])
+  assert.deepEqual(sent, [[0x90, 60, 100], [0x80, 60, 0]])
+  const pending = []
+  lights.setPort({ sendConfirmed(bytes) { return new Promise((resolve, reject) => pending.push({ bytes, resolve, reject })) } })
+  lights.update(chord)
+  pending[0].reject(Error('MIDI temporarily busy'))
+  await new Promise(resolve => setImmediate(resolve))
+  lights.update(chord)
+  assert.equal(pending.length, 2)
+  pending[1].resolve()
+  lights.update([])
+  lights.update(chord)
+  pending[2].reject(Error('late release'))
+  pending[3].resolve()
+  await new Promise(resolve => setImmediate(resolve))
+  lights.update(chord)
+  assert.equal(pending.length, 4)
+  lights.setPort({ send: bytes => sent.push(bytes) })
+  lights.update(chord)
+  pending[4].reject(Error('old device'))
+  await new Promise(resolve => setImmediate(resolve))
+  lights.update(chord)
+  assert.equal(sent.length, 3)
+})
+
+test('a native failure during the last release fails the probe and cancel never sends stale offs', async () => {
+  const { runLightProbeStep } = await load()
+  const sent = []
+  const port = { async sendConfirmed(bytes) { sent.push(bytes); if (sent.length === 6) throw Error('device unplugged') } }
+  const result = await runLightProbeStep(port, 'note-ch1', { sleep: async () => {} })
+  assert.equal(result.ok, false)
+  assert.equal(sent.length, 6)
+  let cancel
+  const log = []
+  const stopped = await runLightProbeStep({ send: bytes => log.push(bytes) }, 'note-ch1', {
+    onStart: fn => { cancel = fn },
+    sleep: async () => { cancel(); cancel() }
+  })
+  assert.equal(stopped.ok, false)
+  assert.equal(log.length, 6, 'all off, exactly once')
+})
+
+test('Wait releases each finger chord in one batch, even with overlapping bass and no intervening frame', async () => {
+  const { Player } = await import('../renderer/player.js')
+  const { createMidiLights } = await load()
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../renderer/app.js'), 'utf8')
+  const fn = (name, end) => src.slice(src.indexOf('function ' + name + '('), src.indexOf(end, src.indexOf('function ' + name + '(')))
+  const ctx = { currentTime: 0 }
+  const sent = []
+  const midiLights = createMidiLights()
+  midiLights.setPort({ send: bytes => sent.push(bytes) })
+  midiLights.setMode('finger-channels')
+  const song = { tempo: 120, duration: 5, notes: [
+    { start: 0, dur: 4, pitch: 48, hand: 'left', finger: 1 },
+    { start: 0, dur: .1, pitch: 60, hand: 'right', finger: 1 },
+    { start: .25, dur: .2, pitch: 60, hand: 'right', finger: 2 },
+    { start: .25, dur: .2, pitch: 64, hand: 'right', finger: 3 }
+  ] }
+  const env = { settings: { midiLightMode: 'finger-channels' }, song, screen: 'play', handGuideRun: null,
+    freeplay: false, midiLightBusy: false, midiLights, tvJudged() {} }
+  require('node:vm').runInNewContext(fn('midiLightNotes', 'function updateMidiLights') +
+    fn('onJudgement', 'function demoContextBest'), env)
+  const p = env.player = new Player({ getCtx: () => ctx, onJudgement: env.onJudgement })
+  const frame = () => midiLights.update(env.midiLightNotes(p.tick()))
+  p.windowKeys = 88
+  p.load(song, 21)
+  p.setMode('PRACTISE')
+  frame()
+  p.startArmed()
+  p.noteOn(48)
+  ctx.currentTime += .7
+  frame()
+  assert.deepEqual(sent, [[0x91, 48, 1], [0x96, 60, 1]], 'partial press keeps the whole guide chord')
+  env.settings.midiLightMode = 'note-ch1'
+  assert.deepEqual([...new Set(env.midiLightNotes(p.snapshot()).map(n => n.pitch))], [60], 'plain LEDs show remaining target')
+  env.settings.midiLightMode = 'finger-channels'
+  p.noteOn(60)
+  assert.deepEqual(sent.slice(2), [[0x81, 48, 0], [0x86, 60, 0]], 'both releases precede the next frame')
+  ctx.currentTime += .3
+  frame()
+  assert.deepEqual(sent.slice(4), [[0x97, 60, 1], [0x98, 64, 1]], 'no previous bass and a fresh channel for the shared pitch')
+  p.noteOn(60)
+  p.noteOn(64)
+  frame()
+  assert.equal(midiLights.state().litCount, 0)
+  assert.deepEqual(sent.slice(6), [[0x87, 60, 0], [0x88, 64, 0]])
+})
+
+test('a changing timed finger chord releases pressed guides together before relighting the bass', async () => {
+  const lights = (await load()).createMidiLights()
+  const sent = []
+  lights.setMode('finger-channels')
+  lights.setPort({ send(bytes) { sent.push(bytes) } })
+  const bass = { pitch: 48, hand: 'left', finger: 1 }
+  const short = { pitch: 60, hand: 'right', finger: 1 }
+  lights.update([bass, short])
+  lights.update([bass, short])
+  lights.update([bass, { ...short, pitch: 64 }])
+  lights.update([{ ...short, pitch: 64 }])
+  lights.clear()
+  assert.deepEqual(sent, [
+    [0x91, 48, 1], [0x96, 60, 1], [0x81, 48, 0], [0x86, 60, 0],
+    [0x91, 48, 1], [0x96, 64, 1], [0x81, 48, 0], [0x86, 64, 0],
+    [0x96, 64, 1], [0x86, 64, 0]
+  ])
+})
+
+test('overlapping rejected releases and relights retain the last successful send in either reply order', async () => {
+  const { createMidiLights } = await load()
+  for (const reversed of [true, false]) {
+    const lights = createMidiLights()
+    const pending = []
+    lights.setMode('note-ch1')
+    lights.setPort({ sendConfirmed(bytes) { return new Promise((resolve, reject) => pending.push({ bytes, resolve, reject })) } })
+    lights.update([{ pitch: 60 }])
+    pending[0].resolve()
+    await Promise.resolve()
+    lights.update([])
+    lights.update([{ pitch: 60, vel: 80 }])
+    for (const idx of reversed ? [2, 1] : [1, 2]) pending[idx].reject(Error('busy'))
+    await new Promise(resolve => setImmediate(resolve))
+    lights.update([])
+    assert.deepEqual(pending[3]?.bytes, [0x80, 60, 0])
+    pending[3].resolve()
+  }
+})
+
+test('a partially rejected batch of finger releases is repaired before the next chord', async () => {
+  const lights = (await load()).createMidiLights()
+  const sent = []
+  lights.setMode('finger-channels')
+  lights.setPort({ send(bytes) { sent.push(bytes); return sent.length !== 4 } })
+  lights.update([{ pitch: 48 }, { pitch: 60, hand: 'right', finger: 1 }])
+  lights.update([])
+  lights.update([{ pitch: 60, hand: 'right', finger: 2 }])
+  assert.deepEqual(sent.slice(-3), [[0x80, 48, 0], [0x86, 60, 0], [0x97, 60, 1]])
+  assert.equal(lights.state().litCount, 1)
+})
+
+test('cancelling while awaiting a native probe reply releases the wizard immediately', async () => {
+  const { runLightProbeStep } = await load()
+  let cancel
+  const result = runLightProbeStep({ sendConfirmed() { return new Promise(() => {}) } }, 'note-ch1',
+    { onStart(fn) { cancel = fn }, sleep: async () => {} })
+  await new Promise(resolve => setImmediate(resolve))
+  cancel()
+  const done = await Promise.race([result, new Promise(resolve => setImmediate(() => resolve(null)))])
+  assert.equal(done?.ok, false)
+  assert.equal(done?.sent, 6)
+})

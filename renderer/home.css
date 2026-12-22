@@ -15,7 +15,10 @@ body:not(.first-run) #screen-home .greeting-sub { font-variant-numeric: tabular-
   background: var(--surface-2); color: var(--amber, #ffcf7a); border: 0; box-shadow: none;
 }
 #screen-home .home-ach:hover, #screen-home .home-support:hover { background: var(--surface-3); }
-#screen-home .home-support { color: var(--muted); }
+#screen-home .home-support {
+  display: inline-flex; align-items: center; width: auto; gap: var(--s2); padding: 0 var(--s3); border-radius: var(--r-pill);
+  color: var(--accent); font-size: var(--fs-sub); font-weight: 500; white-space: nowrap;
+}
 #screen-home .home-support svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 #screen-home .home-ach svg { width: 22px; height: 22px; }
 
@@ -176,9 +179,12 @@ body.first-run #screen-home #courseHome { display: none; }
   #screen-home .home-head { padding-right: calc(92px + 44px + var(--s2)); }
   #screen-home .greeting { padding-top: 2px; }
   #screen-home .greeting-sub { margin-top: var(--s2); margin-right: -136px; max-width: none; }
-  /* iPhone/iPad: support.js removes the Support button, so only Achievements and the keyboard dot sit at the right */
+  /* Phones and tablets only show Achievements and the keyboard dot. */
   #screen-home .home-head:not(:has(.home-support)) { padding-right: calc(44px + 44px + var(--s2)); }
   #screen-home .home-head:not(:has(.home-support)) .greeting-sub { margin-right: calc(-44px - 44px); }
+  /* Narrow desktop windows in the original layout need a row for the labelled controls. */
+  html:not(.studio) #screen-home .home-head:has(.home-support) { padding: calc(44px + var(--s2)) 0 0; }
+  html:not(.studio) #screen-home .home-head:has(.home-support) .greeting-sub { margin-right: 0; }
   #screen-home .hero-meta { display: block; margin: var(--s1) 0 0; }
   #screen-home .hero-meta::before { content: none; }
 }

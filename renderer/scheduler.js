@@ -65,6 +65,31 @@ export function metronomeBeats(song, barBeats = 0) {
   return out.sort((a, b) => a.t - b.t)
 }
 
+// Is a list of events sorted by `key` (a finite number each, never going back)? That is what lets the pump start where the
+// song position is instead of at the first event. The answer is kept per array and trusted only while it is the same array
+// at the same length with the same first, middle and last key; anything else (a list that is not sorted, a key that is not a
+// number) is walked from the start exactly as before.
+function sortedBy(cache, list, key) {
+  const n = list.length
+  const mid = n >> 1
+  if (cache && cache.list === list && cache.len === n &&
+      (!n || (Object.is(cache.a, list[0][key]) && Object.is(cache.m, list[mid][key]) && Object.is(cache.z, list[n - 1][key])))) return cache
+  let sorted = true, prev = -Infinity
+  for (let i = 0; i < n; i++) {
+    const v = list[i][key]
+    if (!(Number.isFinite(v) && v >= prev)) { sorted = false; break }
+    prev = v
+  }
+  return { list, len: n, sorted, a: n ? list[0][key] : 0, m: n ? list[mid][key] : 0, z: n ? list[n - 1][key] : 0 }
+}
+
+// first index whose `key` is >= v (the list is sorted by it)
+function firstAtOrAfter(list, key, v) {
+  let lo = 0, hi = list.length
+  while (lo < hi) { const mid = (lo + hi) >>> 1; if (list[mid][key] < v) lo = mid + 1; else hi = mid }
+  return lo
+}
+
 export class SongScheduler {
   // `out` lets the self-test record what would be played instead of playing it.
   constructor(out = AUDIO) {
@@ -74,6 +99,8 @@ export class SongScheduler {
     this.countInBeat = 0     // next count-in beat to queue
     this.sources = null
     this.fresh = true        // the first pump since a transport change
+    this._srcSort = null     // sortedness of this.sources / of the band, see sortedBy()
+    this._bandSort = null
   }
 
   reset() {
@@ -128,18 +155,26 @@ export class SongScheduler {
     const lo = this.fresh ? from - 1e-6 : from
     this.fresh = false
 
-    for (const n of this.sources) {
+    // sorted sources: start at the first note not before `lo` (the song so far is not walked again at every pump)
+    const src = this.sources
+    const ss = this._srcSort = sortedBy(this._srcSort, src, 'start')
+    for (let i = ss.sorted ? firstAtOrAfter(src, 'start', lo) : 0; i < src.length; i++) {
+      const n = src[i]
       if (n.start < lo) continue
       if (n.start >= horizon) break
       this.out.note(n.pitch, n.vel, player.timeAt(n.start), n.dur / player.rate)
     }
 
     if (opts.band) {
-      for (const ev of opts.band) {
-        if (ev.time < lo || ev.time >= horizon) continue
-        const at = player.timeAt(ev.time)
-        if (ev.pitch) this.out.bass(ev.pitch, 0.3 / player.rate, at)
-        this.out.hat(ev.accent, at)
+      const band = opts.band
+      const bs = this._bandSort = sortedBy(this._bandSort, band, 'time')
+      if (bs.sorted) {
+        for (let i = firstAtOrAfter(band, 'time', lo); i < band.length && band[i].time < horizon; i++) this._bandEvent(player, band[i])
+      } else {
+        for (const ev of band) {
+          if (ev.time < lo || ev.time >= horizon) continue
+          this._bandEvent(player, ev)
+        }
       }
     }
 
@@ -158,5 +193,11 @@ export class SongScheduler {
     }
 
     this.cursor = horizon
+  }
+
+  _bandEvent(player, ev) {
+    const at = player.timeAt(ev.time)
+    if (ev.pitch) this.out.bass(ev.pitch, 0.3 / player.rate, at)
+    this.out.hat(ev.accent, at)
   }
 }

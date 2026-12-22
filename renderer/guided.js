@@ -486,5 +486,8 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
     root.remove()
   }
 
-  return { open, close, reset, onSongLoaded, onFinish, destroy, button, root }
+  // The guided panel and its practice steps own the transport while active.
+  const running = () => !!active || !root.classList.contains('hidden')
+
+  return { open, close, reset, onSongLoaded, onFinish, destroy, running, button, root }
 }

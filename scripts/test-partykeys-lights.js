@@ -279,6 +279,49 @@ const report = (channel, address, command = 2, value = 1) => [240, 5, 48, 32, 0,
     assert.ok(has([1, 127, 0, 52, 0, 6, 1, 12]), 'orange (255, 138, 61) reaches the keyboard as (255, 52, 6), on key 12 (MIDI 60)')
     assert.ok(has([0, 6, 0, 53, 1, 127, 1, 16]), 'blue (61, 139, 255) reaches the keyboard as (6, 53, 255), on key 16 (MIDI 64)')
   }
+  // Preview levels are fractions of LED output, after the hardware gamma curve.
+  {
+    const r = rig('PartyKeys BLE')
+    const c = r.make({ mode: 'rgb' })
+    r.time.tick(300)
+    const show = (brightness, dim = true, rgb = [255, 138, 61], held = false) => {
+      c.set(new Map([[60, { rgb, dim, brightness, held }]]))
+      r.time.tick(16)
+      const f = frames(r).at(-1)
+      return [9, 11, 13].map((i) => 128 * f[i] + f[i + 1])
+    }
+    assert.deepEqual(show(0.04), [10, 2, 0])
+    assert.deepEqual(show(0.09), [23, 5, 1])
+    assert.deepEqual(show(0.22), [56, 11, 1])
+    const before = r.sent.length
+    show(0.22)
+    assert.equal(r.sent.length, before)
+    assert.deepEqual(show(0.22, true, undefined, true), [56, 11, 1])
+    assert.equal(r.sent.length, before + 1)
+    assert.deepEqual(show(NaN), [89, 18, 2])
+    assert.deepEqual(show(0.04, false), [255, 52, 6])
+    assert.deepEqual(show(0.04, true, [3, 5, 9]), [0, 0, 1])
+    const dark = r.sent.length
+    show(0.04, true, [2, 4, 8])
+    assert.equal(r.sent.length, dark, 'identical LED bytes are not sent twice')
+    show(0.04, true, [0, 0, 0])
+    assert.deepEqual(frames(r).at(-1).slice(8, 16), [1, 0, 0, 0, 0, 0, 0, 36], 'black clears the target')
+    // These different oranges both become (10, 2, 0) on the LEDs.
+    const first = { rgb: [255, 138, 61], dim: true, brightness: 0.04 }
+    const second = { ...first, rgb: [255, 128, 61] }
+    const start = r.sent.length
+    c.set(new Map([[60, first], [64, second]]))
+    r.time.tick(16)
+    assert.deepEqual(frames(r).slice(start).map((f) => f.slice(7)), [
+      [0x15, 1, 0, 10, 0, 2, 0, 0, 2, 12, 16, 0xf7],
+    ], 'same LED output uses one colour group for both keys')
+    c.set(new Map([[60, { ...first, brightness: 0 }], [64, second]]))
+    r.time.tick(16)
+    assert.deepEqual(frames(r).slice(start + 1).map((f) => f.slice(7)), [
+      [0x15, 1, 0, 0, 0, 0, 0, 0, 1, 12, 0xf7],
+    ], 'zero brightness clears only the requested key')
+    c.dispose()
+  }
   // ---- (e) rgb15: direct PartyKeys only ------------------------------------------------------------
   {
     const enc = (v) => { const g = Math.round(255 * Math.pow(v / 255, 2.6)); return [g >> 7, g & 127] }   // LED gamma 2.6 (see party-lights.js ledLevel)
@@ -350,6 +393,35 @@ const report = (channel, address, command = 2, value = 1) => [240, 5, 48, 32, 0,
       assert.ok(frames(s).every((f) => f[7] !== 0x15 && !(f[7] === 0x0f && f[8] === 1)), `${name}: no CMD 15, no RGB mode 0F 01`)
       sc.dispose()
     }
+  }
+
+  // The direct Bluetooth unit replies on 7E 7E, first unassigned and then on channel 1.
+  // Check each pitch individually: covering 36 distinct indices alone would miss a permutation.
+  {
+    const r = rig('PartyKeys BLE')
+    const c = r.make({ mode: 'rgb' })
+    const reply = (channel, command, value) => c.receive([0xf0, 5, 0x30, 0x7e, 0x7e, channel, 0x3f, command, value, 0xf7], 'in')
+    r.time.tick(150)
+    reply(0, 2, 1)
+    r.time.tick(20)
+    assert.deepEqual(frames(r).at(-1), [0xf0, 5, 0x30, 0, 0x7f, 0x20, 0, 3, 1, 0xf7])
+    reply(1, 2, 1)
+    for (const octave of [0, 1, -1, 0]) {
+      if (c.status().range.octave !== octave) reply(1, 0x18, octave & 127)
+      r.time.tick(40)
+      const low = 48 + octave * 12
+      assert.deepEqual(c.status().range, { low, high: low + 35, units: 1, octave })
+      for (let i = 0; i < 36; i++) {
+        c.set(target([low - 1, low + i, low + 36], note('right', false, [255, 0, 0])))
+        r.time.tick(20)
+        assert.deepEqual(r.sent.at(-1)[1], [0xf0, 5, 0x30, 1, 0x3f, 0x20, 0, 0x15, 1, 1, 127, 0, 0, 0, 0, 1, i, 0xf7],
+          'only the matching LED for MIDI ' + (low + i))
+        c.off()
+        r.time.tick(20)
+        assert.equal(c.status().lit, 0)
+      }
+    }
+    c.dispose()
   }
 
   // ---- popu ----------------------------------------------------------------------------------------
@@ -512,6 +584,26 @@ const report = (channel, address, command = 2, value = 1) => [240, 5, 48, 32, 0,
     assert.equal(bad.statuses.at(-1)[0], 'error')
     assert.equal(bad.sent.length, 0)
     bc.dispose()
+  }
+
+  // Electron converts an explicit undefined timestamp to a non-finite double. Include the
+  // best-effort final clear, whose exceptions are deliberately swallowed by dispose().
+  {
+    const r = rig('PartyKeys BLE')
+    const writes = []
+    r.output.send = (frame, time, onFail) => {
+      writes.push({ time, onFail })
+      if (!Number.isFinite(time)) throw new TypeError('The provided double value is non-finite.')
+    }
+    const c = r.make({ mode: 'rgb' })
+    c.set(target([60], note('right')))
+    r.time.tick(400)
+    assert.notEqual(c.status().state, 'error', 'Web MIDI accepts the immediate lighting frames')
+    const before = writes.length
+    assert.ok(before >= 3)
+    c.dispose()
+    assert.equal(writes.length, before + 1, 'dispose sends a final clear')
+    assert.ok(writes.every(({ time, onFail }) => time === 0 && typeof onFail === 'function'))
   }
 
   // ---- (g) a throwing send: error status, then silence ---------------------------------------------
@@ -714,6 +806,97 @@ const report = (channel, address, command = 2, value = 1) => [240, 5, 48, 32, 0,
     const base = { output: { id: 'o', name: 'PopuPiano', send() {} }, sysexGranted: true }
     assert.notEqual(planParty({ ...base, colors: { right: [1, 2, 3] } }).signature, planParty(base).signature)
     assert.equal(planParty({ ...base }).signature, planParty({ ...base, colors: {} }).signature)
+  }
+
+  // ---- a finger leaves a key -------------------------------------------------------------------------
+  // A key that was lit is written once more, dark included. A key the app never lit is the keyboard's own business.
+  for (const [name, mode] of [['PartyKeys 36', 'rgb'], ['SAM5704', 'one'], ['PopuPiano MIDI', 'one']]) {
+    const r = rig(name), held = new Set(), lights = r.make({ mode })
+    r.time.tick(600); r.sent.length = 0
+    const play = (n, spec) => { held.add(n); lights.set(target(spec ? [n] : [], note('right', false, [255, 96, 64]))); r.time.tick(100) }
+    const lift = (n) => { held.delete(n); const again = lights.released([n], held); lights.set(new Map()); r.time.tick(100); return again }
+    play(61, false); assert.equal(lift(61), false); assert.equal(r.sent.length, 0, name + ': free playing sends nothing')
+    play(60, true); assert.equal(r.sent.length > 0, true); held.add(60); lights.set(new Map()); r.time.tick(100)
+    const before = r.sent.length
+    assert.equal(lift(60), true, name + ': went dark under the finger'); assert.equal(r.sent.length, before + 1, name + ': and is told once more')
+    held.add(60); assert.equal(lift(60), false, name + ': only once'); assert.equal(r.sent.length, before + 1)
+    lights.dispose()
+  }
+
+  // ---- onDemand: the keys are ours only while they are held -----------------------------------------
+  for (const [name, mode, enter, off] of [
+    ['PartyKeys', 'rgb', [0xf0, 5, 0x30, 0x7f, 0x7f, 0x20, 0, 0x0f, 1, 0xf7], [0xf0, 5, 0x30, 0x7f, 0x7f, 0x20, 0, 0x15, 1, 0, 0, 0, 0, 0, 0, 36, ...Array.from({ length: 36 }, (_, i) => i), 0xf7]],
+    ['SAM5704', 'one', MODE_PALETTE, OFF_PALETTE],
+  ]) {
+    const leave = [...enter.slice(0, -2), 0, 0xf7]
+    const r = rig(name), c = r.make({ mode, onDemand: true }), red = note('right', false, [255, 0, 0])
+    r.time.tick(300)
+    assert.deepEqual(frames(r), [QUERY], name + ': connecting only asks for the route')
+    assert.equal(c.status().state, 'ready')
+    c.receive(report(2, 0x3f), 'in'); r.time.tick(300)
+    c.set(target([60], red)); c.off(); r.time.tick(300)
+    assert.equal(r.sent.length, 1, name + ': a route report, a target or an off never touches the keyboard\'s own colours')
+    assert.equal(c.hold(true), true); assert.equal(c.hold(true), false)
+    r.time.tick(300)
+    assert.deepEqual(frames(r).slice(1), [enter, off], name + ': taking the keys lights nothing by itself')
+    assert.deepEqual([r.sent[2][0] - r.sent[1][0]], [8])
+    // a finger stays on a lit key while the keys are given back and taken again: its light is still written once more on release
+    const fingers = new Set([60])
+    c.set(target([60, 62], red)); r.time.tick(100); c.released([], fingers)
+    r.sent.length = 0
+    assert.equal(c.hold(false), true); r.time.tick(100)
+    assert.deepEqual(frames(r), [off, leave], name + ': given back: dark, then the keyboard\'s own colours')
+    c.hold(true); r.time.tick(300)
+    assert.deepEqual(frames(r).slice(2), [enter, off], name + ': the old target does not come back')
+    fingers.clear()
+    assert.equal(c.released([60], fingers), true)
+    c.set(new Map()); r.time.tick(100)
+    assert.equal(c.released([60], fingers), false, 'once')
+    // lifted while the keyboard has its own colours: nothing to write, then or later
+    fingers.add(60); c.set(target([60], red)); r.time.tick(100); c.released([], fingers)
+    c.hold(false); r.time.tick(100); fingers.clear()
+    assert.equal(c.released([60], fingers), false)
+    c.hold(true); r.time.tick(300)
+    assert.equal(c.released([60], fingers), false)
+    // given back in the middle of being taken, and taken in the middle of being given back
+    c.hold(false); r.time.tick(100); r.sent.length = 0
+    c.hold(true); r.time.tick(4); c.hold(false); r.time.tick(400)
+    assert.deepEqual(frames(r), [enter, off, off, leave])
+    r.sent.length = 0
+    c.hold(true); r.time.tick(300); c.hold(false); r.time.tick(4); c.hold(true); c.set(target([64], red)); r.time.tick(300)
+    assert.deepEqual(frames(r).slice(0, 3), [enter, off, off])
+    assert.ok(!frames(r).some((f) => f.join() === leave.join()) && c.status().lit === 1, name + ': taken back before it left: lit, and it never left')
+    c.hold(false); r.time.tick(8); c.hold(true); c.set(target([64], red)); r.time.tick(300)      // taken again the moment it has left
+    assert.equal(frames(r).filter((f) => f.join() === leave.join()).length, 1)
+    assert.equal(c.status().lit, 1)
+    assert.ok(r.sent.every(([at], i) => !i || at - r.sent[i - 1][0] >= 8), 'every frame is a pace apart')
+    // a lit key, given back and taken again inside the same pace with the same target: it must light again, not stay dark
+    r.sent.length = 0
+    c.hold(false); r.time.tick(4); c.hold(true); c.set(target([64], red)); r.time.tick(300)
+    assert.deepEqual(frames(r)[0], off)
+    assert.ok(frames(r).length > 1 && !frames(r).some((f) => f.join() === leave.join()), name + ': the same note is sent again after the off')
+    assert.equal(c.status().lit, 1)
+    // quitting right after a frame: both last frames leave before dispose returns, a real pace apart
+    const real = []
+    r.output.send = (f) => real.push([performance.now(), [...f]])
+    c.set(target([65], red))
+    c.dispose()
+    assert.deepEqual(real.slice(-2).map((x) => x[1]), [off, leave])
+    assert.ok(real.every(([at], i) => !i || at - real[i - 1][0] >= 7.9), 'paced: ' + real.map((x) => x[0]))
+    assert.equal(r.time.pending(), 0, name + ': no timer left')
+    // never held: quitting leaves the keyboard alone
+    const q = rig(name), qc = q.make({ mode, onDemand: true })
+    q.time.tick(300); q.sent.length = 0; qc.dispose()
+    assert.equal(q.sent.length, 0)
+  }
+  {
+    // PopuPiano has no known way back to its own colours: held from the start, as before
+    const r = rig('PopuPiano'), c = r.make({ mode: 'one', onDemand: true })
+    r.time.tick(300)
+    assert.deepEqual([c.hold(false), c.hold(true)], [false, false])
+    c.set(target([60])); r.time.tick(100)
+    assert.equal(c.status().lit, 1)
+    c.dispose()
   }
 
   console.log('PartyKeys lights: parity with upstream, no channel messages, range and routing, rgb15, popu, dispose and error rules passed')

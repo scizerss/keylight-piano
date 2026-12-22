@@ -291,6 +291,43 @@ async function main() {
   }
   const els = new Map()
   global.document = { getElementById: (id) => { if (!els.has(id)) els.set(id, new Stub()); return els.get(id) }, createElement: () => new Stub(), querySelectorAll: () => [] }
+  // The dialog's 'close' event can arrive after the next sweep timer, or
+  // even after a new test starts. Observe the attribute before that task.
+  for (const observe of [true, false]) {
+    let cancelCount = 0, changed
+    const dialog = new Stub()
+    els.set('deviceDialog', dialog)
+    if (observe) global.MutationObserver = class {
+      constructor(fn) { changed = fn }
+      observe(target, options) {
+        assert.equal(target, dialog)
+        assert.deepEqual(options.attributeFilter, ['open'])
+      }
+    }
+    const wizard = ds.mountDeviceSupport({ getMidi: () => null, cancelLights: () => cancelCount++ })
+    wizard.state().detected = true
+    const deliverClose = () => { for (const f of dialog.l.close) f() }
+    wizard.open()
+    dialog.close()
+    if (observe) {
+      queueMicrotask(changed)
+      await Promise.resolve()
+      assert.equal(cancelCount, 1, 'cancel before the next timer')
+    }
+    deliverClose()
+    assert.equal(cancelCount, 1, 'one cancellation even with a delayed close')
+    wizard.open()
+    dialog.close()
+    wizard.open()
+    if (observe) changed()
+    deliverClose()
+    assert.equal(cancelCount, 2, 'old test cancelled, reopened session survives')
+    dialog.close()
+    deliverClose()
+    assert.equal(cancelCount, 3, 'fallback close still works')
+    if (observe) delete global.MutationObserver
+    els.clear()
+  }
   const port = (id) => { const p = new Stub(); p.id = id; p.name = id; p.open = async () => p; p.emit = (data) => { for (const fn of p.l.midimessage || []) fn({ data }) }; return p }
   const first = port('a'), second = port('b')
   let boundNow = []

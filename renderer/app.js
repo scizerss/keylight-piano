@@ -43,7 +43,7 @@ import { mountBackupControls } from './backup.js'
 import { mountReminders } from './reminders.js'
 import { SongScheduler } from './scheduler.js'
 import { HandTracker, listCameras, BONES, TIPS } from './handtrack.js'
-import { summarize } from './scoring.js'
+import { isHit, resultHands, summarize } from './scoring.js'
 import { createTVLink, DEFAULT_DELAY_MS } from './tv-link.js'
 import { tvNow, MAX_DELAY_MS } from './tv-sync.js'
 import { CALIB, makeSchedule, resultFromTaps } from './tv-calibrate.js'
@@ -1697,7 +1697,11 @@ function wireUI() {
     guided.close(); player?.pause(); endTake('editing notes'); rollEditor.open()
   }
   // the same editor from the More sheet, for narrow windows where the top-bar Edit notes button is hidden
-  $('btnEditNotes').onclick = () => { if (!$('editSong').disabled) $('editSong').click() }
+  $('btnEditNotes').onclick = () => {
+    if ($('editSong').disabled) return
+    playerHud.closeMore()
+    $('editSong').click()
+  }
   $('btnEditLyrics').onclick = () => {
     if (!canEditLyrics()) return
     playerHud.closeMore()
@@ -1792,6 +1796,9 @@ function wireUI() {
   $('btnHands').onclick = cycleHands
   $('btnView').onclick = toggleViewMenu
   $('btnLoop').onclick = toggleLoop
+  $('btnRetryRecent').onclick = () => { retryRecent() }
+  // Overlays and the hand guide can close without a transport change.
+  $('hudMore').addEventListener('click', syncRetryButton)
   $('selCountIn').onchange = (e) => { settings.countIn = Number(e.target.value); saveSettings(); if (player) player.setCountIn(settings.countIn) }
   for (const t of document.querySelectorAll('[data-go]')) t.onclick = () => tileAction(t.dataset.go)
   $('search').oninput = (e) => { searchTerm = e.target.value.trim().toLowerCase(); renderLibrary() }
@@ -2160,7 +2167,8 @@ function wireUI() {
       return
     }
     if (screen !== 'play') return
-    if (e.code === 'Space') { e.preventDefault(); togglePlay() }
+    if (onRetryKey(e)) return
+    if (e.code === 'Space' && !e.target?.closest?.('button, [role="button"], a[href]')) { e.preventDefault(); togglePlay() }
     if (e.key === '1') setMode('WATCH')
     if (e.key === '2') setMode('PRACTISE')
     if (e.key === '3') setMode('PLAY')
@@ -5356,7 +5364,7 @@ function resetBand(pos) {
 // cover. It reads the same sources as the key-light keyboard (partyTargetBase) but sends plain MIDI, and it never shares a port with
 // another light path: a port that full colour frames, a key-light keyboard or the note lights above already drive stays theirs,
 // unless the person chose a different output for these lights.
-const midiLights = createMidiLights({ send: (port, bytes) => { try { port.send(bytes) } catch (_e) {} } })
+const midiLights = createMidiLights()
 let midiLightBusy = false            // a Test lights run or a wizard probe is using the output: the live lights wait
 let midiLightWake = null
 function midiLightOutputs() { return midi ? [...midi.outputs.values()].filter((p) => p && p.state !== 'disconnected') : [] }
@@ -5443,7 +5451,16 @@ function midiLightNotes(snap) {
   if (snap && screen === 'play' && player && song && !freeplay) {
     if (!player.active && !player.armed) return out            // paused: dark
     if (player.armed) { for (const n of player.firstWaitNotes()) put(n.pitch, n.hand, n.finger); return out }
-    for (const n of snap.activeNotes) put(n.pitch, n.hand, n.finger)
+    if (settings.midiLightMode === 'finger-channels' && player.mode === 'PRACTISE' && player.advancement !== 'continuous') {
+      // The strip holds pressed guides until every note in the chord is released
+      // together. A sustained bass note from an earlier group must not join it.
+      if (snap.waiting) for (const n of snap.waitNotes) put(n.pitch, n.hand, n.finger)
+      return out
+    }
+    for (const n of snap.activeNotes) {
+      if (snap.waiting && snap.waitNotes?.includes(n) && !snap.needPitches.has(n.pitch)) continue
+      put(n.pitch, n.hand, n.finger)
+    }
     if (snap.waiting) for (const n of snap.waitNotes || []) if (snap.needPitches.has(n.pitch)) put(n.pitch, n.hand, n.finger)
     return out
   }
@@ -5508,7 +5525,7 @@ async function runGenericLightTest() {
   btn.disabled = false
   btn.textContent = 'Test lights'
   deviceSupport?.paintLights?.()                       // the wizard's Lights check button comes back too
-  status(res && res.ok ? 'Light test done: three keys should have lit up, and stuck lights are cleared' : 'Could not send to that output. Is it switched on and free?')
+  status(res && res.ok ? 'Sent three notes and their releases. Did the keys light up and turn off?' : 'Could not send to that output. Is it switched on and free?')
   return true
 }
 // "Use this for my key lights" in the wizard: the same two settings the rows in Settings change
@@ -5667,6 +5684,8 @@ function partyDetailText() {
 }
 
 function disposeParty() {
+  partyLast = new Map()
+  partyUsedAt = -Infinity
   if (partyTestOn) {      // dispose sends the final clear itself: no second one from the test
     cancelPartyTest(false)
     lightTestActive = false
@@ -5700,7 +5719,7 @@ function syncPartyLights(force = false) {
   partyStatus = { state: plan.available ? 'starting' : 'unavailable', detail: plan.available ? '' : plan.message }
   console.log('PARTY lights ' + (plan.available ? plan.profile + ' mode=' + plan.mode : 'unavailable (' + plan.reason + ')') + ' on ' + (midiOutput.name || 'output'))
   if (plan.available) {
-    partyLights = createPartyLights({ ...options, onStatus: partyStatusChanged, onRange: partyRangeChanged })
+    partyLights = createPartyLights({ ...options, onDemand: true, onStatus: partyStatusChanged, onRange: partyRangeChanged })
     partySig = '\0'
   }
   syncPartySettings()
@@ -5722,6 +5741,7 @@ function partyStatusChanged(state, detail) {
 // The keyboard said where its keys are (units spliced together, octave button): the screen follows, like a ROLI keyboard's octave does.
 function partyRangeChanged(range) {
   partyRange = range
+  partyLast = new Map()       // the keys mean other notes now
   if (range.units > 0 && !midiInput2) {
     const zero = kbWindowZero()
     if ((range.low - zero) % 12 === 0) {
@@ -5746,20 +5766,54 @@ function partyTap(data, portId) {
   if (partyLights && portId != null) partyLights.receive(Array.from(data), portId)
 }
 
-// What should be lit, as note -> { hand, dim, rgb }: the same sources the ROLI lights read, without LUMI velocities. A held key that
+// What should be lit, as note -> { hand, dim, rgb, brightness }: the same sources the ROLI lights read, without LUMI velocities. A held key that
 // is not a target is left to the keyboard's own press light. Paused or idle is dark. A target with nothing in it is dark too.
+let partyLast = new Map()   // the previous target: pitch -> what its light was last told
 function partyTarget(snap) {
-  const out = partyTargetBase(snap)
+  const direct = partyLights?.status().profile === 'rgb15'
+  const out = partyTargetBase(snap, direct)
   // Firmware overlays its own press colour. Redraw the target on both key-down and key-up at the same brightness.
-  if (partyLights?.status().profile === 'rgb15') for (const pitch of held) {
+  if (direct) for (const pitch of held) {
     const e = out.get(pitch)
     if (e) e.held = true
   }
+  // A light never steps down under a finger: the keyboard draws its own light while a key is down, and may put the old colour back when
+  // it comes up, so the off (or the fainter level) has to be the last thing it hears. Whatever happens to the song meanwhile (played,
+  // paused, finished, another loop or section), the key keeps its light until the release, and the next frame sends the right one.
+  // The hand guide is the exception: there a resting finger is meant to dim its key.
+  if (!handGuideRun) for (const pitch of held) {
+    const last = partyLast.get(pitch)
+    if (last && partyLevel(last) > partyLevel(out.get(pitch))) out.set(pitch, last)
+  }
+  partyLast = new Map(out)
   return out
 }
-function partyTargetBase(snap) {
+const partyLevel = (e) => !e ? 0 : e.dim ? e.brightness ?? 0.22 : 1
+// Three stable preview levels in real seconds. A frozen song cannot predict when the next beat will arrive.
+function partyPreviewBrightness(n, snap, countIn) {
+  if (snap.waiting) return 0.04
+  if (!Number.isFinite(n.start) || !Number.isFinite(snap.position) || !Number.isFinite(snap.rate) || snap.rate <= 0) return undefined
+  const seconds = countIn + Math.max(0, n.start - snap.position) / snap.rate
+  return seconds <= 0.5 ? 0.22 : seconds <= 1.2 ? 0.09 : 0.04
+}
+// The same key twice in a row must blink, or two notes look like one long one: just before the second is due the key drops to its
+// preview level. Real seconds, at most a third of the note; a gap too short to survive Bluetooth is not worth the flicker.
+const PARTY_RESTRIKE = 0.12, PARTY_RESTRIKE_MIN = 0.05
+function partyRestrikes(n, snap) {
+  if (snap.waiting || !(snap.rate > 0) || snap.countInUntil > snap.now) return false
+  const again = player.nextStrike(n.pitch, snap.position, PARTY_RESTRIKE * snap.rate)
+  if (again == null) return false
+  const gap = Math.min(PARTY_RESTRIKE, 0.35 * (again - n.start) / snap.rate)
+  return gap >= PARTY_RESTRIKE_MIN && (again - snap.position) / snap.rate <= gap
+}
+function partyTargetBase(snap, direct) {
   const out = new Map()
-  const put = (pitch, hand, dim, rgb) => { const prev = out.get(pitch); if (!prev || (prev.dim && !dim)) out.set(pitch, { hand: hand === 'left' || hand === 'right' ? hand : null, dim, rgb }) }
+  const put = (pitch, hand, dim, rgb, brightness) => {
+    const prev = out.get(pitch)
+    if (!prev || (prev.dim && (!dim || brightness > prev.brightness))) {
+      out.set(pitch, { hand: hand === 'left' || hand === 'right' ? hand : null, dim, rgb, brightness })
+    }
+  }
   if (handGuideRun) {
     const map = handGuideOverlay(0.5)
     if (map) for (const [pitch, e] of map) put(pitch, e.hand, e.kind === 'placed' || !e.on, guideRgb(e))
@@ -5772,8 +5826,21 @@ function partyTargetBase(snap) {
       for (const n of player.firstWaitNotes()) put(n.pitch, n.hand, false, rgb(n))
       return out
     }
-    for (const n of snap.activeNotes) put(n.pitch, n.hand, false, rgb(n))
-    for (const n of snap.upcomingNotes) put(n.pitch, n.hand, true, rgb(n))
+    const countIn = direct && Number.isFinite(snap.countInUntil) && Number.isFinite(snap.now) ? Math.max(0, snap.countInUntil - snap.now) : 0
+    // Both Wait styles show the current chord, either active or just ahead. Only missing keys should stay lit.
+    const waiting = direct && snap.waiting ? new Set(snap.waitNotes) : null
+    // Bright: press now. Faint: coming up. Dark: done. A note already played goes dark, even while it still sounds, so a key never
+    // asks twice. summary is null in Watch: nothing is played there.
+    const done = (n) => !!snap.summary && isHit(snap.summary, n)
+    for (const n of snap.activeNotes) {
+      if (waiting?.has(n) || done(n)) continue
+      if (partyRestrikes(n, snap)) { put(n.pitch, n.hand, true, rgb(n), direct ? 0.22 : undefined); continue }
+      put(n.pitch, n.hand, countIn > 0, rgb(n), countIn > 0 ? partyPreviewBrightness(n, snap, countIn) : undefined)
+    }
+    for (const n of snap.upcomingNotes) {
+      if (waiting?.has(n) || done(n)) continue
+      put(n.pitch, n.hand, true, rgb(n), direct ? partyPreviewBrightness(n, snap, countIn) : undefined)
+    }
     if (snap.waiting) for (const n of snap.waitNotes || []) if (snap.needPitches.has(n.pitch)) put(n.pitch, n.hand, false, rgb(n))
     return out
   }
@@ -5782,22 +5849,41 @@ function partyTargetBase(snap) {
   return out
 }
 function partySignature(target) {
-  return [...target].sort((a, b) => a[0] - b[0]).map(([pitch, s]) => pitch + ':' + (s.hand || '') + (s.dim ? 'd' : '') + (s.held ? 'h' : '') + (s.rgb ? s.rgb.join('.') : '')).join(',')
+  return [...target].sort((a, b) => a[0] - b[0]).map(([pitch, s]) => pitch + ':' + (s.hand || '') + (s.dim ? 'd' + (s.brightness ?? '') : '') + (s.held ? 'h' : '') + ':' + (s.rgb ? s.rgb.join('.') : '')).join(',')
 }
-// Called every frame. Only a changed target reaches the controller, so an empty target never repeats its clear frame.
+// Keylight has the keys only while it has a use for them: a song (paused too, that is dark), a note game, the hand guide, Jam's scale. After
+// that the keyboard shows its own colours again. The short wait keeps a quick change of screen from flashing them.
+const PARTY_GIVE_BACK_MS = 1200
+let partyUsedAt = -Infinity
+function partyInUse(target) {
+  if (document.hidden) return false
+  if (handGuideRun) return true
+  if (screen === 'play' && !freeplay) return !!player && !!song && $('results').classList.contains('hidden')
+  return target.size > 0 || (screen === 'quiz' && !!quiz && !quiz.over)
+}
+// Called every frame. Only a changed target reaches the controller, so an empty target never repeats its clear frame. A key that was lit
+// gets its light once more when the finger leaves it, whatever happened while it was down.
+let partyLetGo = new Map()  // the releases (letGoAt) the last frame has dealt with
 function updatePartyLights(snap) {
   if (!partyLights || partyTestOn || partyStatus.state === 'error') return     // a running Test lights keeps the keys
   const target = document.hidden ? new Map() : partyTarget(snap)
+  if (partyInUse(target)) {
+    partyUsedAt = performance.now()
+    if (partyLights.hold(true)) partySig = '\0'
+  } else if (performance.now() - partyUsedAt >= PARTY_GIVE_BACK_MS) partyLights.hold(false)
   const sig = partySignature(target)
-  if (sig === partySig) return
+  const lifted = partyLights.released([...letGoAt].filter(([p, at]) => partyLetGo.get(p) !== at).map(([p]) => p), held)
+  partyLetGo = new Map(letGoAt)
+  if (sig === partySig && !lifted) return
   partySig = sig
   partyLights.set(target)
 }
 // Everything off now (page hidden, ports changing): the next target is sent again, whatever it is.
 function partyClear() {
+  partyLast = new Map()
   if (!partyLights) return
   if (partyTestOn) cancelLightTest()      // hidden or rebinding mid-test: its timers must not light keys later
-  partyLights.off()
+  if (!partyLights.hold(false)) partyLights.off()     // giving the keys back starts with every key dark
   partySig = '\0'
 }
 
@@ -5810,6 +5896,9 @@ function runPartyLightTest() {
   const demo = [60, 64, 67, 72]
   const notes = demo.every((n) => n >= low && n <= high) ? demo : [0, 4, 7, 12].map((o) => low + o)
   partyTestOn = true
+  partyLast = new Map()
+  partyLights.hold(true)
+  partyUsedAt = performance.now() + 150 + notes.length * PARTY_TEST_STEP_MS
   lightTestActive = true
   const btn = $('testLights')
   if (btn) { btn.disabled = true; btn.textContent = 'Testing…' }
@@ -6578,11 +6667,67 @@ function toggleLoop() {
   if (!player || !song) return
   if (player.loop.on) { player.setLoop(null, null, false) }
   else {
-    const a = Math.max(0, player.currentPosition() - 0.5)
-    const b = Math.min(song.duration, a + 8)
+    // inside a lesson's part of the song (setSection) the loop stays in that part; with no section this is 0..duration as before
+    const from = player.sectionStart || 0, end = player.end
+    let a = Math.max(from, player.currentPosition() - 0.5)
+    let b = Math.min(end, a + 8)
+    if (!(b > a)) { a = from; b = Math.min(end, from + 8) }
+    if (!(b > a)) return
     player.setLoop(a, b, true)
   }
   syncHudButtons()
+}
+
+// "Retry 8s" (More sheet, key L): a normal Loop over the phrase just played, up to 8 song seconds ending a hair after the
+// playhead, so the note just played (or the one the song waits for) is in it. It is an ordinary loop: Loop turns it off.
+const RETRY_SPAN = 8       // song seconds
+const RETRY_MIN_SPAN = 4   // near the start the loop reaches forward instead, so it is never a sliver
+function recentLoopSpan(pos, from, end) {
+  const stop = Math.min(end, pos + 0.5)
+  let a = Math.max(from, stop - RETRY_SPAN), b = stop
+  if (b - a < RETRY_MIN_SPAN) { a = from; b = Math.min(end, from + RETRY_SPAN) }
+  return b > a ? { a, b } : null
+}
+// why Retry 8s is not offered right now ('' = it is): only a song being played freely, with nothing else on top of it
+function retryRecentBlock() {
+  if (!player || !song) return 'No song is playing'
+  if (screen !== 'play' || freeplay) return 'Not available here'
+  if (gameMeta || exerciseMeta || courseExerciseRun || practiceRun || courseExamRun()) return 'Not available in games, exams and exercises'
+  if (guided.running()) return 'Not available during guided practice'
+  if (handGuideRun || tourIsOpen() || setup.open || $('app').inert || viewMenuOpen() || document.querySelector('dialog[open], #tvCalib:not(.hidden), #speedTrack.open, #importSheet:not(.hidden)')) return 'Close what is open first'
+  if (!$('results').classList.contains('hidden')) return 'Close the results first'
+  if (rollEditor.isOpen() || lyricsEditor.isOpen()) return 'Not available while editing'
+  if (player.finished) return 'The song has finished. Press Restart'
+  return player.end > (player.sectionStart || 0) ? '' : 'Not enough song to loop'
+}
+function syncRetryButton() {
+  const retry = $('btnRetryRecent')
+  const why = retryRecentBlock()
+  retry.disabled = !!why
+  retry.classList.toggle('hidden', freeplay)
+  retry.title = why || 'Repeat up to 8 seconds around this note (L). Choose Loop to stop.'
+}
+function retryRecent() {
+  if (retryRecentBlock()) return false
+  const span = recentLoopSpan(player.currentPosition(), player.sectionStart || 0, player.end)
+  if (!span) return false
+  player.setLoop(span.a, span.b, true)
+  player.loopIteration++       // count the retry before seek emits its snapshot, as on a loop wrap
+  player.seek(span.a)          // a paused song stays paused, an active song plays from the loop start
+  syncBacking()
+  if (playerHud) playerHud.closeMore()
+  syncHudButtons()
+  status('Looping ' + clock(span.a) + ' to ' + clock(span.b) + '. Tap Loop to stop.')
+  return true
+}
+// the L key, in the player only: not while typing, held down, or with a modifier (true: it was Retry's key and was used)
+function onRetryKey(e) {
+  if (e.code !== 'KeyL' || e.defaultPrevented || e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false
+  const t = e.target
+  if (t && (['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName) || t.isContentEditable)) return false
+  if (!retryRecent()) return false
+  e.preventDefault()
+  return true
 }
 
 // A chip in the player when a remembered setting hides part of the song: one hand only, or Sheet only (no keys). One tap puts it back.
@@ -6624,7 +6769,7 @@ function syncStartCues() {
   if (real && player.active) handCue.ms += dt
   else if (real && !player.finished && player.position <= (player.sectionStart || 0) + 1e-3) handCue.ms = 0
   // not behind the "Place your hands" card: it would show through as a faint outline above it
-  const introOn = show && handCue.ms < HAND_INTRO_MS && !(handGuideRun && handGuideRun.kind === 'song')
+  const introOn = show && !player.waiting && handCue.ms < HAND_INTRO_MS && !(handGuideRun && handGuideRun.kind === 'song')
   intro.classList.toggle('show', introOn)
   legend.classList.toggle('is-quiet', introOn)   // upright phone: the small one waits for the big one to fade
   // ---- armed Wait mode
@@ -6682,6 +6827,7 @@ function syncHudButtons() {
   setLbl('lblView', (VIEW_INFO[settings.view] || VIEW_INFO.CASCADE).name)
   syncViewMenu()
   setToggle('btnLoop', !!(player && player.loop.on))
+  if (document.body.classList.contains('hud-more')) syncRetryButton()
   setToggle('btnWatch', !!(player && player.mode === 'WATCH'))
   setPlayIcon(!!(player && player.active))
   // speed track thumb
@@ -7280,6 +7426,9 @@ function onPlayerState(ev) {
 
 function onJudgement(res) {
   if (!res) return
+  // Two groups can share a pitch and the next wait can start before the next
+  // animation frame. Release the entire guide chord at the actual boundary.
+  if (res.kind === 'resume' && settings.midiLightMode === 'finger-channels' && !midiLightBusy) midiLights.update([])
   if (res.kind === 'missed') {
     feedback.set(res.pitch, { kind: 'missed', until: performance.now() + 420 })
     missedBlink.set(res.pitch, performance.now() + 420)
@@ -7665,7 +7814,7 @@ function showResults(s) {
   }
   const grid = document.querySelector('#results .results-cards')
   if (grid) grid.style.gridTemplateColumns = practise ? `repeat(${shown}, 1fr)` : ''
-  const hands = player ? player.score.hands : { left: { hit: 0, miss: 0 }, right: { hit: 0, miss: 0 } }
+  const hands = resultHands(player?.score, lastMode)
   const hAcc = (h) => { const n = h.hit + h.miss; return n ? Math.round((100 * h.hit) / n) : 0 }
   $('resHands').innerHTML = `<span class="lh">Left hand</span> ${hands.left.hit + hands.left.miss ? hAcc(hands.left) + '%' : 'N/A'}${dot().trim() === ',' ? ', ' : ' &nbsp;·&nbsp; '}<span class="rh">Right hand</span> ${hands.right.hit + hands.right.miss ? hAcc(hands.right) + '%' : 'N/A'}`
   // mode-specific next steps
@@ -9566,7 +9715,8 @@ function frame(ts) {
   const secLen = Math.max(0.001, player.end - secFrom)
   const pct = Math.max(0, Math.min(1, (snap.position - secFrom) / secLen))
   $('progressFill').style.width = (pct * 100).toFixed(2) + '%'
-  $('progress').setAttribute('aria-valuenow', Math.round(pct * 100))
+  const progress = $('progress'), percent = String(Math.round(pct * 100))
+  if (progress.getAttribute('aria-valuenow') !== percent) progress.setAttribute('aria-valuenow', percent)
   const loop = snap.loop || {}
   const region = $('loopRegion'), mA = $('loopMarkerA'), mB = $('loopMarkerB')
   const at = (t) => Math.max(0, Math.min(100, ((t - secFrom) / secLen) * 100))
@@ -9580,14 +9730,14 @@ function frame(ts) {
   } else { region.style.display = mA.style.display = mB.style.display = 'none' }
   if (playerHud && hudTickSong !== song) { hudTickSong = song; playerHud.setTicks(song.bars, secFrom, secLen) }
   const fmt = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
-  $('timeLabel').textContent = fmt(Math.max(0, snap.position - secFrom)) + ' / ' + fmt(secLen)
+  setText($('timeLabel'), fmt(Math.max(0, snap.position - secFrom)) + ' / ' + fmt(secLen))
   setPlayIcon(snap.playing || snap.waiting)
   syncStartCues()
   $('playhead').style.left = (pct * 100).toFixed(2) + '%'
-  if (player.mode === 'WATCH') $('scoreHud').textContent = 'Watching'
+  if (player.mode === 'WATCH') setText($('scoreHud'), 'Watching')
   else if (player.score) {
-    const s = summarize(player.score)
-    $('scoreHud').textContent = s.totalNotesHit + s.missed ? `${Math.round(s.overallAccuracy * 100)}%${dot()}${s.totalNotesHit} hit` : `${player.score.total} notes`
+    const s = summarize(player.score, player.mode)
+    setText($('scoreHud'), player.score.hits + s.missed + s.skipped ? `${Math.round(s.overallAccuracy * 100)}%${dot()}${s.totalNotesHit} hit` : `${player.score.total} notes`)
   }
 }
 

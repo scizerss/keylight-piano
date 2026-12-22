@@ -48,29 +48,88 @@ export function mountPlayerHud({ seekFraction, onFit }) {
   $('hudMore').addEventListener('click', () => setMore(!body.classList.contains('hud-more')))
   $('hudMoreClose').addEventListener('click', () => setMore(false))
   $('hudScrim').addEventListener('click', () => setMore(false))
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && body.classList.contains('hud-more')) { e.preventDefault(); e.stopPropagation(); setMore(false) } }, true)
+  const modalOpen = () => $('app')?.inert || document.querySelector(
+    'dialog[open], .rl-overlay, .tour-root, #tvCalib:not(.hidden), #results:not(.hidden), ' +
+    '#onboarding:not(.hidden), #importSheet:not(.hidden), #viewMenu:not(.hidden), .guided:not(.hidden)')
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !onPlay()) return
+    if (modalOpen()) { track.classList.remove('open'); return }
+    if (body.classList.contains('hud-more')) {
+      e.preventDefault(); e.stopPropagation(); setMore(false)
+    } else if (track.classList.contains('open')) {
+      e.preventDefault(); e.stopPropagation()
+      track.classList.remove('open')
+      syncChipFocus()
+      const chip = track.querySelector('button.on') || track
+      chip.focus({ preventScroll: true })
+    }
+  }, true)
   // choosing a toggle in the sheet leaves it open (you may set several); leaving the player closes it
-  new MutationObserver(() => { if (!onPlay()) setMore(false) }).observe(body, { attributes: true, attributeFilter: ['data-screen'] })
+  new MutationObserver(() => {
+    if (!onPlay()) { setMore(false); track.classList.remove('open') }
+  }).observe(body, { attributes: true, attributeFilter: ['data-screen'] })
 
   // ---- compact speed: the chip opens a list ----
   const track = $('speedTrack')
+  const speeds = Array.from(track.children).filter((b) => b.dataset.speed)
+  // The TV remote has its own Wait control and hides the duplicate in the list.
+  const visibleSpeeds = () => speeds.filter((b) => b.offsetParent !== null)
+  const openSpeeds = (keyboard) => {
+    track.classList.add('open')
+    if (keyboard) (track.querySelector('button.on') || visibleSpeeds()[0])?.focus({ preventScroll: true })
+  }
   track.addEventListener('click', (e) => {
     const b = e.target.closest('button')
     const action = compactSpeedClick({ compact: track.matches('.compact'), open: track.classList.contains('open'), onButton: !!b })
-    if (action === 'open') { track.classList.add('open'); e.stopPropagation(); e.preventDefault(); return }
+    if (action === 'open') { openSpeeds(e.detail === 0); e.stopPropagation(); e.preventDefault(); return }
     if (action === 'ignore') { e.stopPropagation(); e.preventDefault(); return }
-    if (action === 'choose') track.classList.remove('open')
   }, true)
-  // with a custom rate no button is selected and none is shown: the chip itself must be reachable by keyboard and open the list
-  track.addEventListener('keydown', (e) => {
-    if (e.target !== track || !track.matches('.compact') || track.classList.contains('open')) return
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); track.classList.add('open'); const f = track.querySelector('button'); if (f) f.focus({ preventScroll: true }) }
+  // Let the button select its rate before hiding the other choices. Hiding
+  // the focused button in capture can drop keyboard focus during layout.
+  track.addEventListener('click', (e) => {
+    if (track.classList.contains('open') && e.target.closest('button')) track.classList.remove('open')
   })
+  // Space belongs to the focused speed button, even on the wide bar. Let the
+  // browser click it without also starting or stopping the song.
+  track.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.stopPropagation()
+      if (e.repeat) { e.preventDefault(); return }
+      if (e.target === track && track.matches('.compact') && !track.classList.contains('open')) {
+        e.preventDefault()
+        openSpeeds(true)
+      }
+    }
+    if (!track.classList.contains('open') || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+    e.preventDefault()
+    e.stopPropagation()
+    const choices = visibleSpeeds()
+    if (!choices.length) return
+    const next = choices.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1)
+    choices[(next + choices.length) % choices.length].focus({ preventScroll: true })
+  })
+  // At a custom rate (e.g. 0.6x) the closed chip itself is the only control.
+  // Drop its button role while the four real buttons are visible.
   const syncChipFocus = () => {
-    const chip = track.matches('.compact') && !track.querySelector('button.on')
-    if (chip) { track.tabIndex = 0; track.setAttribute('role', 'button'); track.setAttribute('aria-label', 'Speed ' + (track.dataset.rate || '')); track.setAttribute('aria-haspopup', 'true') }
-    else { track.removeAttribute('tabindex'); track.removeAttribute('role'); track.removeAttribute('aria-label'); track.removeAttribute('aria-haspopup') }
+    const compact = track.matches('.compact'), open = track.classList.contains('open')
+    const selected = track.querySelector('button.on')
+    for (const b of speeds) {
+      b.setAttribute('aria-pressed', String(b === selected))
+      if (compact && b === selected) b.setAttribute('aria-expanded', String(open))
+      else b.removeAttribute('aria-expanded')
+    }
+    if (compact && !open && !selected) {
+      track.tabIndex = 0
+      track.setAttribute('role', 'button')
+      track.setAttribute('aria-label', 'Speed ' + (track.dataset.rate || ''))
+      track.setAttribute('aria-expanded', 'false')
+    } else {
+      track.removeAttribute('tabindex'); track.removeAttribute('role'); track.removeAttribute('aria-label'); track.removeAttribute('aria-expanded')
+    }
   }
+  track.addEventListener('focusout', (e) => {
+    if (e.relatedTarget && !track.contains(e.relatedTarget)) track.classList.remove('open')
+  })
   new MutationObserver(syncChipFocus).observe(track, { attributes: true, attributeFilter: ['class', 'data-rate'], subtree: true })
   document.addEventListener('pointerdown', (e) => { if (track.classList.contains('open') && !track.contains(e.target)) track.classList.remove('open') }, true)
   const mq = matchMedia('(max-width: 699px), (max-height: 520px)')

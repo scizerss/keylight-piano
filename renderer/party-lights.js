@@ -11,6 +11,8 @@
 //  - palette71 copies upstream's verified init and pacing byte for byte: mode, 8 ms, clear, 120 ms,
 //    query, then at most 3 [note, slot] pairs per frame, 8 ms apart, deltas recomputed after each write.
 //  - A send that throws stops everything and reports 'error'. No retry loop: the caller rebuilds.
+//  - With `onDemand` the keys are Keylight's only between hold(true) and hold(false). Each turn starts with the full init (mode, clear,
+//    settle), and ends dark, then mode 0F 00: the keyboard shows its own colours again. PopuPiano has no known way back, so it is always held.
 //  - Notes the keyboard can't show are dropped before encoding (upstream throws instead), so a chord
 //    that moved out of range never leaves the previous one lit.
 
@@ -20,6 +22,7 @@ import { connectedPorts, lightingSysexAvailable } from './partykeys/connect-ligh
 
 const PACE = 8 // ms between frames: the relay's BLE hop drops anything faster
 const SETTLE = 120 // ms after the mode switch and clear before the first query
+const GREETING = 2000 // ms after connecting in which the keyboard's own hello animation can paint over ours
 const MAX_PAIRS = 3 // [note, slot] pairs per palette71 frame (a 16 byte SysEx)
 const RGB_FRAME_MAX = 64 // keep rgb15 frames small for the same BLE hop
 const DEFAULT_LOW = 48
@@ -107,14 +110,15 @@ function cleanRgb(value) {
   return out
 }
 
-// A Map note -> {hand, dim, rgb, held}, or any iterable of notes, as a sorted [note, spec] list. Anything that
+// A Map note -> {hand, dim, rgb, held, brightness}, or any iterable of notes, as a sorted [note, spec] list. Anything that
 // isn't an integer note is dropped; nothing here throws.
 function normalise(target) {
   const out = new Map()
   const add = (note, spec) => {
     if (!Number.isInteger(note)) return
     const s = spec && typeof spec === 'object' ? spec : {}
-    out.set(note, { hand: s.hand === 'left' || s.hand === 'right' ? s.hand : null, dim: s.dim === true, rgb: cleanRgb(s.rgb), held: s.held === true })
+    const brightness = Number.isFinite(s.brightness) ? Math.max(0, Math.min(1, s.brightness)) : DIM
+    out.set(note, { hand: s.hand === 'left' || s.hand === 'right' ? s.hand : null, dim: s.dim === true, rgb: cleanRgb(s.rgb), held: s.held === true, brightness })
   }
   if (target instanceof Map) for (const [note, spec] of target) add(note, spec)
   else if (target && typeof target[Symbol.iterator] === 'function') for (const note of target) add(note, null)
@@ -140,6 +144,11 @@ export function createPartyLights(opts = {}) {
   let needsClear = false
   let paletteDirty = false
   let popuStale = false // the palette was rebuilt under lit lamps
+  const lends = opts.onDemand === true && profile !== 'popu'
+  let wanted = !lends // the host has a use for the keys
+  let owned = false // the keyboard is in our mode, not showing its own colours
+  let again = false // take the keys once more: the hello animation may have painted over the first time
+  let greeting
   let state = available ? 'starting' : 'unavailable'
   let detail = available ? '' : plan.message
   let frames = 0
@@ -147,6 +156,8 @@ export function createPartyLights(opts = {}) {
   let desired = new Map() // note -> { key, slot?, rgb? } after range filtering
   let desiredSig = ''
   const written = new Map() // note -> key actually written (a key changes colour by being rewritten)
+  const shown = new Set() // notes that were lit, until one is written dark with no finger on it
+  let down = new Set() // the host's live set of keys under a finger
   const controls = []
   const popuSlots = new Map() // 'r,g,b' -> slot 5.. (stable until the table fills)
 
@@ -220,9 +231,12 @@ export function createPartyLights(opts = {}) {
 
   function rgbFor(spec) {
     const base = spec.rgb ?? (spec.hand === 'left' ? LEFT_RGB : RIGHT_RGB)
-    // dimmed in screen space by DIM^(1/GAMMA), so after the LED gamma an upcoming key is DIM as bright, not DIM^2.6 (nearly off)
-    const rgb = spec.dim ? base.map((v) => Math.round(v * Math.pow(DIM, 1 / GAMMA))) : base
-    return rgb[0] + rgb[1] + rgb[2] ? rgb : null
+    if (!base.some(Boolean) || (spec.dim && !spec.brightness)) return null
+    // Compensate for gamma before dimming. Group and deduplicate by the actual bytes sent.
+    const scale = spec.dim ? Math.pow(spec.brightness, 1 / GAMMA) : 1
+    const rgb = base.map((v) => ledLevel(Math.round(v * scale)))
+    if (!rgb.some(Boolean)) rgb[base.indexOf(Math.max(...base))] = 1
+    return rgb
   }
 
   function popuHandSlot(spec) {
@@ -291,6 +305,7 @@ export function createPartyLights(opts = {}) {
     state = 'error'
     detail = error instanceof Error ? error.message : String(error)
     if (timer !== undefined) { clock.clear(timer); timer = undefined }
+    if (greeting !== undefined) { clock.clear(greeting); greeting = undefined }
     controls.length = 0
     routing?.dispose() // its query / requery timers must not outlive a failed controller
     try { onStatus('error', detail) } catch { /* ignore */ }
@@ -299,9 +314,11 @@ export function createPartyLights(opts = {}) {
   // The host's own send may fail later (Android and iOS send over an async RPC). It reports to the controller that made the send, via the
   // third argument (ignored by Web MIDI), so another controller's late failure, or any unrelated host error, never fails this one.
   const sendFailed = (e) => { if (alive) fail(e) }
+  // Web MIDI needs a finite timestamp when we pass the mobile failure callback. Zero means send now.
+  const writeNow = (frame) => output.send(checkedFrame(frame), 0, sendFailed)
   function send(frame) {
     try {
-      const result = output.send(checkedFrame(frame), undefined, sendFailed)
+      const result = writeNow(frame)
       frames++
       // Android's send is an async RPC: a rejection is a failure too, not an unhandled one
       if (result && typeof result.then === 'function') result.then(undefined, (e) => { if (alive) fail(e) })
@@ -326,6 +343,8 @@ export function createPartyLights(opts = {}) {
     flush()
   }, clock) : null
 
+  const enterFrame = profile === 'rgb15' ? MODE_RGB : MODE_PALETTE
+  const leaveFrame = [...enterFrame.slice(0, -2), 0, 0xf7] // the same address, mode 0: the keyboard's own colours
   const offFrame = () => (profile === 'popu' ? OFF_POPU : profile === 'rgb15' ? OFF_RGB : OFF_PALETTE)
 
   function nextPalette() {
@@ -379,7 +398,7 @@ export function createPartyLights(opts = {}) {
     const body = [0x15, chosen.length]
     const pairs = []
     for (const g of chosen) {
-      body.push(...enc(ledLevel(g.rgb[0])), ...enc(ledLevel(g.rgb[1])), ...enc(ledLevel(g.rgb[2])), g.keys.length, ...g.keys)
+      body.push(...enc(g.rgb[0]), ...enc(g.rgb[1]), ...enc(g.rgb[2]), g.keys.length, ...g.keys)
       pairs.push(...g.pairs)
     }
     return { bytes: pk(unit.channel, unit.address, body), pairs }
@@ -398,13 +417,15 @@ export function createPartyLights(opts = {}) {
     return [0xf0, 3, 0x1e, colors.length, 1, ...colors.flatMap((c) => c.map(scale7)), 0xf7]
   }
 
+  const dark = (n) => { if (!down.has(n)) shown.delete(n); written.delete(n) }
   function apply(next) {
-    if (next.clear) { popuStale = false; written.clear() }
-    else if (next.replace) { popuStale = false; written.clear(); for (const [n, v] of desired) written.set(n, v.key) }
+    if (next.clear) { popuStale = false; [...written.keys()].forEach(dark) }
+    else if (next.replace) { popuStale = false; [...written.keys()].filter((n) => !desired.has(n)).forEach(dark); for (const [n, v] of desired) written.set(n, v.key) }
     else for (const [n, v] of next.pairs) {
-      if (v === 0 || v === null) written.delete(n)
+      if (v === 0 || v === null) dark(n)
       else written.set(n, profile === 'rgb15' ? v.key : v)
     }
+    for (const [n, key] of written) if (key !== 'released') shown.add(n)
   }
 
   function flush() {
@@ -414,8 +435,25 @@ export function createPartyLights(opts = {}) {
         if (send(controls.shift())) later(flush, PACE)
         return
       }
+      if (wanted && (!owned || again)) {
+        again = needsClear = false
+        sent = 'unset'
+        take(flush)
+        return
+      }
+      if (owned && !wanted) {
+        if (!send(offFrame())) return
+        ;[...written.keys()].forEach(dark)
+        sent = '' // all dark now: a target taken back within this pace has to be written again
+        later(() => {
+          if (!wanted) { if (!send(leaveFrame)) return; owned = false }
+          later(flush, PACE)
+        }, PACE)
+        return
+      }
+      if (!owned) { needsClear = false; return } // the keys show the keyboard's own colours: nothing of ours is lit
       if (needsClear) {
-        if (send(offFrame())) { written.clear(); sent = ''; needsClear = false; later(flush, PACE) }
+        if (send(offFrame())) { [...written.keys()].forEach(dark); sent = ''; needsClear = false; later(flush, PACE) }
         return
       }
       if (profile === 'popu' && paletteDirty) {
@@ -447,6 +485,7 @@ export function createPartyLights(opts = {}) {
     opened = true
     const settle = () => { ready = true; state = 'ready'; try { onStatus('ready') } catch { /* ignore */ } routing?.query(); flush() }
     if (profile === 'popu') {
+      owned = true
       if (!send(paletteFrame())) return
       paletteDirty = false
       later(() => {
@@ -455,11 +494,19 @@ export function createPartyLights(opts = {}) {
       }, PACE)
       return
     }
-    if (!send(profile === 'rgb15' ? MODE_RGB : MODE_PALETTE)) return
+    if (lends) greeting = clock.set(() => { greeting = undefined; again = owned; flush() }, GREETING)
+    if (wanted) take(settle)
+    else settle()
+  }
+
+  // Mode, every key dark, then a settle before discovery and lighting (not a measured physical latency).
+  function take(then) {
+    owned = true
+    if (!send(enterFrame)) return
     later(() => {
       if (!send(offFrame())) return
-      // mode settle before discovery and lighting; not a measured physical latency
-      later(settle, SETTLE)
+      ;[...written.keys()].forEach(dark)
+      later(then, SETTLE)
     }, PACE)
   }
 
@@ -487,6 +534,30 @@ export function createPartyLights(opts = {}) {
       build()
       flush()
     },
+    // onDemand: take the keys, or give them back. The next set() after taking them must send the whole target. Returns whether it changed.
+    hold(on) {
+      if (!alive || failed || !available || !lends || wanted === on) return false
+      wanted = on
+      if (!on) { rawTarget = []; build() }
+      flush()
+      return true
+    },
+    // Fingers just left these notes. The keyboard draws its own light while a key is down and may put an older colour back when it comes
+    // up, so a key that was lit meanwhile is written once more by the next set(), dark included. Returns whether there is any.
+    // `held` is the live set of keys still down.
+    released(notes, held) {
+      if (!alive || failed || !available) return false
+      down = held
+      if (!owned) { for (const n of notes) shown.delete(n); return false } // the keyboard draws its own colours again
+      let resend = false
+      for (const n of notes) {
+        if (!shown.has(n) || !allowed(n)) continue
+        written.set(n, 'released')
+        sent = 'unset'
+        resend = true
+      }
+      return resend
+    },
     off() {
       if (!alive || failed || !available) return
       rawTarget = []
@@ -511,17 +582,23 @@ export function createPartyLights(opts = {}) {
     },
     dispose() {
       if (!alive) return
-      if (timer !== undefined) { clock.clear(timer); timer = undefined }
+      const paced = timer !== undefined // a frame went out less than a pace ago
+      if (paced) { clock.clear(timer); timer = undefined }
+      if (greeting !== undefined) { clock.clear(greeting); greeting = undefined }
       routing?.dispose()
       controls.length = 0
-      // best effort: leave no key lit. Skipped after a failed send (the port is most likely gone).
-      const clear = opened && !failed
+      // best effort: leave no key lit, and the keyboard's own colours back. Skipped after a failed send (the port is most likely gone).
+      const clear = opened && !failed && (owned || !lends)
       alive = false
       state = 'disposed'
       if (clear) {
         try {
-          const r = output.send(checkedFrame(offFrame()), undefined, sendFailed)
-          if (r && typeof r.then === 'function') r.then(undefined, () => {})
+          // The page may be gone after this call, so the pace is waited out here instead of on a timer.
+          for (const [i, frame] of (lends ? [offFrame(), leaveFrame] : [offFrame()]).entries()) {
+            if (lends && (i || paced)) for (const t = performance.now(); performance.now() - t < PACE;);
+            const r = writeNow(frame)
+            if (r && typeof r.then === 'function') r.then(undefined, () => {})
+          }
         } catch { /* best effort: a dying port must not raise an error status after dispose */ }
       }
     },

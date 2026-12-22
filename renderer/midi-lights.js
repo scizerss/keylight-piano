@@ -27,7 +27,7 @@ function clampMidi(n) {
   return Math.max(0, Math.min(127, Math.round(n)))
 }
 
-// Map one active note { pitch, hand, finger } to wire { type, ch, note, vel }.
+// Map one active note to its channel and intensity. Guide velocity is applied at the output.
 // Channels are 0-indexed (0..15 correspond to MIDI channels 1..16).
 export function mapLightEvent(mode, item) {
   const m = normalizeMidiLightMode(mode)
@@ -67,24 +67,71 @@ function encodeOff(ev) {
 
 const keyOf = (ev) => `${ev.type}:${ev.ch}:${ev.note}`
 
-// Diff-only MIDI key-light controller. Tracks lit keys and never leaks stuck LEDs on mode switch or stop.
-export function createMidiLights({ send } = {}) {
+function write(port, bytes) {
+  return port.sendConfirmed ? port.sendConfirmed(bytes) : port.send(bytes)
+}
+
+// Diff-only MIDI key-light controller. A queued send is provisional until the native bridge replies.
+export function createMidiLights({ send = write } = {}) {
   let mode = 'off'
   let port = null
-  let active = new Map() // key -> ev
+  const active = new Map()
+  const pending = new Map()
+  const retry = new Map()
+  const interrupted = new Map()
+  let retryGroupAt = 0
 
-  function emit(bytes) {
-    if (!port) return
+  function change(key, next, group = null) {
+    const previous = active.get(key)
+    const blocked = retry.get(key)
+    if (!group && blocked && blocked.on === !!next && blocked.until > Date.now()) return
+    // The native queue writes in order, but replies can overlap. Roll back to
+    // the last successful write, never to another provisional change.
+    const batch = pending.get(key) || { value: previous, sent: 0, accepted: 0, outstanding: 0 }
+    const order = ++batch.sent
+    batch.outstanding++
+    pending.set(key, batch)
+    if (next) active.set(key, next)
+    else active.delete(key)
+    const settle = (ok) => {
+      if (pending.get(key) !== batch) return
+      if (ok && order > batch.accepted) { batch.accepted = order; batch.value = next }
+      if (order === batch.sent) batch.lastOn = !!next
+      if (!ok && group) for (const [k, ev] of group) interrupted.set(k, ev)
+      if (--batch.outstanding) return
+      pending.delete(key)
+      if (batch.accepted === batch.sent) { retry.delete(key); return }
+      if (batch.value) active.set(key, batch.value)
+      else active.delete(key)
+      // One immediate retry on the next update, then cap traffic on a busy port.
+      retry.set(key, { on: batch.lastOn, until: blocked ? Date.now() + 250 : 0 })
+    }
     try {
-      if (typeof send === 'function') send(port, bytes)
-      else if (typeof port.send === 'function') port.send(bytes)
-    } catch (_e) { /* a port that went away must not stop the other keys from being let go */ }
+      const result = send(port, next ? encodeOn(next) : encodeOff(previous))
+      if (result?.then) result.then(() => settle(true), () => settle(false))
+      else settle(result !== false)
+    } catch (_e) { settle(false) }
   }
 
   function clear() {
-    if (!active.size) return
-    for (const ev of active.values()) emit(encodeOff(ev))
+    if (interrupted.size) restoreGuides()
+    for (const ev of active.values()) {
+      try { send(port, encodeOff(ev))?.catch?.(() => {}) } catch (_e) { /* release the remaining keys */ }
+    }
     active.clear()
+    pending.clear()
+    retry.clear()
+    interrupted.clear()
+    retryGroupAt = 0
+  }
+
+  function restoreGuides() {
+    // A partial release can leave pressed guides on, even where individual
+    // writes succeeded. Reassert just those guides before releasing them
+    // together. A global All Notes Off could also silence the player's piano.
+    const previous = new Map(interrupted)
+    interrupted.clear()
+    for (const [key, ev] of previous) change(key, ev, previous)
   }
 
   function setPort(nextPort) {
@@ -108,20 +155,36 @@ export function createMidiLights({ send } = {}) {
       for (const item of notes) {
         const ev = mapLightEvent(mode, item)
         if (!ev) continue
-        next.set(keyOf(ev), ev)
+        // Learning mode routes normal velocities to the piano. Guide lights
+        // use velocity 1, with one lamp per pitch regardless of hand/finger.
+        if (mode === 'finger-channels') {
+          ev.vel = 1
+          if (!next.has(ev.note)) next.set(ev.note, ev)
+        } else next.set(keyOf(ev), ev)
       }
     }
-    for (const [k, ev] of active) {
-      if (!next.has(k)) {
-        emit(encodeOff(ev))
-        active.delete(k)
-      }
+    const repair = interrupted.size ? new Map(interrupted) : null
+    if (repair) {
+      if (Date.now() < retryGroupAt) return
+      retryGroupAt = Date.now() + 250
+      restoreGuides()
     }
+    // A learning strip holds pressed guides until the entire chord is
+    // released together. This includes timed play over a sustained bass.
+    if (mode === 'finger-channels' && (repair || [...active.keys()].some(k => !next.has(k)))) {
+      const group = repair || new Map()
+      for (const [k, ev] of active) group.set(k, ev)
+      for (const k of group.keys()) if (active.has(k)) change(k, null, group)
+      if (interrupted.size) return
+    }
+    // A failed synchronous release restores the entry. Iterate a snapshot so
+    // a disconnected device cannot make this loop revisit it indefinitely.
+    for (const k of [...active.keys()]) if (!next.has(k)) change(k, null)
+    for (const k of retry.keys()) if (!active.has(k) && !next.has(k)) retry.delete(k)
     for (const [k, ev] of next) {
       const prev = active.get(k)
       if (!prev || prev.vel !== ev.vel) {
-        emit(encodeOn(ev))
-        active.set(k, ev)
+        change(k, ev)
       }
     }
   }
@@ -153,19 +216,24 @@ export async function runLightProbeStep(port, probeId, {
 } = {}) {
   const probe = LIGHT_PROBES.find((p) => p.id === probeId)
   if (!probe || !port) return { ok: false, probeId, sent: 0 }
-  let sent = 0, failed = 0
+  let sent = 0, failed = false, cancelled = false
+  let wake
+  const aborted = new Promise(resolve => { wake = resolve })
+  const replies = []
   const ctrl = createMidiLights({
     send: (p, bytes) => {
       sent++
       try {
-        if (typeof send === 'function') send(p, bytes)
-        else p.send(bytes)
-      } catch (_e) { failed++ }
+        const reply = (send || write)(p, bytes)
+        if (reply?.then) replies.push(reply.catch(() => { failed = true }))
+        if (reply === false) failed = true
+        return reply
+      } catch (_e) { failed = true; return false }
     }
   })
   ctrl.setPort(port)
   ctrl.setMode(probe.mode)
-  if (typeof onStart === 'function') onStart(() => ctrl.clear())
+  if (typeof onStart === 'function') onStart(() => { cancelled = true; ctrl.clear(); wake() })
   const items = probe.notes.map((pitch, idx) => ({
     pitch,
     hand: pitch < 60 ? 'left' : 'right',
@@ -173,12 +241,20 @@ export async function runLightProbeStep(port, probeId, {
     vel: 100
   }))
   try {
-    ctrl.update(items)
-    await sleep(holdMs)
+    if (!cancelled) ctrl.update(items)
+    if (!cancelled) await Promise.race([sleep(holdMs), aborted])
   } finally {
     ctrl.clear()
   }
-  return { ok: failed === 0, probeId: probe.id, mode: probe.mode, sent }
+  if (replies.length && !cancelled) {
+    let timer
+    try {
+      await Promise.race([aborted, Promise.all(replies), new Promise(resolve => {
+        timer = setTimeout(() => { failed = true; resolve() }, 1200)
+      })])
+    } finally { clearTimeout(timer) }
+  }
+  return { ok: !failed && !cancelled, probeId: probe.id, mode: probe.mode, sent }
 }
 
 // Which output port the generic lights use right now, or null when none is safe.

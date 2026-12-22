@@ -93,6 +93,33 @@ const load = (f) => import(require('node:url').pathToFileURL(require('node:path'
   }
   assert.deepEqual(parseState(serialise(stored), now), stored)
 
+  // Desktop (Mac and Windows) keeps its Donate entry points, each inside one ordered pair of the markers the mobile bundlers strip.
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'renderer', 'index.html'), 'utf8')
+  const block = (name) => {
+    const begin = `<!-- desktop-support:${name}:begin -->`, end = `<!-- desktop-support:${name}:end -->`
+    assert.equal(page.split(begin).length, 2, `${begin} appears once`)
+    assert.equal(page.split(end).length, 2, `${end} appears once`)
+    assert.ok(page.indexOf(begin) < page.indexOf(end), `${name} markers are in order`)
+    const inner = page.slice(page.indexOf(begin) + begin.length, page.indexOf(end))
+    assert.ok(!inner.includes('desktop-support:'), `${name} does not overlap another block`)
+    return inner
+  }
+  assert.match(block('home'), /class="iconbtn home-support" data-support [^>]*title="Donate to Keylight">.*<span>Donate<\/span><\/button>/)
+  const reminder = block('reminder')
+  assert.match(reminder, /data-reminder="support">Donate</)
+  assert.match(reminder, /data-reminder="later"/)
+  assert.match(reminder, /data-reminder="never">Don't ask again</)
+  assert.match(block('settings'), /data-kw="donate donation support tip ko-fi kofi">\s*<h3>Donate to Keylight<\/h3>[\s\S]*<button class="ghost" data-support>Donate</)
+  assert.match(block('about'), /id="aboutSupport" type="button" data-support><span>Donate to Keylight</)
+  const dialog = block('dialog')
+  assert.match(dialog, /<h2 id="supportTitle">Donate to Keylight</)
+  assert.match(dialog, /<button class="primary" autofocus>Continue for free</)
+  assert.match(dialog, /<a href="https:\/\/ko-fi\.com\/scizers" target="_blank" rel="noopener noreferrer">Donate on Ko-fi<\/a>/)
+  assert.match(block('script'), /<script type="module" src="support\.js"><\/script>/)
+  // nothing that leads to a donation sits outside the marked blocks
+  const rest = page.replace(/<!-- desktop-support:(\w+):begin -->[\s\S]*?<!-- desktop-support:\1:end -->/g, '')
+  assert.doesNotMatch(rest, /ko-fi|donat|data-support|supportReminder|supportDialog|support-card|home-support|aboutSupport|support(-reminder)?\.js/i)
+
   console.log('support-reminder: ok')
 })().catch((e) => {
   console.error(e)

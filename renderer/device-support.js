@@ -971,13 +971,35 @@ export function mountDeviceSupport(ctx) {
     $('dsHeading').focus({ preventScroll: true })
     const body = dialog.querySelector('.ds-body'); if (body) body.scrollTop = 0
   }
+  // close() hides the dialog immediately, but the browser can deliver its
+  // close event after a pending light sweep timer. Release the keys in the
+  // same turn, and never let a late event cancel a newly opened session.
+  let live = dialog.open
+  function finishSession() {
+    if (!live || dialog.open) return
+    live = false
+    cancelDetect()
+    cancelProbe()
+    if (st.capturing) stopCapture(false)
+    if (ctx.cancelLights) ctx.cancelLights()
+  }
   function open(step = 0) {
-    if (!dialog.open) dialog.showModal()
+    if (!dialog.open) {
+      finishSession()
+      dialog.showModal()
+    }
+    live = true
     go(step)
     if (!st.detected && !st.busy) detect()
   }
   dialog.addEventListener('keydown', (e) => e.stopPropagation())
-  dialog.addEventListener('close', () => { cancelDetect(); cancelProbe(); if (st.capturing) stopCapture(false); if (ctx.cancelLights) ctx.cancelLights() })
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(() => {
+      if (dialog.open) live = true
+      else finishSession()
+    }).observe(dialog, { attributes: true, attributeFilter: ['open'] })
+  }
+  dialog.addEventListener('close', finishSession)
   $('dsDetectBtn').onclick = detect
   $('dsBack').onclick = () => go(st.step - 1)
   $('dsNext').onclick = () => go(st.step + 1)

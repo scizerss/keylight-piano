@@ -1054,10 +1054,13 @@ html.studio #results.playing .rstar.on { animation: ios-star-in 220ms cubic-bezi
 @keyframes ios-star-in { from { transform: scale(.85); color: var(--star-off); } to { transform: scale(1); color: var(--star); } }
 html.studio #results.playing :is(.rcard, .results-actions > :not(#resClose), .results-hands, .results-details) { animation: ios-res-in 220ms cubic-bezier(.22, 1, .36, 1) 800ms both; }
 @keyframes ios-res-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* Reserve the cue's line as it fades so the score ring stays put. */
+html.studio #results .results-stars { margin-bottom: var(--s2); }
 html.studio #results .results-skip {
-  display: block; height: 0; margin: calc(-1 * var(--s4) + 1px) 0 0; font-size: var(--fs-caption); line-height: 1.2; color: var(--faint); opacity: 0;
+  display: block; flex: none; margin: 0 0 var(--s2); font-size: var(--fs-caption); line-height: 1.2; color: var(--muted); opacity: 0;
   pointer-events: none; transition: opacity 160ms linear;
 }
+html.studio #results.watched .results-skip { display: none; }
 html.studio #results.playing .results-skip { opacity: 1; transition-delay: 120ms; }
 /* SHELL: big text and a phone on its side in Results */
 /* big text: the number and "36 of 42 notes" must fit inside the ring */
@@ -1174,10 +1177,10 @@ html.studio #screen-home .goal-ring.done { background: none; box-shadow: none; }
 html.studio #screen-home .goal-ring svg { width: 28px; height: 28px; flex: none; }
 html.studio #screen-home .goal-ring .gr-text { display: none; }
 html.studio #screen-home .goal-ring .today-line { display: block; font-size: var(--fs-sub); line-height: 1.3; color: var(--muted); font-variant-numeric: tabular-nums; }
-/* the icon buttons say what they are: on an iPad the achievements and support buttons carry their name */
+/* On wider screens, label the trophy too. The heart button has its own text. */
 @media (min-width: 700px) {
   html.studio #screen-home :is(.home-ach, .home-support) { display: inline-flex; flex-direction: row; align-items: center; width: auto; padding: 0 var(--s4) 0 var(--s3); border-radius: var(--r-pill); gap: var(--s2); }
-  html.studio #screen-home :is(.home-ach, .home-support)::after { content: attr(aria-label); font-size: var(--fs-sub); font-weight: 500; color: var(--muted); }
+  html.studio #screen-home .home-ach::after { content: attr(aria-label); font-size: var(--fs-sub); font-weight: 500; color: var(--muted); }
 }
 /* SHELL: touch size */
 @media (min-width: 700px) { html.ios #screen-home :is(.home-ach, .home-support) { height: 44px; } }

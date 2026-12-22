@@ -447,16 +447,42 @@ function layoutFlat(ctx, W, H) {
 
 /* ------------------------------------------------------- note-array meta */
 const metaCache = new WeakMap()
+const NOTE_BLOCK = 128
+// Trusted while the array keeps its length and the same first, middle and last note start/dur (as in player.js).
+function metaFits(m, notes) {
+  const len = notes.length
+  if (m.len !== len) return false
+  if (!len) return true
+  const p = m.probe, mid = notes[len >> 1], first = notes[0], last = notes[len - 1]
+  return Object.is(p[0], first.start) && Object.is(p[1], first.dur) && Object.is(p[2], mid.start) &&
+    Object.is(p[3], mid.dur) && Object.is(p[4], last.start) && Object.is(p[5], last.dur)
+}
 function notesMeta(notes) {
   let m = metaCache.get(notes)
-  if (!m || m.len !== notes.length) {
-    let maxDur = 0, sorted = true
-    for (let i = 0; i < notes.length; i++) {
+  if (!m || !metaFits(m, notes)) {
+    const len = notes.length
+    // prefix[i]: the latest end among notes 0..i. blocks[b]: the latest end inside block b. With them a long held note
+    // doesn't make every frame read the ended notes after it.
+    // A small song fits in one block. The ordinary start-time bounds suffice.
+    let prefix = len > NOTE_BLOCK ? new Float64Array(len) : null
+    let blocks = prefix ? new Float64Array(Math.ceil(len / NOTE_BLOCK)).fill(-Infinity) : null
+    let maxDur = 0, sorted = true, finite = true, run = -Infinity
+    for (let i = 0; i < len; i++) {
       const n = notes[i]
       if (n.dur > maxDur) maxDur = n.dur
-      if (i && n.start < notes[i - 1].start) sorted = false
+      if (!Number.isFinite(n.start) || (i && n.start < notes[i - 1].start)) sorted = false
+      if (!prefix) continue
+      const end = n.start + n.dur
+      if (!Number.isFinite(end)) finite = false
+      if (end > run) run = end
+      prefix[i] = run
+      const b = (i / NOTE_BLOCK) | 0
+      if (end > blocks[b]) blocks[b] = end
     }
-    m = { len: notes.length, maxDur, sorted, fingers: null }
+    // unsorted or non-finite timing: no end index, the frame runs the plain scan
+    if (!sorted || !finite) prefix = blocks = null
+    const probe = len ? [notes[0].start, notes[0].dur, notes[len >> 1].start, notes[len >> 1].dur, notes[len - 1].start, notes[len - 1].dur] : []
+    m = { len, probe, maxDur, sorted, prefix, blocks, fingers: null }
     metaCache.set(notes, m)
   }
   return m
@@ -464,6 +490,14 @@ function notesMeta(notes) {
 function firstIndexFrom(notes, t) {
   let lo = 0, hi = notes.length
   while (lo < hi) { const mid = (lo + hi) >> 1; if (notes[mid].start < t) lo = mid + 1; else hi = mid }
+  return lo
+}
+// where a frame's scan starts: every note before it has ended (indexed), or cannot reach pos (longest duration)
+function firstLiveIndex(meta, notes, pos) {
+  const prefix = meta.prefix
+  if (!prefix) return meta.sorted ? firstIndexFrom(notes, pos - meta.maxDur - 0.05) : 0
+  let lo = 0, hi = prefix.length
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (prefix[mid] > pos) hi = mid; else lo = mid + 1 }
   return lo
 }
 
@@ -1239,11 +1273,14 @@ function drawNotes3D(ctx, s, notes, view, pos, pulse) {
   const waitList = waiting && Array.isArray(s.waitNotes) ? s.waitNotes : null
   const handOnly = s.handFilter === 'left' || s.handFilter === 'right' ? s.handFilter : null
   const tMax = pos + (P.dTop * UMAX) / P.speed
-  const lo = meta.sorted ? firstIndexFrom(notes, pos - meta.maxDur - 0.05) : 0
+  const lo = firstLiveIndex(meta, notes, pos)
   const hi = meta.sorted ? firstIndexFrom(notes, tMax) : notes.length
+  const blocks = meta.blocks
   // far to near, white-key lanes first so black-key bars sit on top where they touch
   for (let pass = 0; pass < 2; pass++) {
     for (let i = hi - 1; i >= lo; i--) {
+      // the whole block has ended: step to its first note, the loop then moves on to the block before
+      if ((i + 1) % NOTE_BLOCK === 0 && blocks && blocks[(i / NOTE_BLOCK) | 0] <= pos) { i -= NOTE_BLOCK - 1; continue }
       const n = notes[i]
       if (n.start >= tMax || n.start + n.dur <= pos) continue
       const k = keys[n.pitch - ws]
@@ -1734,7 +1771,8 @@ function drawNotes(ctx, s, notes, view, pos, wall) {
   const waiting = !!s.waiting
   const waitList = waiting && Array.isArray(s.waitNotes) ? s.waitNotes : null
   const handOnly = s.handFilter === 'left' || s.handFilter === 'right' ? s.handFilter : null
-  const lo = meta.sorted ? firstIndexFrom(notes, pos - meta.maxDur - 0.05) : 0
+  const lo = firstLiveIndex(meta, notes, pos)
+  const blocks = meta.blocks
   const tMax = pos + LOOK * UMAX
   const pulse = reducedMotion() ? 0.5 : 0.5 + 0.5 * Math.sin(wall * Math.PI * 2 * 1.3)
 
@@ -1742,6 +1780,8 @@ function drawNotes(ctx, s, notes, view, pos, wall) {
   ctx.beginPath(); ctx.rect(0, 0, G.W, G.kbTop); ctx.clip()
   for (let pass = 0; pass < 2; pass++) {
     for (let i = lo; i < notes.length; i++) {
+      // the whole block has ended: step to its last note, the loop then moves on to the next block
+      if (i % NOTE_BLOCK === 0 && blocks && blocks[(i / NOTE_BLOCK) | 0] <= pos) { i += NOTE_BLOCK - 1; continue }
       const n = notes[i]
       if (n.start > tMax) { if (meta.sorted) break; continue }
       if (n.start + n.dur <= pos) continue

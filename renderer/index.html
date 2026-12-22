@@ -60,6 +60,7 @@
     <symbol id="i-view" viewBox="0 0 24 24"><path d="M3.5 20 8 4M20.5 20 16 4M12 4v16"/><rect x="9.4" y="8" width="1.6" height="4" rx=".8"/><rect x="13.4" y="12" width="1.6" height="4" rx=".8"/></symbol>
     <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 4.5 20 7.5l-3 3"/><path d="M4 12V11a3.5 3.5 0 0 1 3.5-3.5H20"/><path d="M7 19.5 4 16.5l3-3"/><path d="M20 12v1a3.5 3.5 0 0 1-3.5 3.5H4"/></symbol>
     <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4v4h4"/></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 0 2.5-5.3L3.4 8M3.4 3.5V8H8"/><g stroke-width="1.45"><ellipse cx="12" cy="10" rx="2.1" ry="1.9"/><ellipse cx="12" cy="14" rx="2.5" ry="2.1"/></g></symbol>
     <symbol id="i-inst" viewBox="0 0 24 24"><path d="M9 17.5V6l11-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.3 2.4-5.4 3.6-8.3.4 1.6 1.4 2.8 2.4 3.3.2-2.6 1.3-4.9 3.3-6.3-.3 2.9 1.4 4.6 2.6 6.4.8 1.3 1.1 2.6 1.1 4.1 0 4-2.6 7-6.5 7z"/></symbol>
@@ -148,6 +149,7 @@
         <button id="btnView" class="hudbtn" title="Note view" aria-label="Note view" aria-haspopup="menu" aria-expanded="false" aria-controls="viewMenu"><svg><use href="#i-view"/><use class="ios-symbol" href="#i-view-ios"/></svg><span class="lbl" id="lblView">Cascade</span></button>
         <button id="btnMetro" class="hudbtn" title="Metronome" aria-label="Metronome" aria-pressed="false"><svg><use href="#i-metro"/></svg><span class="lbl" id="lblMetro">Click</span></button>
         <button id="btnLoop" class="hudbtn" title="Loop a section" aria-label="Loop" aria-pressed="false"><svg><use href="#i-loop"/></svg><span class="lbl" id="lblLoop">Loop</span></button>
+        <button id="btnRetryRecent" class="hudbtn" title="Repeat up to 8 seconds around this note (L). Choose Loop to stop." aria-label="Retry 8s, loop the phrase you just played" aria-keyshortcuts="L"><svg aria-hidden="true"><use href="#i-retry"/></svg><span class="lbl">Retry 8s</span></button>
         <label class="hudbtn instrument-picker" title="Instrument"><svg aria-hidden="true"><use href="#i-inst"/></svg><select id="btnInst" aria-label="Instrument"></select></label>
         <button id="btnCamera" class="hudbtn" title="Hand tracking camera" aria-label="Camera" aria-pressed="false"><svg><use href="#i-camera"/></svg><span class="lbl">Camera</span></button>
         <button id="btnSheet" class="hudbtn hidden" title="Sheet music" aria-label="Sheet music" aria-pressed="false"><svg><use href="#i-sheet"/></svg><span class="lbl">Sheet</span></button>
@@ -169,19 +171,23 @@
           <div class="greeting-sub" id="greetingSub">Ready to play? Your keys will show you the way.</div>
         </div>
         <div class="home-acts">
-          <button type="button" class="iconbtn home-support" data-support aria-label="Support Keylight" title="Support Keylight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.7a4.3 4.3 0 0 1 7.5 2.6c0 5.6-7.5 10.2-7.5 10.2Z"/></svg></button>
+          <!-- desktop-support:home:begin -->
+          <button type="button" class="iconbtn home-support" data-support aria-label="Donate to Keylight" title="Donate to Keylight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.7a4.3 4.3 0 0 1 7.5 2.6c0 5.6-7.5 10.2-7.5 10.2Z"/></svg><span>Donate</span></button>
+          <!-- desktop-support:home:end -->
           <button type="button" class="iconbtn home-ach" data-go="achievements" aria-label="Achievements" title="Achievements"><svg aria-hidden="true"><use href="#i-trophy"/></svg></button>
         </div>
       </div>
 
-      <div class="support-reminder hidden" id="supportReminder" role="region" aria-label="Support Keylight">
-        <p>Keylight is free and made by a small team. If it has helped you practise, you can support its development.</p>
+      <!-- desktop-support:reminder:begin -->
+      <div class="support-reminder hidden" id="supportReminder" role="region" aria-label="Donate to Keylight">
+        <p>If Keylight has helped you practise, a donation helps me test it on more keyboards.</p>
         <div class="support-reminder-acts">
-          <button class="primary" type="button" data-reminder="support">Support Keylight</button>
+          <button class="primary" type="button" data-reminder="support">Donate</button>
           <button class="ghost" type="button" data-reminder="later">Maybe later</button>
           <button class="ghost" type="button" data-reminder="never">Don't ask again</button>
         </div>
       </div>
+      <!-- desktop-support:reminder:end -->
 
       <div class="home-top">
       <div class="hero" id="continueCard">
@@ -581,11 +587,13 @@
             </div>
           </div>
         </div>
-        <div class="settings-card support-card">
-          <h3>Support Keylight</h3>
-          <p>Free and open source, with no account required. Optional contributions help fund development and device testing.</p>
-          <button class="ghost" data-support>Support options</button>
+        <!-- desktop-support:settings:begin -->
+        <div class="settings-card support-card" data-kw="donate donation support tip ko-fi kofi">
+          <h3>Donate to Keylight</h3>
+          <p>Keylight is free on Mac and Windows. Donations help me test it on more keyboards.</p>
+          <button class="ghost" data-support>Donate</button>
         </div>
+        <!-- desktop-support:settings:end -->
         <div class="settings-card hidden" id="setHelp">
           <h3 tabindex="-1">Help</h3>
           <div class="kl-group" id="setHelpRows">
@@ -1119,21 +1127,22 @@
     <form method="dialog"><button class="ghost">Close</button></form>
   </div>
 </dialog>
+<!-- desktop-support:dialog:begin -->
 <dialog id="supportDialog" class="support-dialog" aria-labelledby="supportTitle" aria-describedby="supportDescription">
   <div class="kl-dlg-head">
-    <h2 id="supportTitle">Keep Keylight growing</h2>
+    <h2 id="supportTitle">Donate to Keylight</h2>
     <form method="dialog"><button class="iconbtn" aria-label="Close" title="Close"><svg><use href="#i-close"/></svg></button></form>
   </div>
-  <p id="supportDescription">Keylight is free and open source. Every feature is available without paying, and the app works offline without an account.</p>
-  <p>Keylight is made by one person in spare time. Building it costs real money: the tools used to write and test it, and keyboards to add support for. If it has helped you, a tip on Ko-fi, once or monthly, keeps that going.</p>
-  <p>Keylight stays free on Mac, Windows and Android. The iPhone and iPad version will be a paid app on the App Store, which covers Apple's yearly developer fee.</p>
-  <p class="support-secondary">Ko-fi opens in your browser. Keylight does not collect payment details or check whether you have donated.</p>
+  <p id="supportDescription">I build Keylight in my spare time. Your donation helps me test it on more keyboards.</p>
+  <p>Every desktop feature is free. You can practise offline without an account.</p>
+  <p class="support-secondary">Give once or monthly on Ko-fi. It opens in your browser and handles the payment. Keylight never sees your payment details.</p>
   <p id="supportStorage" class="support-secondary" role="status"></p>
   <div class="support-actions">
     <form method="dialog"><button class="primary" autofocus>Continue for free</button></form>
-    <a href="https://ko-fi.com/scizers" target="_blank" rel="noopener noreferrer">Choose an amount on Ko-fi</a>
+    <a href="https://ko-fi.com/scizers" target="_blank" rel="noopener noreferrer">Donate on Ko-fi</a>
   </div>
 </dialog>
+<!-- desktop-support:dialog:end -->
 <dialog id="betaNotice" class="support-dialog" aria-labelledby="betaNoticeTitle" aria-describedby="betaNoticeText">
   <h2 id="betaNoticeTitle">Keylight beta</h2>
   <p id="betaNoticeText"></p>
@@ -1166,6 +1175,7 @@
         <div><dt><kbd>2</kbd></dt><dd>Practice mode (wait for you)</dd></div>
         <div><dt><kbd>3</kbd></dt><dd>Play mode</dd></div>
         <div><dt><kbd>Z</kbd> <kbd>X</kbd></dt><dd>Move the keys down or up an octave</dd></div>
+        <div><dt><kbd>L</kbd></dt><dd>Retry 8s repeats the last phrase. Choose Loop to stop.</dd></div>
         <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Seek 5 seconds, on the progress bar</dd></div>
         <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Choose in the note view menu</dd></div>
       </dl></section>
@@ -1203,7 +1213,9 @@
   </dl>
   <div class="kl-group about-actions-group">
     <button class="kl-row about-row hidden" id="aboutLicences" type="button"><span>Licences and acknowledgements</span><svg aria-hidden="true"><use href="#i-back"/></svg></button>
-    <button class="kl-row about-row" id="aboutSupport" type="button" data-support><span>Support Keylight</span><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+    <!-- desktop-support:about:begin -->
+    <button class="kl-row about-row" id="aboutSupport" type="button" data-support><span>Donate to Keylight</span><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+    <!-- desktop-support:about:end -->
     <button class="kl-row about-row" id="aboutShortcuts" type="button"><span>Keyboard shortcuts</span><svg aria-hidden="true"><use href="#i-back"/></svg></button>
   </div>
   <div class="support-actions">
@@ -1218,7 +1230,9 @@
   <div class="notices-body" id="noticesBody" tabindex="0" role="region" aria-label="Licence texts"><p class="notices-wait">Loading…</p></div>
   <div class="support-actions"><form method="dialog"><button class="primary">Done</button></form></div>
 </dialog>
+<!-- desktop-support:script:begin -->
 <script type="module" src="support.js"></script>
+<!-- desktop-support:script:end -->
 <script type="module" src="motion.js"></script>
 <script type="module" src="app.js"></script>
 </body>
