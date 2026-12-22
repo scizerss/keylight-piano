@@ -1,4 +1,4 @@
-import { IS_ANDROID, IS_IOS, IS_IOS_BETA, IOS_PAYWALL_ENABLED } from './platform.js'
+import { IS_ANDROID, IS_IOS, IS_IOS_BETA, IS_WEB, IOS_PAYWALL_ENABLED } from './platform.js'
 import { nativeRequest, onNativeEvent } from './android-midi.js'
 
 // Device-only fast paint. Backups include lumi.* settings, never this cache.
@@ -26,7 +26,7 @@ export function createEntitlement({
   iosPaywall = IOS_PAYWALL_ENABLED, beta = IS_IOS_BETA
 }) {
   const available = platform === 'ios' && iosPaywall && !beta
-  const included = platform === 'desktop' || (platform === 'android' && ANDROID_PREMIUM_BYPASS) || (platform === 'ios' && !available)
+  const included = platform === 'desktop' || platform === 'web' || (platform === 'android' && ANDROID_PREMIUM_BYPASS) || (platform === 'ios' && !available)
   const unavailable = platform === 'android' ? 'Subscriptions are not available yet.' : 'Purchases are unavailable.'
   const listeners = new Set()
   let current = INACTIVE
@@ -100,6 +100,6 @@ export function createEntitlement({
   }
 }
 
-export const entitlement = createEntitlement({ platform: IS_IOS ? 'ios' : IS_ANDROID ? 'android' : 'desktop' })
+export const entitlement = createEntitlement({ platform: IS_WEB ? 'web' : IS_IOS ? 'ios' : IS_ANDROID ? 'android' : 'desktop' })
 export const { premium, plan, status, onChange } = entitlement
 export const tvAllowed = premium

@@ -9,6 +9,7 @@
 // Files are saved without a dialog: the page downloads them from blob: URLs, and
 // main.js saves downloads named keylight-take-YYYYMMDD-HHMMSS.(mp4|webm|json) from
 // this page into Movies/Keylight (or LUMI_REC_DIR).
+import { IS_WEB } from './platform.js'
 import { recordingStream, latencyInfo } from './audio.js'
 
 // The first one this browser can record wins: H.264 + AAC in an mp4 plays everywhere
@@ -576,6 +577,7 @@ function download(blob, name) {
 // 'take:file' { stem, ext, state: 'completed' | 'failed', bytes, reason? }). Without that (a browser, the phone
 // apps, the self-test) a download is taken as saved once it is asked for, as it always was.
 const nativeTakes = () => {
+  if (IS_WEB) return null
   const n = typeof globalThis !== 'undefined' ? globalThis.keylightNative : null
   return n && n.takes && typeof n.takes.onFile === 'function' ? n.takes : null
 }

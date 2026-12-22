@@ -328,6 +328,7 @@ const SEND_GAP_MS = 25        // Bluetooth MIDI: don't burst
 export class BlocksLink {
   constructor(opts) {
     this.send = opts.send
+    this.temporaryOnly = opts.temporaryOnly === true
     this.store = opts.store || { get: () => null, set: () => {} }
     this.log = opts.log || (() => {})
     this.onChange = opts.onChange || (() => {})
@@ -410,6 +411,7 @@ export class BlocksLink {
     this.enqueue({ bytes: configRequest(index, items) })
   }
   queuedWrite(serial, item, value) {
+    if (this.temporaryOnly) return
     if (serial) this.enqueue({ serial, item, value })
   }
   enqueue(message) {
@@ -418,6 +420,7 @@ export class BlocksLink {
   }
   sendQueued(message) {
     if (message.bytes) { this.out(message.bytes); return }
+    if (this.temporaryOnly) return
     const index = this.info?.blocks.find((b) => b.serial === message.serial)?.index
     if (index != null) this.out(configSet(index, message.item, message.value))
   }
@@ -576,6 +579,7 @@ export class BlocksLink {
   // what the button would have done: the master's octave, which the firmware passes to the row.
   // Measured on a LUMI Keys Block, firmware 1.3.4, 2026-11-29. Returns whether it moved.
   stepOctave(delta) {
+    if (this.temporaryOnly) return false
     const master = this.info?.blocks.find((b) => b.index === this.info.master)
     if (!master?.serial || this.octave == null) return false
     this.octaveMoved = true
@@ -595,6 +599,7 @@ export class BlocksLink {
   /* ----- dark mode ----- */
 
   setDark(want) {
+    if (this.temporaryOnly) return
     if (want === this.wantDark) return
     this.wantDark = want
     if (want) this.darken()
@@ -608,6 +613,7 @@ export class BlocksLink {
 
   // Reads READ_ITEMS from these blocks, then checkRead() decides. why: 'dark' | 'repair'
   read(todo, why) {
+    if (this.temporaryOnly) return
     this.cancelRead()
     if (!todo.length || this.configDrain != null) return
     this.reading = { blocks: todo, why, tried: 0 }
@@ -695,6 +701,7 @@ export class BlocksLink {
   // Octave and transpose to 0 while Keylight runs, once per block row, on the master (the
   // firmware passes it to the row). Not again after you press the octave buttons.
   holdOctave() {
+    if (this.temporaryOnly) return
     const master = this.info.blocks.find((b) => b.index === this.info.master)
     const d = this.dark.get(master?.serial)
     if (!d) return
@@ -737,6 +744,7 @@ export class BlocksLink {
   // Bluetooth drop, the page closing, or another program on the keyboard (blocksd's ignores colour
   // writes) must not lose them.
   putBack({ serial, index }, saved, written, current = {}) {
+    if (this.temporaryOnly) return
     const writes = restoreWrites(saved, written, current)
     for (const [item, value] of writes) this.queuedWrite(serial, item, value)
     this.store.set(serial, { values: saved, written, dirty: true, at: Date.now() })
@@ -761,6 +769,7 @@ export class BlocksLink {
   // A past session (a crash, the page closed before the check) left a journal for a block that is
   // here, and Keylight won't darken it now: read it, and put it back if it still shows Keylight's values.
   repairLeftovers() {
+    if (this.temporaryOnly) return
     if (!this.info || this.wantDark) return
     this.read(this.info.blocks.filter((b) => this.store.get(b.serial)?.dirty), 'repair')
   }

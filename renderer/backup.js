@@ -199,7 +199,7 @@ export function downloadBackup({ blob, name }) { downloadFile(blob, name) }
 // Past it the recordings stay out and the notice says so. The desktop has no limit.
 export const manualBackupMaxBytes = ({ IS_IOS = false, IS_ANDROID = false } = {}) => (IS_IOS || IS_ANDROID ? SHARE_LIMIT_BYTES : Infinity)
 
-export function mountBackupControls(container, { listSongs, saveSongs, storage, notice, onRestored, choose = chooseRestore }) {
+export function mountBackupControls(container, { listSongs, saveSongs, storage, notice, onRestored, choose = chooseRestore, temporary = false, webSafe = false, beforeApply, onApplying }) {
   const make = (text) => Object.assign(document.createElement('button'), { type: 'button', className: 'ghost', textContent: text })
   const backup = make('Back up songs and progress')
   const restore = make('Restore a backup')
@@ -209,6 +209,7 @@ export function mountBackupControls(container, { listSongs, saveSongs, storage, 
   warning.setAttribute('role', 'status')
   const warningText = document.createElement('p')
   const backupNow = make('Back up now')
+  const progressOnly = webSafe ? make('Back up settings and progress only') : null
   warning.append(warningText, backupNow)
   const showIssue = () => {
     const issue = readAutoBackupIssue(storage)
@@ -216,7 +217,7 @@ export function mountBackupControls(container, { listSongs, saveSongs, storage, 
     warningText.textContent = issue ? autoBackupIssueText(issue) : ''
   }
   let busy = false
-  const buttons = [backup, restore, backupNow]
+  const buttons = [backup, restore, backupNow,...(progressOnly?[progressOnly]:[])]
   const run = async (action, origin = restore) => {
     if (busy) return
     busy = true
@@ -226,7 +227,7 @@ export function mountBackupControls(container, { listSongs, saveSongs, storage, 
       notice(error instanceof BackupError ? error.message : 'That did not work: ' + error.message)
     } finally {
       busy = false
-      for (const b of buttons) b.disabled = false
+      for (const b of buttons) b.disabled = temporary && b === restore
       // a dialog that closed while these were disabled could not hand focus back: Restore takes it
       if (typeof document !== 'undefined' && (!document.activeElement || document.activeElement === document.body) && origin.isConnected && !origin.hidden) origin.focus()
     }
@@ -234,26 +235,35 @@ export function mountBackupControls(container, { listSongs, saveSongs, storage, 
   const manual = (event) => run(async () => {
     // the phone apps hand on at most SHARE_LIMIT_BYTES: past that the recordings stay out, and the notice says so
     const platform = await import('./platform.js')     // read when used: the page's platform, not at load (the unit tests have no page)
-    const result = await createBackup({ songs: await listSongs(), storage, maxBytes: manualBackupMaxBytes(platform) })
+    const result = await createBackup({ songs: await listSongs(), storage, maxBytes: manualBackupMaxBytes(platform), webSafe })
     downloadBackup(result)
-    notice(`Backup download requested: ${songsText(result.songs)} with your settings and progress` +
+    notice(`Backup download requested: ${songsText(result.songs)} with your ${temporary?'temporary session':'saved'} settings and progress` +
       (result.skipped.length ? `. Left out: ${result.skipped.map((song) => `${song.title} (${song.reason})`).join('; ')}` : '') +
       (result.notice ? `. ${result.notice}` : ''))
   }, event && buttons.includes(event.currentTarget) ? event.currentTarget : backup)
   backup.onclick = manual
   backupNow.onclick = manual
-  restore.onclick = () => input.click()
+  if(progressOnly)progressOnly.onclick=()=>run(async()=>{
+    const result=await createBackup({songs:[],storage,webSafe:true})
+    downloadBackup(result)
+    notice('Settings and progress backup download requested. No songs or recordings are included.'+
+      (result.skipped.length?' Left out: '+result.skipped.map(v=>v.title+' ('+v.reason+')').join('; '):''))
+  },progressOnly)
+  restore.disabled = temporary
+  if(temporary)restore.title='Restore requires the saved-data tab. Export this temporary session first.'
+  restore.onclick = () => {if(!temporary)input.click()}
   input.onchange = () => run(async () => {
     const file = input.files && input.files[0]
     input.value = ''
-    if (!file) return
-    const result = await restoreBackup(file, { saveSongs, listSongs, storage, choose })
+    if (!file || temporary) return
+    const result = await restoreBackup(file, { saveSongs, listSongs, storage, choose, webSafe, beforeApply, onApplying })
     if (result.restored) {
       notice(result.songs ? `Restored ${songsText(result.songs)} and your settings and progress` : 'Restored your settings and progress')
       onRestored(result)
     }
   })
   container.append(warning, backup, restore, input)
+  if(progressOnly)container.append(progressOnly)
   showIssue()
   if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') showIssue() })
   return { backup, restore, backupNow, warning, showIssue }

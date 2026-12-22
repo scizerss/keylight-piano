@@ -202,7 +202,7 @@ function sheetHarness({ ios = true, requests = {} } = {}) {
   const log = { requests: [], windowKeydown: null, native: null, opened: 0, imported: [], acks: [] }
   const messages = vm.runInNewContext('(' + source.match(/export const recordingMessages = (\{[\s\S]*?\n\})/)[1] + ')')
   const context = vm.createContext({
-    $: element, IS_IOS: ios, canMakeCovers: () => ios, recordingMessages: messages, recordingTime: (n) => String(n),
+    $: element, IS_IOS: ios, IS_WEB: false, canMakeCovers: () => ios, recordingMessages: messages, recordingTime: (n) => String(n),
     muteForMicrophone() {}, stopAll() {}, tvLink: { isConnected: () => false }, player: null, jamUi: null,
     showImportSheet() { log.opened++ }, closeImportSheet() {}, startBrowserRecording: async () => ({ status: 'unsupported' }),
     androidRequest: async (op, args) => { log.requests.push([op, args]); return typeof requests[op] === 'function' ? requests[op](args) : requests[op] },

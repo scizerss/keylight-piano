@@ -1,3 +1,4 @@
+import { createNoteOwners, isTypingTarget } from '../web/lifecycle.js'
 // The four course exercises that are not a toolbox run, a piece or a quiz card: echo, rhythm, ear
 // and sight. This file is the showing and the timing; what is right or wrong lives in
 // exercise-logic.js (pure, tested under node). app.js hands in `deps` (sound, the shared note
@@ -85,6 +86,7 @@ export function mountExercise(root, { item, deps, host }) {
   const timers = new Set()
   let raf = 0
   let unlisten = []
+  let releasePadInput = () => {}
   let run = null                      // the running exercise's handlers: { input(pitch, t), key(e), stop() }
   let tries = 0                       // how many times this item has been started (seeds the questions)
   let lastResult = null
@@ -165,53 +167,36 @@ export function mountExercise(root, { item, deps, host }) {
       pad.parentElement.append(q('[data-ex="acts"]'), pad)
     }
     showNotes(targets)
-    const held = new Map()
+    const input = createNoteOwners((p) => { setKey(p, 'down', true); pressKey(p) }, (p) => { setKey(p, 'down', false); releaseKey(p) })
+    releasePadInput = () => input.clear()
     const down = (e) => {
       const k = e.target.closest && e.target.closest('.ex-key')
       if (!k || e.button > 0) return
       e.preventDefault()
       const p = Number(k.dataset.p)
       try { k.setPointerCapture(e.pointerId) } catch { /* not needed */ }
-      held.set(e.pointerId, p)
-      k.classList.add('down')
-      pressKey(p)
+      input.press('pointer:' + e.pointerId, p)
     }
-    const up = (e) => {
-      const p = held.get(e.pointerId)
-      if (p === undefined) return
-      held.delete(e.pointerId)
-      setKey(p, 'down', false)
-      releaseKey(p)
-    }
+    const up = (e) => input.release('pointer:' + e.pointerId)
     pad.addEventListener('pointerdown', down)
-    pad.addEventListener('pointerup', up)
-    pad.addEventListener('pointercancel', up)
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(event, up)
     const base = range[0]
-    const typed = new Map()
     on(document, 'keydown', (e) => {
-      if (blocked()) return
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !(e.code in KEY_SEMIS)) return
-      if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return
+      if (blocked() || e.defaultPrevented || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !Object.hasOwn(KEY_SEMIS, e.code) || isTypingTarget(e.target)) return
       const p = base + KEY_SEMIS[e.code]
       if (p > range[1]) return
       e.preventDefault()
-      typed.set(e.code, p)
-      setKey(p, 'down', true)
-      pressKey(p)
+      input.press('key:' + e.code, p)
     })
-    on(document, 'keyup', (e) => {
-      const p = typed.get(e.code)
-      if (p === undefined) return
-      typed.delete(e.code)
-      setKey(p, 'down', false)
-      releaseKey(p)
-    })
+    on(document, 'keyup', (e) => input.release('key:' + e.code))
+    if (root.ownerDocument?.defaultView) on(root.ownerDocument.defaultView, 'blur', releasePadInput)
+    on(document, 'visibilitychange', () => { if (document.hidden) releasePadInput() })
   }
 
   /* ----- the result card every exercise ends with ----- */
   function finish({ accuracy, stars, seconds, lines = [], headline }) {
     // the run is over: no pending callback may fire, nothing may keep sounding
-    token++; clearTimers(); stopSound(); releaseAll()
+    token++; clearTimers(); stopSound(); releasePadInput(); releaseAll()
     const result = host.record({ accuracy, stars, seconds })
     lastResult = { accuracy, stars, ...result }
     const next = host.next(result.passed)
@@ -708,7 +693,7 @@ export function mountExercise(root, { item, deps, host }) {
     for (const f of unlisten) f()
     unlisten = []
     for (const id of rawTimers) clearTimeout(id)
-    rawTimers.clear(); releaseAll()
+    rawTimers.clear(); releasePadInput(); releaseAll()
     tries++
     run = null
     if (type === 'echo') startEcho()
@@ -726,6 +711,7 @@ export function mountExercise(root, { item, deps, host }) {
     get run() { return run },
     get result() { return lastResult },
     restart: start,
+    releaseInput() { releasePadInput(); releaseAll(); stopSound() },
     destroy() {
       if (!alive) return
       alive = false; token++
@@ -733,7 +719,7 @@ export function mountExercise(root, { item, deps, host }) {
       for (const f of unlisten) f()
       unlisten = []
       for (const id of rawTimers) clearTimeout(id)
-      rawTimers.clear(); releaseAll()
+      rawTimers.clear(); releasePadInput(); releaseAll()
     }
   }
   start()

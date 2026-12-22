@@ -163,3 +163,14 @@ dialog.restore-dialog .support-actions button { width: 100%; flex: none; justify
   color-scheme: dark; font: inherit; color: inherit; background: rgba(255, 255, 255, .08);
   border: 1px solid rgba(255, 255, 255, .15); border-radius: 10px; padding: 6px 8px;
 }
+
+html.web #webStorageBanner:not(.hidden) {
+  margin: 0; padding: 8px 16px; flex-shrink: 0;
+  background: var(--surface, #262226); color: var(--text, #fff);
+  border-bottom: 1px solid currentColor; text-align: center;
+}
+html.web #webStorageDetails { margin-block: 8px; }
+
+#webOffline .setting-row { gap: 8px; flex-wrap: wrap; }
+.web-offline-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#webOffline progress { width: min(100%, 18rem); margin-inline-end: 8px; }

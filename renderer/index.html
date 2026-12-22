@@ -128,6 +128,7 @@
     </div>
 
     <div class="top-actions">
+      <button id="webSound" class="mini-btn hidden" type="button">Enable sound</button>
       <span id="tvChip" class="tv-chip play-only hidden" title="Showing on an Apple TV">TV</span>
       <button id="tvUnlock" class="mini-btn hidden" type="button">Unlock TV mode</button>
       <span id="kbStatus" class="kb-chip not-play"><svg class="kb-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keys"/><use class="ios-symbol" href="#i-keys-ios"/></svg><i class="dot"></i><span id="kbStatusText">Keyboard</span></span>
@@ -162,6 +163,7 @@
     </div>
   </header>
 
+  <p id="webStorageBanner" class="cam-help hidden" role="status"></p>
   <main id="screen">
     <!-- ================= HOME ================= -->
     <section id="screen-home" class="screen">
@@ -425,8 +427,26 @@
           <h3 tabindex="-1">Your keyboard</h3>
           <div class="kl-group">
             <div class="setting-row" id="kbChoiceRow" data-kw="keyboard choose piano lumi roli midi on-screen"><span>Keyboard</span><span><span id="kbChoiceValue">Not chosen yet</span><button class="mini-btn" id="kbChoose" type="button">Change</button></span></div>
+            <div id="webMidiConnectRow" class="setting-row hidden"><span>Browser MIDI</span><button class="mini-btn" id="webMidiConnect" type="button">Connect MIDI</button></div>
+            <div id="webBluetoothControls" class="hidden">
+              <p class="cam-help" id="webBluetoothHelp">Pair your keyboard through your operating system first, then choose Connect MIDI.</p>
+              <div class="setting-row" id="webBluetoothActions">
+                <button class="mini-btn" id="webBluetoothPair" type="button">Pair Bluetooth MIDI</button>
+                <button class="mini-btn hidden" id="webBluetoothReconnect" type="button">Reconnect last device</button>
+              </div>
+              <label class="setting hidden" id="webBluetoothOutputRow">Allow MIDI sent back to this device <input id="webBluetoothOutput" type="checkbox"></label>
+            </div>
             <label class="setting" title="The MIDI input Keylight listens to. Automatic looks for your keyboard by name">Connected to <select id="kbPort"></select></label>
+            <label class="setting hidden" id="webMidiChannelRow">MIDI input channel <select id="webMidiChannel"></select></label>
             <label class="setting" title="Setup also works this out when you press the two end keys">Number of keys <select id="kbKeys"><option value="0">Automatic</option><option value="24">24 keys</option><option value="48">48 keys</option><option value="49">49 keys</option></select></label>
+            <div id="webLightsControls" class="hidden">
+              <label class="setting">Hardware light protocol <select id="webLightsMode"></select></label>
+              <label class="setting">Light output <select id="webLightsOutput"></select></label>
+              <p class="cam-help" id="webLightsHint">Choose a dedicated lighting output. Generic MIDI notes may make an instrument sound.</p>
+              <div class="setting-row"><button class="mini-btn" id="webLightsEnable" type="button">Enable lights</button><button class="mini-btn" id="webLightsTest" type="button" disabled>Test lights</button></div>
+              <label class="setting" id="webLightsBrightnessRow">RGB brightness <input type="range" id="webLightsBrightness" min="10" max="100" value="80"></label>
+              <p class="cam-help" id="webLightsStatus" role="status">Hardware lights off.</p>
+            </div>
             <p class="cam-help" id="kbAutoHint">Automatic reads the size from the keyboard you plug in.</p>
             <p class="cam-help hidden" id="kbHelp" role="status"></p>
             <div class="setting-row hidden" id="kbRetryRow"><span role="status" id="kbRetryMessage"></span><button class="mini-btn" type="button" id="kbRetry">Retry</button></div>
@@ -440,6 +460,17 @@
             <div class="setting-row" data-kw="setup check sound keys lights again"><span>Check sound, keys and lights</span><button class="mini-btn" id="runSetup">Run setup again</button></div>
             <div class="kb-affiliate compact" id="setPartyKeys" data-partykeys data-kw="need keyboard buy partykeys discount affiliate"><b class="kb-aff-title">Need a keyboard?</b><p class="kb-aff-body">PartyKeys makes a 36-key keyboard with lights in every key. It works with Keylight over USB or Bluetooth, and light support is in the works.</p><p class="kb-aff-offer" data-partykeys-offer>Code MMDMAGDY takes 10% off at checkout.</p><div class="kb-aff-action"><button type="button" class="mini-btn" data-partykeys-open>See PartyKeys</button><p class="kb-aff-note">Affiliate link: Keylight's developer earns a small commission. PartyKeys sent a keyboard so Keylight can support it.</p></div></div>
           </div>
+        </div>
+        <div class="settings-card hidden" id="webCapabilities">
+          <h3 tabindex="-1">Browser capabilities</h3>
+          <p class="cam-help">Play with your screen or computer keys A W S E D F T G Y H U J K O L P ;. Z and X shift octaves in the player.</p>
+          <button id="webFullscreen" class="ghost hidden" type="button">Full screen</button>
+          <div class="setting-row"><span>Host</span><span id="webHost"></span></div>
+          <p class="cam-help" id="webMidi"></p>
+          <div class="setting-row"><span>Audio</span><span id="webAudio"></span></div>
+          <div class="setting-row"><span>Camera</span><span id="webCamera"></span></div>
+          <div class="setting-row"><span>Microphone</span><span id="webMicrophone"></span></div>
+          <p class="cam-help">Native lighting helpers and direct USB diagnostics require the installed app.</p>
         </div>
         <div class="settings-card" id="setSound">
           <h3 tabindex="-1">Sound</h3>
@@ -577,6 +608,10 @@
           <div class="kl-group">
             <p id="settingsStorageNotice" class="cam-help hidden" role="status"></p>
             <div class="setting-row"><span>Played today</span><span id="playedToday">0 min</span></div>
+            <div id="webStorageDetails" class="hidden">
+              <p id="webStorageStatus" class="cam-help" role="status"></p>
+              <button class="ghost" id="webStoragePersist" type="button">Request persistent storage</button>
+            </div>
             <div id="backupControls" class="backup-controls"></div>
             <div class="danger-zone" role="group" aria-labelledby="dangerTitle">
               <p id="dangerTitle">Start over</p>
@@ -594,6 +629,15 @@
           <button class="ghost" data-support>Donate</button>
         </div>
         <!-- desktop-support:settings:end -->
+        <section class="settings-card hidden" id="webOffline" aria-labelledby="webOfflineTitle">
+          <h3 id="webOfflineTitle" tabindex="-1">Offline use</h3>
+          <p id="webOfflineStatus" class="cam-help" role="status"></p>
+          <p id="webOfflineUpdate" class="cam-help hidden" role="status"></p>
+          <button id="webOfflineInstall" class="ghost hidden" type="button">Install app</button>
+          <button id="webOfflineRetry" class="ghost hidden" type="button">Retry offline setup</button>
+          <div id="webOfflinePacks"></div>
+          <p class="cam-help">Optional downloads prepare model files for features as they become available. Music2MIDI requires separate weights.</p>
+        </section>
         <div class="settings-card hidden" id="setHelp">
           <h3 tabindex="-1">Help</h3>
           <div class="kl-group" id="setHelpRows">

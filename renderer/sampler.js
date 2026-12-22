@@ -17,9 +17,15 @@ export function loadPiano(ctx) {
   banks.set(ctx, bank)
   // Native fetch is intentional: bundled same-origin files, bounded timeout, no dependencies.
   bank.promise = Promise.all(PIANO_SAMPLES.map(async ({ pitch, url }) => {
-    const response = await fetch(url, { signal: AbortSignal.timeout(15000) })
-    if (!response.ok) throw new PianoSampleError(url.href, `HTTP ${response.status}`)
-    const buffer = await ctx.decodeAudioData(await response.arrayBuffer())
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 15000)
+    let bytes
+    try {
+      const response = await fetch(url, { signal: controller.signal })
+      if (!response.ok) throw new PianoSampleError(url.href, `HTTP ${response.status}`)
+      bytes = await response.arrayBuffer()
+    } finally { clearTimeout(timer) }
+    const buffer = await ctx.decodeAudioData(bytes)
     let peak = 0
     for (let c = 0; c < buffer.numberOfChannels; c++) {
       for (const value of buffer.getChannelData(c)) peak = Math.max(peak, Math.abs(value))

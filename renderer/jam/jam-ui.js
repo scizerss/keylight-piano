@@ -257,7 +257,7 @@ export function mountJam(root, deps) {
     if (!alive || clock.running) return
     try { if (audio.initAudio) audio.initAudio() } catch (_e) { /* reported at mount */ }
     const c = audio.audioContext && audio.audioContext()
-    if (c && c.state === 'suspended' && c.resume) { try { c.resume() } catch (_e) { /* needs a gesture */ } }
+    if (c && c.state === 'suspended' && c.resume) { try { Promise.resolve(c.resume()).catch(() => {}) } catch (_e) { /* needs a gesture */ } }
     const st = session.get()
     lastBarIdx = -1
     clock.setBpm(st.bpm)
@@ -624,24 +624,29 @@ export function mountJam(root, deps) {
       if (e.button > 0) return
       e.preventDefault()
       try { el.setPointerCapture(e.pointerId) } catch (_e) { /* not needed */ }
+      const wasDown = pointers.size > 0 || typed
       pointers.add(e.pointerId)
-      if (pointers.size === 1) down()
+      if (!wasDown) down()
     })
-    const lift = (e) => { if (pointers.delete(e.pointerId) && pointers.size === 0) up() }
+    const lift = (e) => { if (pointers.delete(e.pointerId) && pointers.size === 0 && !typed) up() }
     listen(el, 'pointerup', lift)
     listen(el, 'pointercancel', lift)
+    listen(el, 'lostpointercapture', lift)
     listen(el, 'contextmenu', (e) => e.preventDefault())
     listen(el, 'keydown', (e) => {
       if ((e.key !== 'Enter' && e.key !== ' ') || e.repeat) return
       e.preventDefault()
-      if (!typed) { typed = true; down() }
+      if (!typed) { typed = true; if (!pointers.size) down() }
     })
     listen(el, 'keyup', (e) => {
       if ((e.key !== 'Enter' && e.key !== ' ') || !typed) return
       typed = false
-      up()
+      if (!pointers.size) up()
     })
-    listen(el, 'blur', () => { if (typed) { typed = false; up() } })
+    listen(el, 'blur', () => { if (typed) { typed = false; if (!pointers.size) up() } })
+    const clear = () => { const active = typed || pointers.size; typed = false; pointers.clear(); if (active) up() }
+    if (doc.defaultView) listen(doc.defaultView, 'blur', clear)
+    listen(doc, 'visibilitychange', () => { if (doc.hidden) clear() })
     listen(el, 'click', (e) => e.preventDefault())
   }
 
@@ -964,6 +969,8 @@ export function mountJam(root, deps) {
 
   const api = {
     destroy,
+    pauseForBackground() { stop(); releaseAllLive() },
+    keyBase: () => keyLo,
     releaseNotes: releaseAllLive,   // let go of every key still sounding (setup opens over a held note)
     noteOn: (pitch, vel = 100, channel = 0) => startNote(session.get().prefs.track, pitch, vel, channel),
     noteOff: (pitch, lift = 64, channel = 0) => endNote(pitch, lift, channel),

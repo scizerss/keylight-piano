@@ -1,6 +1,11 @@
+import { safeStoredTree } from './storage-validation.js'
+import { webRestoreApplying } from './backup-format.js'
+import { mountOfflineControls } from './web/offline.js'
+import { createWebStorage, setRuntimeStorage, storageInfo } from './web/storage.js'
+import { createAudioUnlock, createNoteOwners, noteOffset, isTypingTarget } from './web/lifecycle.js'
 import { COLORS, NOTE_VIEWS, NOTE_LABELS } from './theme.js'
 import { copyText, openExternal, openExternalAsync, usbProbe } from './host-tools.js'
-import { IS_WIN, IS_ANDROID, IS_IOS, STUDIO, STUDIO_FONT, IS_IOS_BETA, SHOT_MODE, IS_NATIVE_HOST, TOUCH, THIS_COMPUTER, TAKES_FOLDER } from './platform.js'
+import { IS_WIN, IS_ANDROID, IS_IOS, STUDIO, STUDIO_FONT, IS_IOS_BETA, SHOT_MODE, IS_NATIVE_HOST, IS_WEB, IS_ELECTRON, PLATFORM_LABEL, CAPABILITIES, WEB_MIDI_STATUS, platformQuery, TOUCH, THIS_COMPUTER, TAKES_FOLDER } from './platform.js'
 import { enterPlayer, leavePlayer } from './ios-orientation.js'
 import { mountIncomingFile, serializeSongImports } from './incoming-file.js'
 import { generatePianoCover } from './piano-cover-import.js'
@@ -22,6 +27,8 @@ import { mountGuided } from './guided.js'
 import { afterSave, discard, barVisible } from './take-unsaved.js'
 import { classifyRun, contextOf, recordContext, legacyFloor, bestInfo, bestChip, bestLead, bestCaption, removedSongKeys } from './practice-bests.js'
 import { mountInstrumentControls } from './instrument-controls.js'
+import { WEB_LIGHT_MODES, allowedLightPort, createWebRoliLights, createWebGenericLights } from './web/lights.js'
+import { createWebMidi, midiMetadata } from './web/midi.js'
 import { mountPerformanceControls } from './performance-controls.js'
 import { mountCameraCoach } from './camera-coach.js'
 import { mountAirwaveSource } from './airwave-source.js'
@@ -60,7 +67,7 @@ import {
 } from './audio.js'
 import {
   importFile, saveImported as dbSaveSong, saveImportedBatch as dbSaveSongs, listImported as dbListSongs,
-  getImported as dbGetSong, deleteImported as dbDeleteSong, isAudioFile, isLyricsFile, parseLrc, isSafeCover, rearrangeCover, coverScoreFile, decodeFileAudio
+  getImported as dbGetSong, deleteImported as dbDeleteSong, probeSongStorage, configureWebSongStorage, isAudioFile, isLyricsFile, parseLrc, isSafeCover, rearrangeCover, coverScoreFile, decodeFileAudio
 } from './importer.js'
 import {
   clearLights, noteBursts,
@@ -99,6 +106,13 @@ import { playResults, mountResultsRail } from './results-motion.js'
 import { dot, starSlots, starsShown } from './studio-copy.js'
 import { isProgressKey } from './progress-keys.js'
 import { ACTIVITIES, STATS_KEY, parseStats, recordResult, recordUse, railPicks, suggestLevel, HARDER_AT } from './practice/registry.js'
+
+// Acquire the browser writer lease before loading cached settings or starting
+// any app-level writes. Native hosts retain their original Storage and DB.
+const webStorage = IS_WEB ? await createWebStorage({probeSongs:probeSongStorage}) : null
+if(webStorage){setRuntimeStorage(webStorage);configureWebSongStorage(webStorage)}
+const localStorage = webStorage?.storage ?? (()=>{try{return globalThis.localStorage}catch(error){return new Proxy({}, {get(){throw error},ownKeys(){throw error}})}})()
+const pendingWebSongWrites=new Set()
 
 /* ============================== state ============================== */
 const $ = (id) => document.getElementById(id)
@@ -199,6 +213,7 @@ const store = {
     try {
       const v = localStorage.getItem(k)
       const result = v == null ? d : JSON.parse(v)
+      if(typeof webStorage!=='undefined'&&webStorage&&v!=null&&!safeStoredTree(result))throw new Error('Invalid stored JSON')
       if (settingReadFailures.delete(k) && !settingReadFailures.size) showSettingsStorageError('')
       return result
     } catch (error) {
@@ -209,16 +224,19 @@ const store = {
     }
   },
   set(k, v) {
+    if(typeof webStorage!=='undefined'&&webStorage&&webRestoreApplying())return
     if (settingReadFailures.has(k)) return
     try {
       localStorage.setItem(k, JSON.stringify(v))
     } catch (error) {
       recordDiagnosticFailure('Storage', 'Save settings or progress', error)
       showSettingsStorageError(SETTINGS_WRITE_ERROR)
+      if(typeof webStorage!=='undefined'&&webStorage) showWebStorageFailure('Settings or progress could not be saved. Existing saved data was not overwritten. Export a backup and free storage or retry.')
     }
   },
   // a cleared key is removed, never stored as "null"
   remove(k) {
+    if(typeof webStorage!=='undefined'&&webStorage&&webRestoreApplying())return
     try { localStorage.removeItem(k) } catch (error) { recordDiagnosticFailure('Storage', 'Save settings or progress', error) }
   }
 }
@@ -226,8 +244,8 @@ const settings = Object.assign({}, DEFAULTS, store.get('lumi.settings', {}))
 // Piano covers: the iPhone/iPad app makes them with Core ML, Mac and Windows with the Music2MIDI ONNX model in a worker
 // (renderer/piano-cover-desktop.js). Android keeps Basic Pitch. A cover that is already saved is re-arranged on every platform
 // but Android, wherever it was made.
-const HAS_COVERS = !IS_ANDROID
-const desktopCover = IS_NATIVE_HOST ? null : createDesktopCoverBridge({
+const HAS_COVERS = !IS_ANDROID && !IS_WEB
+const desktopCover = IS_NATIVE_HOST || IS_WEB ? null : createDesktopCoverBridge({
   createWorker: () => new Worker(new URL('./piano-cover-worker.js', import.meta.url), { type: 'module' }),
   decode: (file, signal) => decodeToMono16k(file, signal, decodeFileAudio),
   threads: Math.min(4, navigator.hardwareConcurrency || 2), batch: 8
@@ -275,6 +293,7 @@ const tvDiagnostics = { scene: { message: 'TV scene: no external display scene r
 let tvPreviewTimers = []  // the pending flash and end of a delay preview, so a stop can cancel them
 
 let screen = 'home'
+let refreshOfflineStatus
 let player = null
 let song = null
 let playerHud = null          // player-hud.js: auto-hide, More sheet, scrubbing, section ticks
@@ -284,10 +303,10 @@ let lastPlayerAnnouncement = -Infinity
 let announcedWaitNotes = null
 let hudTickSong = null
 let daemon = null
-let daemonState = 'checking'
+let daemonState = IS_WEB ? 'unavailable' : 'checking'
 // The opt-in supervised light service reports its state at load and via watchDaemonService.
-const BUNDLED_DAEMON = bundledDaemon()
-const EXPECT_DAEMON = BUNDLED_DAEMON || new URLSearchParams(location.search).get('daemonExpected') === '1'
+const BUNDLED_DAEMON = !IS_WEB && bundledDaemon()
+const EXPECT_DAEMON = BUNDLED_DAEMON || platformQuery().get('daemonExpected') === '1'
 const OLD_DAEMON_MESSAGE = 'An old light service (blocksd) holds the keyboard. Quit it or update to version 0.8 or newer.'
 let svcState = daemonStart()
 let svcReason = ''
@@ -297,6 +316,7 @@ let deviceSupport = null   // the 'Support my device' wizard (device-support.js)
 let kbWasOn = false      // the keyboard chip's last state: a new connection plays the key-light sweep (Home)
 let homeLight = null     // the Home hero's key-light rail (home-light.js) (the desktop window rests it on a lit chord)
 let midi = null, midiInput = null, midiOutput = null
+let webMidi = null, webLighting = null, webLightMode = '', webLightState = 'off', webLightMessage = 'Hardware lights off.'
 let midiLightPortNow = null         // the output the generic MIDI key lights use right now (see <midi-lights>)
 let midiInput2 = null, midiOutput2 = null    // the second keyboard, on its own USB cable
 // Joined blocks on two Bluetooth links (two LUMI Keys snapped together, each block connected): each link carries only its own
@@ -534,7 +554,7 @@ function initHeaderCollapse() {
 }
 
 function boot() {
-  const q = new URLSearchParams(location.search)
+  const q = platformQuery()
   if (IS_WIN || IS_NATIVE_HOST) applyWindowsPage()
   document.documentElement.classList.toggle('touch', TOUCH)
   initHeaderCollapse()
@@ -560,6 +580,29 @@ function boot() {
       const mission = document.querySelector('.about-mission')
       if (mission) mission.textContent = mission.textContent.replace(/^Free, open-source piano/, 'Piano')
     }
+  }
+  if (IS_WEB) {
+    document.documentElement.classList.add('web')
+    settings.fingerSource = 'camera'
+    settings.kbChoice = 'screen'
+    settings.kbPort = ''
+    settings.recordTakes = false
+    $('impRecord').hidden = true
+    $('recordTakesNote').textContent = 'Browser exports use ' + TAKES_FOLDER + '.'
+    $('kbAutoHint').textContent = 'Choose the number of on-screen keys.'
+    $('setDevice').querySelector('p').textContent = 'Review browser MIDI availability and visible port metadata. USB descriptors are not accessible here.'
+    $('webCapabilities').classList.remove('hidden')
+    if(webStorage.temporary){$('webStorageBanner').classList.remove('hidden');$('webStorageBanner').textContent=webStorage.reason+' Temporary session: songs and progress are not saved after closing. Export a backup from Settings before leaving.'}
+    $('webHost').textContent = PLATFORM_LABEL
+    $('webMidi').textContent = WEB_MIDI_STATUS
+    $('webMidiConnectRow').classList.remove('hidden')
+    $('webMidiChannelRow').classList.remove('hidden')
+    $('webLightsControls').classList.remove('hidden')
+    webMidi = createWebMidi({ secure: CAPABILITIES.secure, visible: () => !document.hidden, bluetoothAllowed: CAPABILITIES.webBluetoothEnabled, change: syncWebMidi, allowInput: webInputAllowed, allowOutput: webOutputAllowed })
+    $('webCamera').textContent = 'Not enabled in this preview (' + CAPABILITIES.camera + ').'
+    $('webMicrophone').textContent = 'Not enabled in this preview (' + CAPABILITIES.microphone + ').'
+    $('webAudio').textContent = CAPABILITIES.audio ? 'Web Audio available; interaction may be required.' : 'Web Audio API unavailable.'
+    for (const el of document.querySelectorAll('#airCard, #setExperimental, #setCamera, #btnCamera, #settingsJump [data-jump="setCamera"], #settingsJump [data-jump="setExperimental"], #airwaveNote, #gestureRow, #gestureStatus, #recordTakesRow, #obInstall, #setPartyKeys')) el.classList.add('hidden')
   }
   wireUI()
   if (typeof ResizeObserver === 'function') {
@@ -594,18 +637,19 @@ function boot() {
   }
   if (!setup.open && !skipOb && store.get('lumi.onboarded', false)) void showBetaNotice()
   // open the audio output now, so the first key you press doesn't wait for it
-  initAudio()
+  if (!IS_WEB) initAudio()
   // instrument=<id> plays this run on that instrument (demo clips; the setting is left as it
   // is); exprdemo=1 needs one that answers pressure and bend, so it brings the cello
   const runInstrument = q.get('instrument') || (q.get('exprdemo') ? 'cello' : '')
   if (runInstrument) setInstrument(runInstrument)
-  setOutput(settings.audioOutput || '')
+  if (!IS_WEB) setOutput(settings.audioOutput || '')
   setVolume(settings.volume / 100)
   setBackingVolume(settings.backingVolume / 100)
+  if (IS_WEB) mountWebLifecycle()
   // nokb=1 (LUMI_NO_KEYBOARD=1, as scripts/record-clip.sh runs): no MIDI and no key lights,
   // so a test or clip run neither hears someone playing the keyboard nor takes its lights
   // and settings from the app they are playing in
-  if (!q.has('nokb')) { if (!IS_NATIVE_HOST) initDaemon(); initMidi() }
+  if (!IS_WEB && !q.has('nokb')) { if (!IS_NATIVE_HOST) initDaemon(); initMidi() }
   // Bluetooth keyboards (Android only): loaded on demand, so no other platform runs any of it
   if (IS_ANDROID && !q.has('nokb')) import('./android-ble.js').then(({ mountBle }) => mountBle({ host: { request: androidRequest, subscribe: androidEvents }, notify: (m) => status(m) }))
     .catch((e) => console.log('Bluetooth keyboard setup failed: ' + e.message))
@@ -668,7 +712,7 @@ function boot() {
   renderGames()
     if (q.get('start')) startExercise()
   }
-  if (location.search.includes('selftest')) runSelfTest()
+  if (platformQuery().has('selftest')) runSelfTest()
   if (q.has('perf')) runPerfProbe()
   // importdemo=1 adds a synthesised recording through the import sheet (Basic Pitch finds
   // its notes); importdemo=play then opens the song, at pos (4 s unless given), and takes
@@ -877,6 +921,7 @@ function setupKeyboardInfo() {
 function openSetup(step = 'welcome', { connectOnly = false } = {}) {
   const ob = $('onboarding')
   if (!ob) return
+  if (IS_WEB) browserNotes.clear()
   const now = performance.now()
   const again = store.get('lumi.onboarded', false)
   const name = typeof step === 'number' ? (SETUP_STEPS[step - 1] || 'welcome') : SETUP_STEPS.includes(step) ? step : 'welcome'
@@ -1077,6 +1122,7 @@ function sweepSetupLights() {
 }
 
 function setupLightsState() {
+  if (typeof IS_WEB !== 'undefined' && IS_WEB) return 'off'
   if (framesDrive()) return 'on'
   // a key-light keyboard: lit by SysEx through the party controller, never swept on connect (no automatic Note Ons or frames)
   if (partyBound()) return partyUsable() ? 'party' : partyLights && partyStatus.state === 'starting' ? 'checking' : 'no-light-port'
@@ -1248,8 +1294,8 @@ function keyboardNotListed(e) {
   const wizard = $('deviceDialog') && document.querySelector('[data-device-support]')
   if (wizard) { e.preventDefault(); wizard.click(); return }
   const info = setupKeyboardInfo()
-  const query = new URLSearchParams(location.search)
-  const details = supportDetails({ name: info.name || (midiInput && midiInput.name) || '', keys: info.keys || 0, platform: IS_IOS ? (Math.min(window.screen.width, window.screen.height) >= 700 ? 'iPad' : 'iPhone') : IS_ANDROID ? 'Android' : IS_WIN ? 'Windows' : 'Mac', version: query.get('appVersion') || '' })
+  const query = platformQuery()
+  const details = supportDetails({ name: info.name || (midiInput && midiInput.name) || '', keys: info.keys || 0, platform: IS_IOS ? (Math.min(window.screen.width, window.screen.height) >= 700 ? 'iPad' : 'iPhone') : PLATFORM_LABEL, version: query.get('appVersion') || '' })
   copyText(details).then(() => status('Your keyboard details are copied. Paste them into the email.')).catch(() => {})
   console.log('SETUP not listed: ' + details.replace(/\n/g, ' | '))
 }
@@ -1293,7 +1339,7 @@ function setupDeviceRows() {
     const view = slot >= 0 ? { status: 'Connected', tone: 'ok', busy: false, action: inUse.length > 1 ? 'identify' : null, button: inUse.length > 1 ? 'Identify' : '' }
       : { status: 'Found', tone: 'idle', busy: false, action: 'use', button: 'Use this' }
     if (chooseLights) { view.action = 'use'; view.button = 'Enable key lights' }
-    rows.push({ key: 'm:' + p.id, name: p.name || 'MIDI keyboard', view, act: { use: p.name, identify: String(slot) } })
+    rows.push({ key: 'm:' + p.id, name: p.name || 'MIDI keyboard', view, act: { use: typeof IS_WEB !== 'undefined' && IS_WEB ? p.id : p.name, identify: String(slot) } })
   }
   return rows
 }
@@ -1321,10 +1367,10 @@ function renderSetup() {
   const kb = info.connected ? 'on' : midiOpening || (!midi && performance.now() - setup.openedAt < 3000) ? 'checking' : 'off'
   const lights = setupLightsState()
   const canLight = lights === 'on' || lights === 'midi' || lights === 'party'
-  $('obMidiRetry').classList.toggle('hidden', !(step === 'connect' && (midiOpenFailure || (midiOutputFailure && !framesDrive()) || midiAccessFailed || (partyBound() && partyStatus.state === 'error'))))
+  $('obMidiRetry').classList.toggle('hidden', !(step === 'connect' && (IS_WEB || midiOpenFailure || (midiOutputFailure && !framesDrive()) || midiAccessFailed || (partyBound() && partyStatus.state === 'error'))))
   let v
   if (step === 'welcome') {
-    v = { title: STUDIO ? 'Learn piano with light' : 'Learn piano with light.', copy: 'Follow falling notes on a lit keyboard, any MIDI keyboard, or your screen.', next: 'Get started', skip: 'Play on screen' }
+    v = { title: STUDIO ? 'Learn piano with light' : 'Learn piano with light.', copy: IS_WEB ? 'Follow falling notes and play right on your screen.' : 'Follow falling notes on a lit keyboard, any MIDI keyboard, or your screen.', next: 'Get started', skip: 'Play on screen' }
   } else if (step === 'pick') {
     v = { title: 'How will you play?', copy: 'You can change this any time in Settings.', next: null, skip: null }
     renderPick()
@@ -1337,6 +1383,7 @@ function renderSetup() {
     v = linked
       ? { title: 'You’re connected', copy: [info.connected ? info.name || (midiInput && midiInput.name) : ble.devices.filter((d) => d.state === 'connected').map((d) => d.name).join(' and '), info.connected ? keysText(info) : ''].filter(Boolean).join(', ') + '. Play a key to test.' }
       : { title: copy.title, copy: copy.copy }
+    if (IS_WEB && !linked) v = { title: 'Connect MIDI', copy: midiConnectionStatus() }
     v.next = linked ? (setup.connectOnly ? 'Done' : 'Continue') : null
     v.skip = setup.connectOnly || linked ? null : 'Play on screen for now'
     // the message line: a failed open, several inputs, the key range, the two keyboards
@@ -1352,7 +1399,7 @@ function renderSetup() {
     // searching, or the Bluetooth radio is off
     const bt = ble.api ? ble.bluetooth : 'on'
     const search = $('obSearch')
-    search.classList.toggle('hidden', linked || !!midiOpenFailure || midiAccessFailed)
+    search.classList.toggle('hidden', IS_WEB || linked || !!midiOpenFailure || midiAccessFailed)
     const [b, small] = bt === 'off' ? ['Bluetooth is off', 'Turn it on in Control Center or Settings.']
       : bt === 'unauthorized' ? ['Keylight can’t use Bluetooth', 'Allow it in Settings, Keylight, Bluetooth.']
       : choice === 'partykeys' ? ['Looking for keyboards…', IS_IOS ? 'Keep it close and switched on.' : 'Plug it in, or hold the power button for 3 seconds and keep it close.']
@@ -1375,7 +1422,7 @@ function renderSetup() {
     $('obApplePair').classList.toggle('hidden', !IS_IOS)
     $('obTipBt').classList.toggle('hidden', !IS_IOS && choice !== 'roli')
     $('obTipTwo').classList.toggle('hidden', choice === 'midi' || choice === 'partykeys' || partyBound())
-    $('obInstall')?.classList.toggle('hidden', !(choice !== 'midi' && choice !== 'partykeys' && !partyBound() && lights !== 'checking' && (BUNDLED_DAEMON ? svcState === 'failed' : lights === 'off')))
+    $('obInstall')?.classList.toggle('hidden', !(!IS_WEB && choice !== 'midi' && choice !== 'partykeys' && !partyBound() && lights !== 'checking' && (BUNDLED_DAEMON ? svcState === 'failed' : lights === 'off')))
     if (BUNDLED_DAEMON && svcState === 'failed') {
       setText($('obInstallIntro'), 'The key lights could not start in this copy of Keylight (' + (svcReason || 'the light service stopped') + '), so the keys light from MIDI notes instead.')
       setText($('obInstallSummary'), 'Advanced: install the light service by hand')
@@ -1443,9 +1490,9 @@ function renderPick() {
   const list = $('obPick')
   if (!list) return
   const chosen = normalizeChoice(settings.kbChoice)
-  const html = listProfiles(false, { touch: IS_IOS }).map((p) => `<button type="button" role="radio" class="kb-opt" data-kb="${p.id}" aria-checked="${p.id === chosen}"><span class="kb-glyph">${glyphSVG(p.glyph)}</span><span class="kb-text"><b>${p.name}</b><small>${p.sub}</small></span><svg class="kb-go" aria-hidden="true"><use href="#i-chevron"/></svg></button>`).join('')
+  const html = listProfiles(false, { touch: IS_IOS }).filter((p) => !IS_WEB || (p.id === 'screen' || p.id === 'midi')).map((p) => `<button type="button" role="radio" class="kb-opt" data-kb="${p.id}" aria-checked="${p.id === chosen}"><span class="kb-glyph">${glyphSVG(p.glyph)}</span><span class="kb-text"><b>${p.name}</b><small>${IS_WEB ? (p.id === 'screen' ? 'Play right on the screen. No keyboard needed.' : 'Connect a MIDI keyboard through your browser.') : p.sub}</small></span><svg class="kb-go" aria-hidden="true"><use href="#i-chevron"/></svg></button>`).join('')
   if (list.dataset.html !== html) { list.dataset.html = html; list.innerHTML = html }
-  $('obPartyKeys')?.classList.toggle('hidden', !showPartyKeysInPicker(settings))   // optional shop row: always offered here (partykeys.js)
+  $('obPartyKeys')?.classList.toggle('hidden', IS_WEB || !showPartyKeysInPicker(settings))   // optional shop row: always offered here (partykeys.js)
 }
 // The level step (#obLevel): three cards; the answer waits for Continue. The daily goal chips are optional.
 function renderLevel() {
@@ -1469,6 +1516,7 @@ function chooseKeyboard(id) {
   saveSettings()
   haptic('select')
   syncKeyboardChoice()
+  if (typeof IS_WEB !== 'undefined' && IS_WEB && id === 'screen') void webMidi?.selectInput('')
   if (midi) bindMidiPorts()    // the picked keyboard outranks another one that is also connected (pickPorts prefer)
   console.log('SETUP keyboard=' + p.id + ' keys=' + (p.keys == null ? 'unchanged' : p.keys || 'automatic'))
   if (setup.open) renderSetup()
@@ -1480,7 +1528,7 @@ function syncKeyboardChoice() {
   const live = info && info.connected ? [info.name, keysText(info)].filter(Boolean).join(', ') : ''
   setText($('kbChoiceValue'), live || (p ? p.name : 'Not chosen yet'))
   const noLights = settings.kbChoice === 'screen' || settings.kbChoice === 'midi' || settings.kbChoice === 'other'
-  const hideLights = noLights && !midiOutput && !midiOutput2 && !daemon?.ready && !(typeof genericLightsVisible === 'function' && genericLightsVisible())
+  const hideLights = (typeof IS_WEB !== 'undefined' && IS_WEB) || noLights && !midiOutput && !midiOutput2 && !daemon?.ready && !(typeof genericLightsVisible === 'function' && genericLightsVisible())
   $('setLights').classList.toggle('hidden', hideLights)
   document.querySelector('#settingsJump [data-jump="setLights"]').classList.toggle('hidden', hideLights)
 }
@@ -1561,14 +1609,37 @@ function wireFirstRunUI() {
     if (!b) return
     if (b.dataset.connect != null) bleConnectTo(b.dataset.connect)
     else if (b.dataset.identify != null) identify(/^\d$/.test(b.dataset.identify) ? Number(b.dataset.identify) : b.dataset.identify)
-    else if (b.dataset.use != null) { settings.kbPort = b.dataset.use; saveSettings(); bindMidiPorts(); fillKbPorts(); haptic('light') }
+    else if (b.dataset.use != null) { if (IS_WEB) { void webMidi?.selectInput(b.dataset.use); return } settings.kbPort = b.dataset.use; saveSettings(); bindMidiPorts(); fillKbPorts(); haptic('light') }
   })
   $('swapLights').onclick = () => { swapLights(); runLightTest() }
   if ($('obCopy')) $('obCopy').onclick = async () => {   // not in the iPhone/iPad page
     try { await copyText($('obCode').textContent); status('Copied: paste it into Terminal') } catch { status('Select the two lines and copy them with ⌘C') }
   }
-  for (const id of ['kbPort', 'obKbPort']) $(id).onchange = (e) => { settings.kbPort = e.target.value; saveSettings(); bindMidiPorts(); fillKbPorts() }
-  $('kbRetry').onclick = $('obMidiRetry').onclick = retryMidiOpen
+  for (const id of ['kbPort', 'obKbPort']) $(id).onchange = (e) => { if (IS_WEB) { void webMidi?.selectInput(e.target.value); return } settings.kbPort = e.target.value; saveSettings(); bindMidiPorts(); fillKbPorts() }
+  $('kbRetry').onclick = $('obMidiRetry').onclick = IS_WEB ? toggleWebMidi : retryMidiOpen
+  if (IS_WEB) {
+    $('webMidiConnect').onclick = toggleWebMidi
+    $('webBluetoothPair').onclick = event => {
+      if (!event.isTrusted) return
+      const state = webMidi.snapshot()
+      if (state.transport === 'bluetooth' && ['ready', 'connecting'].includes(state.state)) {
+        webMidi.disconnect()
+      } else void webMidi.connectBluetooth(event)
+    }
+    $('webBluetoothReconnect').onclick = event => { void webMidi.connectBluetooth(event, { reconnect: true }) }
+    $('webBluetoothOutput').onchange = event => { webMidi.setBluetoothOutput(event.target.checked, event) }
+    syncWebBluetoothUi(webMidi.snapshot())
+    wireWebLights()
+    const channel = $('webMidiChannel')
+    channel.replaceChildren(Object.assign(document.createElement('option'), { value: 'all', textContent: 'All (including MPE)' }),
+      ...Array.from({ length: 16 }, (_, i) => Object.assign(document.createElement('option'), { value: String(i), textContent: String(i + 1) })))
+    channel.onchange = () => {
+      webMidi.setChannel(channel.value === 'all' ? null : Number(channel.value))
+      browserNotes.clear(); jamUi?.releaseNotes(); quiz?.releasePad?.(); exercise?.releaseInput?.()
+      for (const m of mpeStates) m.reset()
+      stopAll(); setSustain(false); held.clear(); letGoAt.clear(); homeLight?.releaseAll(); tvKeys()
+    }
+  }
   $('kbKeys').onchange = (e) => {
     const keys = Number(e.target.value)
     if (keys) settings.kbKeysFor[kbLabel()] = keys
@@ -1678,6 +1749,28 @@ function wireFeelSettings() {
   }, true)
 }
 
+function showWebStorageFailure(message) {
+  const banner=$('webStorageBanner')
+  if(!banner)return
+  banner.textContent=(webStorage?.temporary?'Temporary session: export a backup before closing. ':'')+message
+  banner.classList.remove('hidden')
+}
+function wireWebStorage() {
+  $('webStorageDetails').classList.remove('hidden')
+  const message=$('webStorageStatus'),button=$('webStoragePersist')
+  const refresh=async(event)=>{
+    button.disabled=true
+    const info=await storageInfo(webStorage.storageManager,{request:!!event&&!webStorage.temporary,event})
+    const mb=n=>n==null?'unknown':(n/(1024*1024)).toFixed(1)+' MB'
+    message.textContent=(webStorage.temporary?webStorage.reason+' Session only. Restore is disabled; export your backup before closing.':
+      info.persisted===true?'Persistent storage granted; keep backups because clearing browser data still removes it.':
+      'Browser-managed storage; data may be evicted. Keep regular backups.')+
+      ' Site: '+location.origin+'. Usage '+mb(info.usage)+' / '+mb(info.quota)+'.'+(info.error?' '+info.error:'')
+    button.disabled=webStorage.temporary||typeof webStorage.storageManager?.persist!=='function'||info.persisted===true
+  }
+  button.onclick=e=>{if(e.isTrusted)void refresh(e)}
+  void refresh()
+}
 function wireUI() {
   $('homeExperienceChoices').innerHTML = EXPERIENCES.map((e) => `<button class="ghost" type="button" data-level="${e.id}"><b>${escapeHtml(e.name)}</b><small>${escapeHtml(e.sub)}</small><svg class="hx-ch" aria-hidden="true"><use href="#i-chevron"/></svg></button>`).join('')
   $('homeExperienceChoices').onclick = (e) => {
@@ -1686,8 +1779,20 @@ function wireUI() {
   }
   $('homeExperienceDismiss').onclick = () => { dismissExperienceCard(); $('continuePlay').focus() }
   wireKeysUI()
-  performanceControls = mountPerformanceControls(status)
-  mountBackupControls($('backupControls'), { listSongs: listImported, saveSongs: saveImportedBatch, storage: localStorage, notice: status, onRestored: () => location.reload() })
+  performanceControls = mountPerformanceControls(status, { webMidi, allowOutput: webOutputAllowed })
+  mountBackupControls($('backupControls'), { listSongs: listImported, saveSongs: IS_WEB ? records=>writeSongStorage(()=>dbSaveSongs(records),true) : saveImportedBatch, storage: localStorage, notice: status, onRestored: () => location.reload(), temporary: !!webStorage?.temporary, webSafe: IS_WEB,
+    beforeApply: ()=>Promise.allSettled([...pendingWebSongWrites]),
+    onApplying: applying=>{document.body.inert=applying;if(applying){player?.pause();jamUi?.pauseForBackground?.();practiceUi?.stopMetronome()}} })
+  if (IS_WEB) wireWebStorage()
+  if (IS_WEB && globalThis.__keylightWebPreview) {
+    refreshOfflineStatus = mountOfflineControls({
+      panel: $('webOffline'), status: $('webOfflineStatus'), packs: $('webOfflinePacks'),
+      install: $('webOfflineInstall'), update: $('webOfflineUpdate'), retry: $('webOfflineRetry'),
+      canUpdate: () => screen === 'settings' && !takeBusy() && !songRecording && !webRestoreApplying() &&
+        pendingWebSongWrites.size === 0 && $('importSheet').classList.contains('hidden') &&
+        (webLightState === 'off' || webLightState === 'error')
+    })
+  }
   mountReminders({ settings, save: saveSettings, notice: status })   // daily practice reminder, iPhone/iPad only
   // a paid library piece opened from a placement exam plays for free, but it cannot be copied into
   // the library as an imported song: the editor is where that copy is saved, so it opens the paywall
@@ -1709,19 +1814,19 @@ function wireUI() {
   }
   new MutationObserver(() => { $('btnEditNotes').disabled = $('editSong').disabled }).observe($('editSong'), { attributes: true, attributeFilter: ['disabled'] })
   const onScreenKeys = () => keyboardGeometry && keyboardGeometry.keys[0]?.pitch === player?.windowStart ? keyboardGeometry.keys : null
-  airSource = mountAirwaveSource({ settings, save: saveSettings, getKeys: onScreenKeys, notice: status,
-    platform: IS_ANDROID ? 'Android' : IS_IOS ? 'iOS' : IS_WIN ? 'Windows' : 'Mac',
-    version: new URLSearchParams(location.search).get('appVersion') || 'development checkout',
+  airSource = IS_WEB ? { selected: () => false, onNoteOn: () => false, stop() {} } : mountAirwaveSource({ settings, save: saveSettings, getKeys: onScreenKeys, notice: status,
+    platform: PLATFORM_LABEL,
+    version: platformQuery().get('appVersion') || 'development checkout',
     airwaveMidi: () => !!midi && [...midi.inputs.values()].some((port) => /airwave/i.test(portLabel(port))) })
   cameraCoach = mountCameraCoach({ settings, save: saveSettings, getTracker: () => (airSource.selected() ? airSource.tracker : tracker),
     getKeys: onScreenKeys, getKeyCount: kbKeys, sourceName: () => (airSource.selected() ? 'Airwave sensor' : 'camera') })
-  const appQuery = new URLSearchParams(location.search)
+  const appQuery = platformQuery()
   const version = appQuery.get('appVersion') || 'development checkout'
   const build = appQuery.get('appBuild')
   const displayVersion = build ? `${version} (${build})` : version
   mountDiagnostics(() => ({
     version: displayVersion,
-    platform: IS_ANDROID ? 'Android' : IS_IOS ? 'iOS' : IS_WIN ? 'Windows' : 'Mac',
+    platform: PLATFORM_LABEL,
     midiAvailable: !!midi,
     midiStatus: midiConnectionStatus(),
     inputs: midi ? [...midi.inputs.values()] : [], outputs: midi ? [...midi.outputs.values()] : [],
@@ -1732,12 +1837,13 @@ function wireUI() {
     failures: [...diagnosticFailures], ...performanceControls.describe()
   }), { share: IS_IOS, getNativeLog: IS_IOS ? tvNativeLog : null })
   {
-    const query = new URLSearchParams(location.search)
+    const query = platformQuery()
     const fake = query.has('devicefake')     // a stand-in keyboard, for screenshots and the self-test
     deviceSupport = mountDeviceSupport({
-      fake, getMidi: () => fakeSupportMidi || (fake ? (fakeSupportMidi = fakeMidiAccess()) : midi),
-      platform: IS_ANDROID ? 'Android' : IS_IOS ? 'iOS' : IS_WIN ? 'Windows' : 'Mac', version: query.get('appVersion') || 'development checkout',
-      usbProbe: () => (fakeSupportMidi ? fakeUsb() : usbProbe()),
+      fake, getMidi: () => IS_WEB ? midiMetadata(midi) : fakeSupportMidi || (fake ? (fakeSupportMidi = fakeMidiAccess()) : midi),
+      platform: PLATFORM_LABEL, version: query.get('appVersion') || 'development checkout',
+      usbProbe: IS_WEB ? null : () => (fakeSupportMidi ? fakeUsb() : usbProbe()),
+      get browserMidiStatus() { return IS_WEB ? midiConnectionStatus() : null },
       boundInputs: () => [midiInput, midiInput2],
       appKeys: () => kbKeys(),
       lightRoute: () => (pageDrives() ? 'full colour (in app)' : framesDrive() ? 'full colour frames' : partyBound() ? (partyUsable() ? 'key lights (' + partyDiagnostics().profile + ')' : 'none') : hasNoteLightPort() ? 'MIDI notes' : midiLightPortNow ? 'MIDI key lights (' + settings.midiLightMode + ')' : 'none'),
@@ -1746,7 +1852,7 @@ function wireUI() {
       canTestLights: () => hasNoteLightPort() || framesDrive() || partyUsable() || !!midiLightPortNow,
       lightsBusy: () => !!$('testLights').disabled || midiLightBusy,
       // the guided light probe: never a Note On to a key-light keyboard (it would be heard as a key press)
-      probeBlocked: (port) => (isPartyOut(port) || ownedMidiLightPorts().includes(port) ? 'Keylight already lights this keyboard itself. Use Light the keys above.' : ''),
+      probeBlocked: (port) => IS_WEB ? 'Hardware lighting probes are disabled on the web.' : (isPartyOut(port) || ownedMidiLightPorts().includes(port) ? 'Keylight already lights this keyboard itself. Use Light the keys above.' : ''),
       runLightProbe: (port, probeId, holdMs) => runMidiProbe(port, probeId, holdMs),
       cancelMidiProbe: () => cancelMidiProbe(),
       applyMidiLights: (mode, portId) => applyMidiLights(mode, portId),
@@ -1845,7 +1951,7 @@ function wireUI() {
     version: displayVersion,
     songCount: LIBRARY.length, mutopiaCount: MUTOPIA_SONGS.length,
     canOpen: () => $('results').classList.contains('hidden') && !setup.open && !viewMenuOpen(),
-    licencesBundled: IS_IOS
+    licencesBundled: IS_IOS || IS_WEB
   })
   for (const host of [$('searchEmpty'), $('bestList'), $('recentList')]) host.addEventListener('click', (e) => {
     const b = e.target.closest('[data-empty]')
@@ -1930,7 +2036,7 @@ function wireUI() {
     if (player && player.mode === 'PRACTISE') player.setAdvancement(settings.waitMode)
     status('Practice wait: ' + (settings.waitMode === 'pauseAndSnap' ? 'wait for the note' : 'pause & continue'))
   }
-  instrumentControls = mountInstrumentControls({ settings, save: saveSettings, notice: status, changed: syncHudButtons })
+  instrumentControls = mountInstrumentControls({ settings, save: saveSettings, notice: status, changed: syncHudButtons, deferInitial: IS_WEB })
   const kbdSel = $('kbdMode')
   if (kbdSel) {
     kbdSel.value = settings.keyboardMode
@@ -2087,6 +2193,7 @@ function wireUI() {
   // so favourites, added songs and anything else stored stay.
   $('resetProgress').onclick = async () => {
     if (!(await askConfirm('Reset your progress on ' + THIS_COMPUTER + '?', 'This erases your stars and best scores, lessons, games, Scales & chords, guided practice progress and weak bars, your Practice results, minutes played, your streak and recently played songs. Your settings, guided practice preferences, favourites, practice bookmarks, added songs and Jam sessions are kept.', 'Reset progress'))) return
+    if(typeof webStorage!=='undefined'&&webStorage&&webRestoreApplying())return
     try {
       for (const k of Object.keys(localStorage)) if (isProgressKey(k)) localStorage.removeItem(k)
     } catch (error) {
@@ -2098,6 +2205,7 @@ function wireUI() {
   }
   if ($('resetSettings')) $('resetSettings').onclick = async () => {
     if (!(await askConfirm('Put every setting back to its default?', 'This resets sound, lights, practice options, your colour and the keyboard octave calibration. Your progress is kept.', 'Reset settings'))) return
+    if(typeof webStorage!=='undefined'&&webStorage&&webRestoreApplying())return
     try { localStorage.removeItem('lumi.settings') } catch (error) {
       recordDiagnosticFailure('Storage', 'Reset settings', error)
       showSettingsStorageError(SETTINGS_WRITE_ERROR)
@@ -2144,6 +2252,7 @@ function wireUI() {
     seekTo(player.currentPosition() + (e.key === 'ArrowRight' ? 5 : -5))
   })
   document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || (IS_WEB && (isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.repeat))) return
     if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return
     if (document.querySelector('dialog[open]')) return
     if (setup.open) return   // the setup screen covers the app: Space, Escape and 1-3 are not for the player behind it (onSetupKeydown has its own)
@@ -2162,13 +2271,14 @@ function wireUI() {
     }
     if (viewMenuOpen() && handleViewMenuKey(e)) return
     if (e.key === 'Escape') {
+      if (IS_WEB && document.fullscreenElement) return
       if (handGuideRun && handGuideRun.kind === 'intro') return finishHandIntro('back')
       if (screen === 'play' || screen === 'exercise' || screen === 'jam') nav.back()
       return
     }
     if (screen !== 'play') return
     if (onRetryKey(e)) return
-    if (e.code === 'Space' && !e.target?.closest?.('button, [role="button"], a[href]')) { e.preventDefault(); togglePlay() }
+    if (e.code === 'Space') { if (IS_WEB && e.target?.closest?.('button, a, [role=button]')) return; e.preventDefault(); togglePlay() }
     if (e.key === '1') setMode('WATCH')
     if (e.key === '2') setMode('PRACTISE')
     if (e.key === '3') setMode('PLAY')
@@ -2194,7 +2304,7 @@ function wireUI() {
     img.remove()
   }, true)
   // UI hook for screenshots: viewmenu=1 opens the view picker once the player is up
-  if (new URLSearchParams(location.search).has('viewmenu')) {
+  if (platformQuery().has('viewmenu')) {
     let tries = 0
     const open = () => { if (screen === 'play' && $('btnView').offsetWidth) openViewMenu(); else if (++tries < 80) setTimeout(open, 100) }
     open()
@@ -2207,45 +2317,113 @@ function wireUI() {
 // handleNoteOn / handleNoteOff, so the sound, the score, the lights and the exercises all hear it. One pointer id
 // per finger, so a chord is several fingers; sliding to the next key moves the note; a cancelled touch (the system
 // takes the gesture, the window loses focus, the screen is left) lets go, so nothing is left sounding.
-const stageFingers = new Map()   // pointerId -> pitch
+const browserNotes = createNoteOwners((pitch) => handleNoteOn(pitch, 96), (pitch) => handleNoteOff(pitch))
+const stageOwner = (id) => 'pointer:' + id
 function stageKeyAt(e) {
   if (screen !== 'play' || !keyboardGeometry) return null
   const r = canvas.getBoundingClientRect()
-  if (!r.width) return null
+  if (!r.width || !r.height) return null
   const x = (e.clientX - r.left) * (canvas.width / stageDpr / r.width), y = (e.clientY - r.top) * (canvas.height / stageDpr / r.height)
   const i = keyboardGeometry.keyAt(x, y)
   const key = i >= 0 ? keyboardGeometry.keys[i] : null
   return key && key.pitch > 0 ? key.pitch : null
 }
-function stageRelease(id) {
-  const pitch = stageFingers.get(id)
-  if (pitch === undefined) return
-  stageFingers.delete(id)
-  if (![...stageFingers.values()].includes(pitch)) handleNoteOff(pitch)
-}
-function stageReleaseAll() { for (const id of [...stageFingers.keys()]) stageRelease(id) }
+function stageRelease(id) { browserNotes.release(stageOwner(id)) }
+function stageReleaseAll() { browserNotes.clearWhere((id) => id.startsWith('pointer:')) }
 function mountStageTouch() {
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.button > 0 || screen !== 'play') return
+    if (e.button > 0 || screen !== 'play' || setup.open || document.querySelector('dialog[open]')) return
     const pitch = stageKeyAt(e)
     if (pitch == null) return
     e.preventDefault()
-    try { canvas.setPointerCapture(e.pointerId) } catch (_e) { /* not needed */ }
-    stageFingers.set(e.pointerId, pitch)
-    handleNoteOn(pitch, 96)
+    try { canvas.setPointerCapture(e.pointerId) } catch {}
+    browserNotes.press(stageOwner(e.pointerId), pitch)
   })
   canvas.addEventListener('pointermove', (e) => {
-    const held = stageFingers.get(e.pointerId)
-    if (held === undefined) return
+    const id = stageOwner(e.pointerId)
+    if (!browserNotes.has(id)) return
     const pitch = stageKeyAt(e)
-    if (pitch == null || pitch === held) return
-    stageRelease(e.pointerId)
-    stageFingers.set(e.pointerId, pitch)
-    handleNoteOn(pitch, 96)
+    if (pitch != null) browserNotes.press(id, pitch)
   })
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, (e) => stageRelease(e.pointerId))
   window.addEventListener('blur', stageReleaseAll)
   document.addEventListener('visibilitychange', () => { if (document.hidden) stageReleaseAll() })
+}
+
+function mountWebLifecycle() {
+  const button = $('webSound')
+  const activation = createAudioUnlock({
+    create: () => initAudio({ resume: false }),
+    report: (state) => {
+      button.classList.toggle('hidden', state === 'running')
+      button.textContent = state === 'unavailable' ? 'Sound unavailable: retry' : 'Enable sound'
+      $('webAudio').textContent = state === 'running' ? 'Web Audio running.' : state === 'unavailable' ? 'Audio unavailable. Try enabling sound again.' : 'Sound needs a click, tap or key press.'
+    },
+    ready: () => {
+      // New notes use the sampled instrument when ready; existing synth notes
+      // are allowed to finish. A failed sample fetch leaves the synth selected.
+      void instrumentControls?.initialize()?.catch(() => status('Piano samples unavailable. Using synthesised piano.'))
+      if (settings.audioOutput) void setOutput(settings.audioOutput).catch(() => {})
+    }
+  })
+  activation.sync()
+  for (const event of ['pointerdown', 'pointerup', 'click', 'keydown']) document.addEventListener(event, activation.activate, true)
+  // Capture before the normal shortcuts. The existing exercise pad has its own
+  // input mapping and must not hear the same computer key via two routes.
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || setup.open || !['play', 'quiz', 'jam'].includes(screen) || document.querySelector('dialog[open]') ||
+        !$('results').classList.contains('hidden') || viewMenuOpen() || lyricsEditor.isOpen() || editingImportedNotes()) return
+    const offset = noteOffset(e)
+    if (offset == null) return
+    const base = screen === 'jam' ? jamUi?.keyBase() : screen === 'quiz' ? (quiz?.every ? quiz.base : 60) : freeplay ? kbBase() : player?.windowStart
+    if (!Number.isInteger(base)) return
+    if (screen === 'play' && offset >= kbKeys()) return
+    if (screen === 'quiz' && offset >= (quiz?.every ? quiz.keys : 12)) return
+    e.preventDefault()
+    browserNotes.press('key:' + e.code, base + offset)
+  }, true)
+  document.addEventListener('keyup', (e) => {
+    if (!browserNotes.has('key:' + e.code)) return
+    e.preventDefault()
+    browserNotes.release('key:' + e.code)
+  }, true)
+  document.addEventListener('focusin', (e) => {
+    if (isTypingTarget(e.target)) browserNotes.clearWhere((id) => id.startsWith('key:'))
+  })
+  window.addEventListener('blur', () => { browserNotes.clear(); quiz?.releasePad?.(); exercise?.releaseInput?.(); jamUi?.releaseNotes() })
+  const suspend = () => {
+    if (['ready', 'connecting'].includes(webMidi?.snapshot().state)) webMidi.disconnect('MIDI paused. Connect MIDI to resume.')
+    browserNotes.clear()
+    quiz?.releasePad?.()
+    exercise?.releaseInput?.()
+    jamUi?.pauseForBackground?.()
+    practiceUi?.stopMetronome()
+    player?.pause()
+    stopBacking(); cancelScheduled(); cancelClicks(); stopAll(); setSustain(false); held.clear(); letGoAt.clear()
+    syncHudButtons()
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) suspend(); else activation.sync() })
+  window.addEventListener('pagehide', suspend)
+  window.addEventListener('pageshow', () => activation.sync())
+  let heartbeat = Date.now()
+  setInterval(() => {
+    const now = Date.now()
+    if (now - heartbeat > 15000 && ['ready', 'connecting'].includes(webMidi?.snapshot().state)) webMidi.disconnect('MIDI paused after sleep. Connect MIDI to resume.')
+    heartbeat = now
+  }, 1000)
+  const fullscreen = $('webFullscreen')
+  if (document.documentElement.requestFullscreen && document.fullscreenEnabled !== false) {
+    fullscreen.classList.remove('hidden')
+    fullscreen.onclick = async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen()
+        else await document.documentElement.requestFullscreen()
+      } catch { status('Full screen is unavailable in this browser.') }
+    }
+    document.addEventListener('fullscreenchange', () => {
+      fullscreen.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'
+    })
+  }
 }
 
 /* ============================== Android back button ============================== */
@@ -2346,6 +2524,8 @@ function showScreen(name, opts = {}) {
   else nav.go(name)
 }
 function showScreenNow(name) {
+  if (IS_WEB && screen !== name) { browserNotes.clear(); keyboardGeometry = null }
+  else if (screen === 'play' && name !== 'play') stageReleaseAll()
   if (name !== 'play') lyricsEditor.close()
   closeViewMenu()
   if (name !== 'play') cancelSongGuide()
@@ -2366,6 +2546,7 @@ function showScreenNow(name) {
   const prevScreen = screen
   if (prevScreen !== name && motionKind !== 'back') cameFrom[name] = prevScreen    // where a back swipe from here reveals
   screen = name
+  if (typeof refreshOfflineStatus !== 'undefined') refreshOfflineStatus?.()
   if (name === 'play') refreshPlayingCover()
   document.body.dataset.screen = name
   document.body.classList.toggle('freeplay', name === 'play' && freeplay)
@@ -2609,7 +2790,7 @@ async function refreshImportedLibrary() {
     importedSongs = (await listImported()).sort((a, b) => (b.added || 0) - (a.added || 0))
     importedLibraryLoaded = true
     libraryReadFailed = false
-    $('libraryStorageNotice').classList.add('hidden')
+    if(typeof webStorage!=='undefined'&&webStorage?.temporary){$('libraryStorageNotice').textContent='Temporary library. Export your songs before closing this tab.';$('libraryStorageNotice').classList.remove('hidden')}else $('libraryStorageNotice').classList.add('hidden')
   } catch {
     // Leave the last successfully read songs in place.
   }
@@ -2627,17 +2808,25 @@ async function readSongStorage(read) {
     throw new Error(LIBRARY_READ_ERROR)
   }
 }
-async function writeSongStorage(write) {
+async function writeSongStorage(write,restore=false) {
   if (pendingLibraryRead) await pendingLibraryRead
   if (libraryReadFailed) {
     status(LIBRARY_READ_ERROR)
     throw new Error(LIBRARY_READ_ERROR)
   }
-  try { return await write() } catch (error) {
+  const web=typeof webStorage!=='undefined'&&webStorage
+  if(web&&webRestoreApplying()&&!restore)throw new Error('Backup restore is in progress; retry after it finishes.')
+  let operation
+  try {
+    operation=Promise.resolve(write())
+    if(web&&!restore)pendingWebSongWrites.add(operation)
+    return await operation
+  } catch (error) {
     recordDiagnosticFailure('Storage', 'Write saved songs', error)
-    status(LIBRARY_WRITE_ERROR)
+    status(web&&(error?.name==='BackupError'||error?.name==='QuotaExceededError')?'Could not save song: '+error.message:LIBRARY_WRITE_ERROR)
+    if(typeof webStorage!=='undefined'&&webStorage) showWebStorageFailure('A song write failed. No changes from the failed write were saved. Export a backup and retry.')
     throw new Error(LIBRARY_WRITE_ERROR)
-  }
+  } finally {if(web&&operation)pendingWebSongWrites.delete(operation)}
 }
 const listImported = () => readSongStorage(dbListSongs)
 const getImported = (id) => readSongStorage(() => dbGetSong(id))
@@ -3312,21 +3501,24 @@ function startQuiz(g, run = null) {
 function mountQuizPad() {
   const host = $('quizPad')
   quiz.releasePad?.()
-  const wanted = quiz.every || TOUCH || IS_NATIVE_HOST
+  const wanted = quiz.every || TOUCH || IS_NATIVE_HOST || IS_WEB
   host.classList.toggle('hidden', !wanted)
   if (!wanted) { host.replaceChildren(); return }
   host.innerHTML = quiz.every ? padSvg([quiz.base, quiz.base + quiz.keys - 1], { names: false }) : padSvg([60, 71], { names: true })
   const held = new Map()
   quiz.releasePad = () => {
-    for (const p of new Set(held.values())) handleNoteOff(p)
+    if (IS_WEB) browserNotes.clearWhere((id) => id.startsWith('quiz:'))
+    else for (const p of new Set(held.values())) handleNoteOff(p)
     held.clear()
+    for (const k of host.querySelectorAll('.ex-key.down')) k.classList.remove('down')
   }
   const release = (e) => {
     const p = held.get(e.pointerId)
     if (p === undefined) return
     held.delete(e.pointerId)
     host.querySelector(`.ex-key[data-p="${p}"]`)?.classList.remove('down')
-    if (![...held.values()].includes(p)) handleNoteOff(p)
+    if (IS_WEB) browserNotes.release('quiz:' + e.pointerId)
+    else if (![...held.values()].includes(p)) handleNoteOff(p)
   }
   host.onpointerdown = (e) => {
     const k = e.target.closest?.('.ex-key')
@@ -3336,10 +3528,12 @@ function mountQuizPad() {
     try { k.setPointerCapture(e.pointerId) } catch (_e) { /* not needed */ }
     held.set(e.pointerId, p)
     k.classList.add('down')
-    handleNoteOn(p, 96)
+    if (IS_WEB) browserNotes.press('quiz:' + e.pointerId, p)
+    else handleNoteOn(p, 96)
   }
   host.onpointerup = release
   host.onpointercancel = release
+  host.onlostpointercapture = release
 }
 function quizPress(pitch, now = performance.now()) {
   if (!quiz || quiz.over || screen !== 'quiz') return
@@ -3950,7 +4144,7 @@ function runCourseItem(item, ctx) {
     if (item.type === 'piece') {
       return startCoursePiece(run, ctx.levelNum).then(() => {
         // the first lesson's first piece: a short tour of the controls, once (not under the self-test, which drives the page itself)
-        if (p.watchFirst && ctx.levelNum === 1 && courseRun && courseRun.item === item && !location.search.includes('selftest')) maybeStartTour()
+        if (p.watchFirst && ctx.levelNum === 1 && courseRun && courseRun.item === item && !platformQuery().has('selftest')) maybeStartTour()
       })
     }
     if (EXERCISE_TYPES.has(item.type)) return startCourseExercise(run)
@@ -4482,6 +4676,7 @@ let camPicking = null       // manual calibration: null, 'a' (left key), 'b' (ri
 const camStatus = (t) => { const el = $('camStatus'); if (el) el.textContent = t }
 
 async function refreshCameraList() {
+  if (IS_WEB) return
   try {
     const cams = await listCameras()
     const sel = $('camSelect')
@@ -4491,7 +4686,7 @@ async function refreshCameraList() {
 }
 
 async function startCamera() {
-  if (IS_IOS) return   // no camera in the iPhone/iPad app
+  if (IS_IOS || IS_WEB) return   // no camera in the iPhone/iPad app
   tracker = tracker || new HandTracker()
   tracker.onEnded = () => { stopCamera(); camStatus('Camera disconnected'); status('The camera disconnected') }
   tracker.mirror = !!settings.camMirror
@@ -4730,6 +4925,7 @@ function renderSongRecorder(state, message = '') {
 }
 
 function openSongRecorder(recovered, message = 'Recording stopped. You can use what you recorded.') {
+  if (IS_WEB) return
   if (songRecording) return
   let close
   const closed = new Promise((resolve) => { close = resolve })
@@ -4768,6 +4964,7 @@ function closeSongRecorder() {
 }
 
 async function startSongRecording() {
+  if (IS_WEB) return
   const session = songRecording
   if (!session || session.capturing || session.result) return
   if (tvLink.isConnected()) { renderSongRecorder('tv'); return }
@@ -4893,7 +5090,7 @@ function wireSongRecorder() {
     renderSongRecorder('review')
     $('impRecordUse').focus()
   }
-  $('impRecordSettings').onclick = () => void androidRequest('recordOpenSettings').catch(() => {})
+  $('impRecordSettings').onclick = () => { if (IS_IOS) void androidRequest('recordOpenSettings').catch(() => {}) }
   $('impRecordCancel').onclick = () => { closeSongRecorder(); showImportSheet(); $('impRecord').focus() }
   $('impShare').onclick = () => {
     $('impSources').hidden = true
@@ -5065,6 +5262,7 @@ async function importSongFile(file, { importId, microphone = false, coverRecordi
 
 function showImportResult(rec, notice) {
   notice = notice || store.get(NOTICE_KEY + rec.file, '')
+  if(typeof webStorage!=='undefined'&&webStorage?.temporary) notice=['Temporary song: export a backup before closing.',notice].filter(Boolean).join(' ')
   $('impNotice').textContent = notice || ''
   $('impNotice').classList.toggle('hidden', !notice)
   $('impProgress').classList.add('hidden')
@@ -5256,7 +5454,7 @@ function startFreeplay(root) {
   const saved = settings.freeScale || {}
   freeRoot = ((Number(root != null ? root : saved.root) || 0) % 12 + 12) % 12
   freeScaleIdx = Number.isInteger(saved.idx) && SCALES[saved.idx] ? saved.idx : 0
-  const demo = new URLSearchParams(location.search).get('chord')
+  const demo = platformQuery().get('chord')
   fpDemo = demo ? demo.split(',').map(Number).filter((p) => Number.isInteger(p) && p >= 0 && p < 128) : null
   fpChord = { name: '', at: 0 }
   fpNotes = { key: '', since: 0 }
@@ -5367,7 +5565,7 @@ function resetBand(pos) {
 const midiLights = createMidiLights()
 let midiLightBusy = false            // a Test lights run or a wizard probe is using the output: the live lights wait
 let midiLightWake = null
-function midiLightOutputs() { return midi ? [...midi.outputs.values()].filter((p) => p && p.state !== 'disconnected') : [] }
+function midiLightOutputs() { return midi && !(typeof IS_WEB !== 'undefined' && IS_WEB) ? [...midi.outputs.values()].filter((p) => p && p.state !== 'disconnected') : [] }
 // "Same as keyboard": the keyboard's light output, or else the output that has the keyboard's own name
 function midiLightKeyboardOutput() {
   if (midiOutput) return midiOutput
@@ -5470,6 +5668,15 @@ function midiLightNotes(snap) {
 }
 // Every frame (a song) and every idle frame (anywhere else): leaving the player, a quiz or Jam sends an empty list, so keys go dark.
 function updateMidiLights(snap) {
+  if (typeof IS_WEB !== 'undefined' && IS_WEB) {
+    if(!webLighting||document.hidden)return
+    if(webLightMode==='roli-temporary'){
+      const target=partyTargetBase(snap)
+      for(const pitch of held) if(!target.has(pitch)) target.set(pitch,{rgb:userRgb()})
+      webLighting.update(target,Number($('webLightsBrightness').value)/100)
+    } else webLighting.update(midiLightNotes(snap))
+    return
+  }
   if (midiLightBusy) return
   if (settings.midiLightMode === 'off' || !midiLightPortNow) { midiLights.clear(); return }
   if (midiLightPortNow.state === 'disconnected') { syncMidiLights(); return }
@@ -5479,6 +5686,7 @@ function clearMidiLights() { midiLights.clear() }
 // Test lights and the wizard's probe: one fixed chord on a port, then every key let go. Ends at once on cancel.
 let midiProbeClear = null            // lets every key of the running probe go, at once
 async function runMidiProbe(port, probeId, holdMs = 1200) {
+  if (typeof IS_WEB !== 'undefined' && IS_WEB) return { ok: false, probeId, sent: 0 }
   if (midiLightBusy) return { ok: false, busy: true, probeId, sent: 0 }
   if (!port || (port.state === 'disconnected')) return { ok: false, probeId, sent: 0 }
   midiLightBusy = true
@@ -5530,6 +5738,7 @@ async function runGenericLightTest() {
 }
 // "Use this for my key lights" in the wizard: the same two settings the rows in Settings change
 function applyMidiLights(mode, portId) {
+  if (typeof IS_WEB !== 'undefined' && IS_WEB) return { ok: false, active: false, refused: true }
   settings.midiLightMode = normalizeMidiLightMode(mode)
   settings.midiLightPort = settings.midiLightMode === 'off' ? '' : String(portId || '')
   saveSettings()
@@ -5987,7 +6196,7 @@ function blocksLinkFor(slot) {
 const linksFor = (port) => portsBehind(port).map((p) => blockLinks.get(p)?.link).filter(Boolean)
 const blockIndices = (port) => { const ls = linksFor(port); return ls.length ? [...new Set(ls.flatMap((l) => l.indices()))] : [0] }
 const apiPortOf = (port) => [...apiModePorts].find((p) => portsBehind(p).includes(port)) || null
-const daemonSettling = (now) => !(IS_WIN || IS_NATIVE_HOST) && !blockLinks.size &&
+const daemonSettling = (now) => !(IS_WIN || IS_NATIVE_HOST || IS_WEB) && !blockLinks.size &&
   ((EXPECT_DAEMON && svcState !== 'failed' && (now < 4000 || (daemonState === 'checking' && now < 15000))) || daemon?.discovering)
 function syncBlockLinks(now) {
   // one link per physical port: the row's first port behind rowOutput, a second keyboard's, the row's second port
@@ -6945,7 +7154,7 @@ let closingWindow = false             // keylightSaveTake is running: main asks 
 function trackTake(r) {
   if (!r || !r.saved || typeof r.whenSaved !== 'function' || settledTakes.has(r)) return
   settledTakes.add(r)
-  if (window.keylightNative && window.keylightNative.takes) status('Saving take...')
+  if (IS_ELECTRON && window.keylightNative && window.keylightNative.takes) status('Saving take...')
   const limit = !!(r.sidecar && r.sidecar.stopReason === 'time limit')
   watchSave(r.whenSaved(), r, limit)
 }
@@ -7090,7 +7299,7 @@ async function saveTakesForClose() {
 // starting it now would only fail, and say so).
 function maybeStartTake() {
   if (closingWindow) return   // the window is closing: no new take
-  if (!settings.recordTakes || takeBusy() || screen !== 'play' || lyricsEditor.isOpen()) return
+  if (IS_WEB || !settings.recordTakes || takeBusy() || screen !== 'play' || lyricsEditor.isOpen()) return
   if (!$('results').classList.contains('hidden')) return
   if (freeplay) { if (takeDeclined !== 'playground') beginTake('switch'); return }
   if (player && song && player.active && takeDeclined !== player) beginTake('switch')
@@ -7133,6 +7342,7 @@ function tvJudged() { if (tvOn()) { tvLink.sendScore(); tvKeys(); tvSyncLive() }
 function tvKeys() { if (tvOn()) tvLink.sendKeys(held, feedback) }
 function tvTick() { if (tvOn()) tvLink.tick() }
 async function tvNativeLog() {
+  if (!IS_IOS) return []
   const native = await androidRequest('diagnosticsLog', {}, 2000).catch(() => [])
   return [...(Array.isArray(native) ? native : []), ...Object.values(tvDiagnostics)]
 }
@@ -8290,11 +8500,133 @@ function pickPorts(ins, outs, choice = '', prefer = '') {
 }
 
 // A keyboard that plays but gets no light notes: choosing it by name helps only on that nameless port.
-const canChooseLights = () => !!midiInput && KB_UNNAMED.test(midiInput.name || '') && !settings.kbPort
+const canChooseLights = () => !(typeof IS_WEB !== 'undefined' && IS_WEB) && !!midiInput && KB_UNNAMED.test(midiInput.name || '') && !settings.kbPort
 
 // Settings and the setup's list: Automatic, every input by name, and your choice marked
 // while it's unplugged.
+function webLightCandidates(s,mode) {
+  if (s.transport === 'bluetooth') return []
+  const ports = [...(s.access?.outputs.values() || [])].filter(p=>p!==s.output && p!==s.outputPending && allowedLightPort(mode,p,s.input,s.sysex))
+  // Identical ROLI endpoint names cannot tell us which physical keyboard is paired.
+  if (mode==='roli-temporary' && (ports.length!==1 || [...(s.access?.inputs.values()||[])].filter(p=>p.state!=='disconnected'&&p.name===s.input?.name).length!==1)) return []
+  return ports
+}
+function syncWebLightUi(s=webMidi?.snapshot()) {
+  if(!s || !$('webLightsControls')) return
+  const mode=$('webLightsMode'), select=$('webLightsOutput'), button=$('webLightsEnable')
+  const active=!!(s.lightOutput||s.lightPending), ports=webLightCandidates(s,mode.value)
+  const selected=s.lightOutput?.id||s.lightPending?.id||select.value
+  const options=[['','Choose output'],...ports.map((p,i)=>[p.id,(p.name||'Unnamed port')+' · '+(i+1)])]
+  const sig=JSON.stringify(options)
+  if(select.dataset.sig!==sig) {
+    select.dataset.sig=sig
+    select.replaceChildren(...options.map(([value,textContent])=>Object.assign(document.createElement('option'),{value,textContent})))
+  }
+  select.value=ports.some(p=>p.id===selected)?selected:''
+  if(!select.value&&mode.value==='roli-temporary'&&ports.length===1) select.value=ports[0].id
+  mode.disabled=active||!s.access
+  select.disabled=active||!s.access
+  button.disabled=!active&&(!s.access||!mode.value||!select.value)
+  button.textContent=active?'Disable lights':'Enable lights'
+  $('webLightsTest').disabled=webLightState!=='ready'||!s.lightOutput
+  $('webLightsBrightnessRow').classList.toggle('hidden',mode.value!=='roli-temporary')
+  $('webLightsHint').textContent=mode.value==='roli-temporary'?'Experimental: matched LUMI / Piano M on firmware 1.3.4/1.3.5, SysEx required. No persistent configuration changes.':'Select a dedicated lighting output only. Generic MIDI notes can sound on instruments; do not route them back into Keylight.'
+  $('webLightsStatus').textContent=webLightMessage
+}
+function wireWebLights() {
+  const mode=$('webLightsMode'),select=$('webLightsOutput')
+  mode.replaceChildren(Object.assign(document.createElement('option'),{value:'',textContent:'Off / choose protocol'}),
+    ...WEB_LIGHT_MODES.map(m=>Object.assign(document.createElement('option'),{value:m.id,textContent:m.label})))
+  mode.onchange=()=>{select.value='';webLightState='off';webLightMessage='Hardware lights off.';syncWebLightUi()}
+  select.onchange=()=>syncWebLightUi()
+  $('webLightsEnable').onclick=async e=>{
+    if(!e.isTrusted)return
+    const s=webMidi.snapshot()
+    if(s.lightOutput||s.lightPending){await webMidi.releaseLights();return}
+    const protocol=mode.value,id=select.value
+    let leaseActive=true
+    webLightState='probing';webLightMessage='Opening selected light output…';syncWebLightUi()
+    const report=(state,message)=>{webLightState=state;webLightMessage=message;syncWebLightUi()}
+    const ok=await webMidi.claimLights(id,e,{
+      allow:p=>webLightCandidates(webMidi.snapshot(),protocol).includes(p),
+      start:port=>{
+        webLightMode=protocol
+        const onFailure=()=>queueMicrotask(()=>{if(leaseActive)void webMidi.releaseLights()})
+        webLighting=protocol==='roli-temporary'?createWebRoliLights({port,report,onFailure,hasDirtyJournal:serial=>!!settings.kbOwnColours?.[serial]?.dirty}):createWebGenericLights({port,mode:protocol,report,onFailure})
+      },
+      stop:()=>{
+        leaseActive=false
+        webLighting?.stop();webLighting=null;webLightMode=''
+        if(webLightState!=='error'){webLightState='off';webLightMessage='Hardware lights off. Enable again to resume.'}
+      }
+    })
+    if(!ok&&webLightState!=='error'){webLightState='off';webLightMessage='Could not open a verified, unclaimed light output. Check connection and protocol.'}
+    syncWebLightUi()
+  }
+  $('webLightsTest').onclick=e=>{if(e.isTrusted)webLighting?.test()}
+  syncWebLightUi()
+}
+function webInputAllowed(p) { return !/airwave/i.test(portLabel(p)) }
+function webOutputAllowed(p) {
+  const state = webMidi?.snapshot()
+  if (state?.transport === 'bluetooth') return state.bluetoothOutputAllowed && state.access.outputs.get(p.id) === p
+  return p !== state?.lightOutput && p !== state?.lightPending && !isPartyOut(p) &&
+    !KB_PORT.test(portLabel(p)) && !KB_MAKER.test(portLabel(p)) && !/airwave/i.test(portLabel(p))
+}
+function syncWebBluetoothUi(state) {
+  const bluetooth = state.transport === 'bluetooth'
+  const active = ['connecting', 'ready'].includes(state.state)
+  $('webBluetoothControls').classList.remove('hidden')
+  $('webBluetoothActions').classList.toggle('hidden', !CAPABILITIES.webBluetoothEnabled)
+  $('webBluetoothHelp').textContent = 'Pair through your operating system, then choose Connect MIDI. ' +
+    (CAPABILITIES.webBluetoothEnabled ? 'Use direct Bluetooth as a fallback.' :
+      'Direct Bluetooth requires a supported browser, page permission, and Web Locks.')
+  $('webBluetoothPair').textContent = bluetooth && active
+    ? (state.state === 'ready' ? 'Disconnect Bluetooth' : 'Cancel Bluetooth connection') : 'Pair Bluetooth MIDI'
+  $('webBluetoothPair').disabled = active && !bluetooth
+  $('webBluetoothReconnect').classList.toggle('hidden', !state.canReconnect || active)
+  $('webBluetoothOutputRow').classList.toggle('hidden', !bluetooth || !state.bluetoothOutputSupported)
+  $('webBluetoothOutput').checked = state.bluetoothOutputAllowed
+  $('webMidiConnect').disabled = bluetooth && active
+  $('webLightsControls').classList.toggle('hidden', bluetooth && active)
+}
+function toggleWebMidi(e) {
+  if (!webMidi || !e.isTrusted) return
+  if (['ready', 'connecting'].includes(webMidi.snapshot().state)) webMidi.disconnect()
+  else void webMidi.connect(e)
+}
+function syncWebMidi(s) {
+  midi = s.access
+  midiSysexGranted = s.sysex
+  midiAccessFailed = s.state === 'error'
+  kbAsk = !!midi && !s.input && [...midi.inputs.values()].filter(p => p.state !== 'disconnected' && webInputAllowed(p)).length > 1
+  if (s.input) settings.kbChoice = 'midi'
+  const label = s.state === 'connecting' ? 'Cancel connection' : s.state === 'ready' ? 'Disconnect MIDI' : 'Connect MIDI'
+  $('webMidiConnect').textContent = s.transport === 'bluetooth' ? 'Connect MIDI' : label
+  $('obMidiRetry').textContent = label
+  $('webMidi').textContent = s.message
+  syncWebBluetoothUi(s)
+  applyMidiPorts({ input: s.input, output: null })
+  syncWebLightUi(s)
+}
 function fillKbPorts() {
+  if (typeof IS_WEB !== 'undefined' && IS_WEB) {
+    const s = webMidi?.snapshot()
+    const ports = [...(midi?.inputs.values() || [])].filter(p => p.state !== 'disconnected' && webInputAllowed(p))
+    const options = [['', 'On-screen keys'], ...ports.map((p, i) => [p.id, [p.name || 'MIDI input', p.manufacturer].filter(Boolean).join(' · ') + ' (' + (i + 1) + ')'])]
+    const sig = JSON.stringify(options)
+    for (const id of ['kbPort', 'obKbPort']) {
+      const sel = $(id)
+      if (sel.dataset.sig !== sig) {
+        sel.dataset.sig = sig
+        sel.replaceChildren(...options.map(([value, textContent]) => Object.assign(document.createElement('option'), { value, textContent })))
+      }
+      sel.value = s?.input?.id || s?.inputPending?.id || ''
+      sel.disabled = !midi || !!s?.inputPending
+    }
+    renderSetup()
+    return
+  }
   const names = midi ? [...new Set([...midi.inputs.values()].filter((p) => p.state !== 'disconnected').map((p) => p.name))] : []
   const pick = settings.kbPort
   const inputs = midi ? [...midi.inputs.values()].filter((p) => p.state !== 'disconnected').length : 0
@@ -8322,6 +8654,10 @@ let midiOutputFailure = null
 let midiAccessFailed = false
 
 function midiConnectionStatus() {
+  if (IS_WEB) {
+    const state = webMidi?.snapshot()
+    return state?.state === 'idle' && !state.canReconnect && !CAPABILITIES.webMidiEnabled ? WEB_MIDI_STATUS : state?.message || WEB_MIDI_STATUS
+  }
   if (midiOpening) return 'Connecting...'
   if (midiOpenFailure) return 'Could not connect to ' + (midiOpenFailure.port.name || 'your keyboard') + '. ' +
     (IS_WIN ? 'Close other apps using the keyboard, then retry.' : 'Try again.')
@@ -8359,6 +8695,7 @@ async function openMidiPort(port) {
 // keyboard switched on or woken from sleep after launch plays, waits and lights like
 // one found at boot. The onboarding listens for 'keylight:midi'.
 function bindMidiPorts() {
+  if (IS_WEB) return
   if (!midi) return
   const keyboardInputs = [...midi.inputs.values()].filter((port) => !/airwave/i.test(portLabel(port)) && port.id !== performanceControls?.gestureInputId())
   const ports = pickPorts(keyboardInputs, midi.outputs.values(), settings.kbPort, normalizeChoice(settings.kbChoice))
@@ -8434,6 +8771,7 @@ function applyMidiPorts({ input, output, input2 = null, output2 = null, rowInput
   const wasTwo = !!midiInput2
   if (input !== midiInput || input2 !== midiInput2) {
     performanceControls?.panic()
+    if (typeof IS_WEB !== 'undefined' && IS_WEB) { browserNotes.clear(); jamUi?.releaseNotes(); quiz?.releasePad?.(); exercise?.releaseInput?.() }
     for (const m of mpeStates) m.reset()
     if (midiInput) midiInput.onmidimessage = null
     if (midiInput2) midiInput2.onmidimessage = null
@@ -8451,7 +8789,13 @@ function applyMidiPorts({ input, output, input2 = null, output2 = null, rowInput
       holdPairOctave()
     }
     if (midiInput) {
-      midiInput.onmidimessage = (ev) => (midiInput2 ? pairMessage(0, ev.data) : handleMidiMessage(ev.data, 0, false, input.id))
+      midiInput.onmidimessage = (ev) => {
+        if (typeof IS_WEB !== 'undefined' && IS_WEB) {
+          if (ev.data?.[0]===0xf0 && webMidi?.acceptsLightReply(input)) {webLighting?.receive?.(ev.data);return}
+          if (!webMidi?.accepts(input,ev.data)) return
+        }
+        return midiInput2 ? pairMessage(0, ev.data) : handleMidiMessage(ev.data, 0, false, input.id)
+      }
       settings.kbLast = portLabel(midiInput)
       settings.kbMidiSeen = true   // hides the "Need a keyboard?" row in the setup picker for good
       // a count chosen with no keyboard plugged in was meant for this one
@@ -8475,7 +8819,7 @@ function applyMidiPorts({ input, output, input2 = null, output2 = null, rowInput
     }
   }
   if (output !== midiOutput || output2 !== midiOutput2) { leaveApiMode(); clearNoteLights(); midiOutput = output; midiOutput2 = output2; syncOwnColours(performance.now()) }
-  syncPartyLights()      // after the ports above; idempotent, so an open or a first send (both fire onstatechange) rebuilds nothing
+  if (typeof IS_WEB === 'undefined' || !IS_WEB) syncPartyLights()      // after the ports above; idempotent, so an open or a first send (both fire onstatechange) rebuilds nothing
   syncMidiLights()       // generic MIDI key lights: the output may have appeared, left, or become a light keyboard's own
   syncKeyboardChoice()
   performanceControls?.updateMidi(midi, [midiInput, midiInput2], [midiOutput, midiOutput2])
@@ -8490,11 +8834,12 @@ function applyMidiPorts({ input, output, input2 = null, output2 = null, rowInput
   const obd = $('obDevice')
   if (obd) obd.textContent = detail.status
   console.log('MIDI keyboard ' + (midiInput ? 'in=' + midiInput.name + ' out=' + (midiOutput ? midiOutput.name : 'none') + (midiInput2 ? ' in2=' + midiInput2.name + ' out2=' + (midiOutput2 ? midiOutput2.name : 'none') : '') : 'none') +
-    ' (inputs=' + [...midi.inputs.values()].map((p) => p.name + (p.state === 'disconnected' ? ' (gone)' : '')).join('|') + ')')
+    ' (inputs=' + [...(midi?.inputs?.values() || [])].map((p) => p.name + (p.state === 'disconnected' ? ' (gone)' : '')).join('|') + ')')
   window.dispatchEvent(new CustomEvent('keylight:midi', { detail }))
 }
 
 async function initMidi() {
+  if (IS_WEB) return
   try {
     midiSysexGranted = false
     if (IS_NATIVE_HOST) { midi = await requestAndroidMIDIAccess({ sysex: true }); midiSysexGranted = true }
@@ -8531,7 +8876,8 @@ function updateKbChip() {
   kbWasOn = connected
   chip.classList.toggle('on', connected)
   const help = $('kbHelp')
-  if (help) {
+  if (help && IS_WEB) { help.classList.remove('hidden'); help.textContent = midiConnectionStatus() }
+  else if (help) {
     const none = !connected && !kbAsk && !midiOpening && !midiOpenFailure && !!midi
     help.classList.toggle('hidden', !none)
     help.textContent = none ? (IS_IOS ? 'No keyboard found. Connect one with a USB adapter or over Bluetooth, and switch it on. ' : 'No keyboard found. Check it is plugged in over USB and switched on. ') + noKeyboardNextStep() : ''
@@ -8545,13 +8891,14 @@ function updateKbChip() {
   const partyFailed = partyBound() && partyStatus.state === 'error'
   $('kbRetryRow').classList.toggle('hidden', !(failed || (midiOutputFailure && !framesDrive()) || partyFailed))
   $('kbRetryMessage').textContent = failed ? midiConnectionStatus() : midiOutputFailure || partyFailed ? lightFallbackMessage() : ''
-  $('kbStatusText').textContent = failed ? 'Connection failed' : midiOpening || connected ? midiConnectionStatus() : kbAsk ? 'Choose a keyboard' : 'No keyboard'
+  $('kbStatusText').textContent = IS_WEB ? (connected ? 'Keyboard connected' : 'On-screen keys') : failed ? 'Connection failed' : midiOpening || connected ? midiConnectionStatus() : kbAsk ? 'Choose a keyboard' : 'No keyboard'
   chip.setAttribute('aria-label', failed ? midiConnectionStatus() : $('kbStatusText').textContent)
-  if (!(IS_WIN || IS_NATIVE_HOST)) showDaemonState()
+  if (!(IS_WIN || IS_NATIVE_HOST || IS_WEB)) showDaemonState()
   else showLightState()
 }
 
 function lightFallbackMessage() {
+  if (typeof IS_WEB !== 'undefined' && IS_WEB) return ''
   if (framesDrive()) return ''
   const partyProblem = partyProblemText()
   if (partyProblem) return partyProblem
@@ -8702,7 +9049,7 @@ const keysAuto = () => (!settings.kbPort && serviceCountsTwo ? 48 : keysFromName
 // A ROLI keyboard that answers says it itself (blocks.js topology: 24 per LUMI Keys / Piano M block,
 // 49 for the ROLI Piano), live as blocks are snapped on and off; the name is the fallback.
 const kbKeys = () => (midiInput2 ? 48 : blocksKeys() || settings.kbKeysFor[kbLabel()] || partyKeysLive() || keysAuto())
-const usesScreenKeys = () => !midiInput && (settings.kbChoice === 'screen' || TOUCH)
+const usesScreenKeys = () => !midiInput && (IS_WEB || settings.kbChoice === 'screen' || TOUCH)
 function playerRange() {
   const keys = kbKeys()
   const wide = usesScreenKeys() && courseRun?.screenWindow
@@ -9058,7 +9405,7 @@ function serviceBoardsChanged() {
   holdPairOctave()
 }
 function initDaemon() {
-  if (IS_NATIVE_HOST) return
+  if (IS_NATIVE_HOST || IS_WEB) return
   daemon = new LedDaemon((state) => {
     if (state === 'info') { showKeyboardInfo(); return }
     const was = daemonState
@@ -9614,6 +9961,7 @@ function frame(ts) {
     const chordAlpha = updateFreeplayChord(performance.now())
     let fpGeo = null
     try { fpGeo = drawScene(ctx2d, W, H, freeplayScene(chordAlpha)) } catch (e) { if (!drawErrorLogged) { drawErrorLogged = true; console.log('RENDER ERROR (freeplay) ' + (e && e.message)) } }
+    keyboardGeometry = fpGeo
     if (cameraOn() && fpGeo) {
       drawFingerBadges(ctx2d, fpGeo, fingerHover(fpGeo))
       if (!$('camPip').classList.contains('hidden')) drawCamera($('camPipCanvas'))
@@ -9746,7 +10094,7 @@ function frame(ts) {
 function pumpAudio() {
   if (freeplay || !player || !song) return
   const ac = audioContext()
-  if (!ac) return
+  if (!ac || (IS_WEB && ac.state !== 'running')) return
   const recording = hasRecording()
   scheduler.pump(player, { ctx: ac, accompany: settings.accompany !== false && !recording, watchSynth: !recording, band: settings.band && !recording ? bandEvents : null })
 }
@@ -9795,6 +10143,7 @@ function askConfirm(title, text, ok = 'OK', danger = true) {
 
 // What to try when no keyboard shows up
 function noKeyboardNextStep() {
+  if (IS_WEB) return midiConnectionStatus()
   return IS_WIN ? 'Close other apps that use the keyboard, then unplug it and plug it back in.'
     : IS_IOS ? 'You can also tap the keys on the screen to play.'
     : 'Try another cable or USB port, then replug it.'

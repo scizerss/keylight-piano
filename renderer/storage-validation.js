@@ -69,7 +69,23 @@ const settingChecks = {
   tvCalibOffered: bool
 }
 
+// Limit nested JSON and reject prototype-mutating names before settings merge.
+export function safeStoredTree(value) {
+  const stack=[[value,0]]
+  let count=0
+  while(stack.length){
+    const [v,depth]=stack.pop()
+    if(++count>250000||depth>32)return false
+    if(v===null||typeof v==='string'||typeof v==='boolean')continue
+    if(typeof v==='number'){if(!Number.isFinite(v))return false;continue}
+    if(typeof v!=='object')return false
+    const entries=Object.entries(v)
+    for(const [k,x] of entries){if(RESERVED.includes(k))return false;stack.push([x,depth+1])}
+  }
+  return true
+}
 export function validStoredValue(key, value) {
+  if(!safeStoredTree(value))return false
   switch (key) {
     case 'lumi.settings':
       return plain(value) && Object.entries(value).every(([name, v]) =>

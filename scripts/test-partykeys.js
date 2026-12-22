@@ -72,7 +72,7 @@ const load = (name) => import(pathToFileURL(path.join(renderer, name)).href)
   const classes = new Set(['x'])
   const row = { classList: { toggle: (name, on) => { on ? classes.add(name) : classes.delete(name) } } }
   const list = { dataset: {}, innerHTML: '' }
-  const ctx = vm.createContext({ $: (id) => (id === 'obPick' ? list : row), listProfiles: () => [], glyphSVG: () => '', normalizeChoice: (id) => id, IS_IOS: false, settings: { kbChoice: '' }, showPartyKeysInPicker: showInPicker })
+  const ctx = vm.createContext({ $: (id) => (id === 'obPick' ? list : row), listProfiles: () => [], glyphSVG: () => '', normalizeChoice: (id) => id, IS_IOS: false, IS_WEB: false, settings: { kbChoice: '' }, showPartyKeysInPicker: showInPicker })
   vm.runInContext(pick, ctx)
   vm.runInContext('renderPick()', ctx)
   assert.equal(classes.has('hidden'), false, 'first run: shown')

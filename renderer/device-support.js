@@ -287,6 +287,7 @@ export function reportData(input = {}) {
     },
     keys: { chosen: keysChosen && keysChosen !== 'auto' && Number.isInteger(Number(keysChosen)) ? Number(keysChosen) : 'auto', app: num(input.keys && input.keys.app) },
     midi: {
+      ...(input.browserMidiStatus ? { status: s(input.browserMidiStatus, 180) } : {}),
       sysex: !!input.sysex,
       inputs: (ports.inputs || []).slice(0, 24).map((p, i, all) => port(p, reportIds(all)[i])),
       outputs: (ports.outputs || []).slice(0, 24).map((p, i, all) => port(p, reportIds(all)[i])),
@@ -372,6 +373,7 @@ export function buildReport(input) {
   line('System: ' + systemText(d.os))
   line('Number of keys: ' + (d.keys.chosen === 'auto' ? 'automatic' : d.keys.chosen) + (d.keys.app ? ` (Keylight uses ${d.keys.app})` : ''))
   line()
+  if (d.midi.status) line('Browser MIDI status: ' + md(d.midi.status))
   line(`MIDI inputs (${d.midi.inputs.length}):`)
   for (const p of d.midi.inputs) line(`  - ${dash(md(p.name))} | maker: ${dash(md(p.manufacturer))} | id: ${p.idHash} | ${dash(p.state)} | ${dash(p.connection)}`)
   line(`MIDI outputs (${d.midi.outputs.length}):`)
@@ -560,7 +562,7 @@ export function mountDeviceSupport(ctx) {
     st.sysex = !!(midi && midi.sysexEnabled)
     st.identity = []
     paintDetect()
-    if (midi && st.sysex) {
+    if (!ctx.browserMidiStatus && midi && st.sysex) {
       const heard = new Map()
       for (const input of ports('in')) {
         const fn = (ev) => { const r = parseIdentityReply(ev.data); if (r) heard.set(input.id + '|' + r.manufacturerId + r.family + r.model + r.versionBytes, { port: input.name, ...r }) }
@@ -624,7 +626,8 @@ export function mountDeviceSupport(ctx) {
     usb.replaceChildren()
     if (!st.detected) return
     const where = ctx.platform === 'Android' || ios ? 'this device' : 'this computer'
-    if (!st.usb) usb.append(el('p', 'ds-muted', 'USB details: not available on ' + where + '.'))
+    if (ctx.browserMidiStatus) usb.append(el('p', 'ds-muted', ctx.browserMidiStatus + ' Browser reports only MIDI port metadata; raw USB descriptors are unavailable.'))
+    else if (!st.usb) usb.append(el('p', 'ds-muted', 'USB details: not available on ' + where + '.'))
     else if (!st.usb.devices.length) usb.append(el('p', 'ds-muted', 'No USB devices were listed besides hubs. A Bluetooth keyboard will not appear here.'))
     else {
       usb.append(el('p', 'ds-muted', 'USB devices found. Tick the ones that belong to your keyboard or its accessories. Only ticked devices go into the report; unticked ones stay on this computer. Unticking a USB device removes its USB line only. The names of your MIDI ports are part of the report: you will see them on the Review step before anything is shared.'))
@@ -899,7 +902,7 @@ export function mountDeviceSupport(ctx) {
   const usbForReport = () => (st.usb ? { ...st.usb, shown: Math.min(st.usb.devices.length, USB_MAX), devices: st.usb.devices.slice(0, USB_MAX).filter((d, i) => st.usbPick.has(i)) } : st.usbReason ? { ok: false, reason: st.usbReason } : null)
   const input = () => ({
     app: { version: ctx.version, platform: ctx.platform }, os: st.os || { platform: ctx.platform, release: '', arch: '' }, redact: st.redact,
-    ports: st.ports, identity: st.identity, sysex: st.sysex, usb: usbForReport(), capture: st.capture,
+    browserMidiStatus: ctx.browserMidiStatus, ports: st.ports, identity: st.identity, sysex: st.sysex, usb: usbForReport(), capture: st.capture,
     lights: { ...st.lights, route: ctx.lightRoute ? ctx.lightRoute() : '', probe: { tested: st.probe.tested, lit: st.probe.lit, matched: (pickLitProbe(st.probe.lit) || {}).id || '' } }, keyLights: ctx.keyLights ? ctx.keyLights() : null, keys: { chosen: st.keys, app: ctx.appKeys ? ctx.appKeys() : null },
     about: st.about, date: new Date().toISOString().slice(0, 10)
   })
@@ -1018,6 +1021,7 @@ export function mountDeviceSupport(ctx) {
   $('dsSave').onclick = saveReport
   $('dsIssue').onclick = openIssue
   for (const b of document.querySelectorAll('[data-device-support]')) b.addEventListener('click', () => open(0))
+  if (ctx.browserMidiStatus) say('dsDetectIntro', 'Browser MIDI port metadata only. ' + ctx.browserMidiStatus)
   if (ios) {
     // no USB on an iPhone or iPad: the section is hidden, and the probe above already stays unasked
     for (const id of ['dsUsbHead', 'dsUsb', 'dsUsbReviewNote']) { const n = $(id); if (n) n.hidden = true }

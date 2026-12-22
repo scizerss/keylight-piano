@@ -6,6 +6,7 @@
 // cover come from the file's tags; if the file has no cover or lyrics, the
 // iTunes Search API (artwork) and LRCLIB (time-synced lyrics) are asked.
 // Nothing is downloaded except that metadata.
+import { memorySongStore } from './web/storage.js'
 import { parseSongFile, normalise, decodeText } from './songloader.js'
 import { assignFingering } from './fingering.js'
 import { arrange, cleanCoverNotes, DIFFICULTIES } from './arranger.js'
@@ -301,7 +302,12 @@ async function inflateEntry(data, name) {
     throw e.tooLarge ? tooLarge() : new Error('The score inside this file is damaged and could not be unpacked')
   }
 }
-export function unzip(buffer) {
+function zipCrc32(data) {
+  let c=0xffffffff
+  for(const b of data){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)}
+  return (c^0xffffffff)>>>0
+}
+export function unzip(buffer,{strict=false}={}) {
   const dv = new DataView(buffer)
   const size = dv.byteLength
   // the end-of-directory record sits in the last 22 bytes, before an optional comment
@@ -312,6 +318,8 @@ export function unzip(buffer) {
   if (eocd < 0) throw new Error('Not a zip file')
   const count = dv.getUint16(eocd + 10, true)
   let p = dv.getUint32(eocd + 16, true)
+  const directoryEnd=p+dv.getUint32(eocd+12,true)
+  if(strict&&(count>1024||directoryEnd!==eocd||p>eocd))throw new Error('Invalid or oversized zip directory')
   if (count === 0xffff || p === 0xffffffff) throw new Error('ZIP64 archives are not supported')
   const utf8 = new TextDecoder()
   const entries = new Map()
@@ -320,10 +328,11 @@ export function unzip(buffer) {
     const nlen = dv.getUint16(p + 28, true)
     entries.set(utf8.decode(new Uint8Array(buffer, p + 46, Math.min(nlen, size - p - 46))), {
       flags: dv.getUint16(p + 8, true), method: dv.getUint16(p + 10, true),
-      csize: dv.getUint32(p + 20, true), usize: dv.getUint32(p + 24, true), local: dv.getUint32(p + 42, true)
+      crc: dv.getUint32(p+16,true), csize: dv.getUint32(p + 20, true), usize: dv.getUint32(p + 24, true), local: dv.getUint32(p + 42, true)
     })
     p += 46 + nlen + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true)
   }
+  if(strict&&(p!==directoryEnd||entries.size!==count))throw new Error('Broken or ambiguous zip directory')
   const read = async (name) => {
     const e = entries.get(name)
     if (!e) throw new Error('No ' + name + ' in the archive')
@@ -332,19 +341,20 @@ export function unzip(buffer) {
     if (e.local + 30 > size || dv.getUint32(e.local, true) !== 0x04034b50) throw new Error('Broken zip entry ' + name)
     // sizes come from the directory: a local header may leave them to a trailing descriptor
     const at = e.local + 30 + dv.getUint16(e.local + 26, true) + dv.getUint16(e.local + 28, true)
-    if (at > size) throw new Error('Broken zip entry ' + name)
+    if (at > size || (strict&&at+e.csize>dv.getUint32(eocd+16,true))) throw new Error('Broken zip entry ' + name)
     const data = new Uint8Array(buffer, at, Math.max(0, Math.min(e.csize, size - at)))
-    if (e.method === 0) return data
-    if (e.method !== 8) throw new Error('Unsupported zip compression (method ' + e.method + ')')
-    return inflateEntry(data, name)
+    if(e.method!==0&&e.method!==8)throw new Error('Unsupported zip compression (method '+e.method+')')
+    const result=e.method===0?data:await inflateEntry(data,name)
+    if(strict&&(result.byteLength!==e.usize||zipCrc32(result)!==e.crc))throw new Error('Damaged score archive entry')
+    return result
   }
   return { names: [...entries.keys()], read }
 }
 
 // The score inside an .mxl: META-INF/container.xml names it (its first MusicXML
 // rootfile); without one, the first .xml / .musicxml outside META-INF.
-export async function readMxl(buffer) {
-  const zip = unzip(buffer)
+export async function readMxl(buffer,options) {
+  const zip = unzip(buffer,options)
   let path = ''
   if (zip.names.includes('META-INF/container.xml')) {
     const xml = decodeText(await zip.read('META-INF/container.xml'))
@@ -472,7 +482,8 @@ export async function importFile(file, opts) {
   checkImportSize(file)       // before anything reads the file
   if (isScoreFile(file)) {
     stage('Reading notes', 0.2)
-    const parsed = await waitForImport(parseSongFile(file), signal)
+    const parsed = await waitForImport(parseSongFile(file,{webSafe:webSongMode}), signal)
+    if(webSongMode&&(!Array.isArray(parsed.notes)||parsed.notes.length>MAX_NOTES||!parsed.notes.length))throw new Error('The score has no playable notes or too many notes.')
     const song = normalise(file.name, parsed)
     // the file's own title and composer (MusicXML work / movement title and
     // creator, a MIDI file's sequence name) beat "Artist - Title" in the file name
@@ -555,24 +566,61 @@ export async function importFile(file, opts) {
 
 const DB = 'keylight'
 const STORE = 'songs'
-function db() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1)
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' })
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
+// A blocked/versionchanged or timed-out connection is not allowed to hang
+// library loading indefinitely. A late successful open is immediately closed.
+export function openSongDatabase(idb=globalThis.indexedDB, timeout=8000) {
+  return new Promise((resolve,reject)=>{
+    let done=false
+    const finish=(error,d)=>{
+      if(done){d?.close();return}
+      done=true;clearTimeout(timer)
+      if(error)reject(error);else resolve(d)
+    }
+    const timer=setTimeout(()=>finish(new DOMException('Song database open timed out','TimeoutError')),timeout)
+    try{
+      const req=idb.open(DB,1)
+      req.onupgradeneeded=()=>{
+        if(done){req.transaction.abort();return}
+        if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE,{keyPath:'id'})
+      }
+      req.onblocked=()=>finish(new DOMException('Song database is blocked by another page','InvalidStateError'))
+      req.onerror=()=>finish(req.error||new Error('Song database could not open'))
+      req.onsuccess=()=>{const d=req.result;d.onversionchange=()=>d.close();finish(null,d)}
+    }catch(error){finish(error)}
   })
 }
-const tx = async (mode, fn) => {
-  const d = await db()
-  return new Promise((resolve, reject) => {
-    const t = d.transaction(STORE, mode)
-    let out
-    t.oncomplete = () => { d.close(); resolve(out && 'result' in out ? out.result : out) }
-    t.onerror = () => { d.close(); reject(t.error) }
-    t.onabort = () => { d.close(); reject(t.error || new DOMException('Song transaction aborted', 'AbortError')) }
-    try { out = fn(t.objectStore(STORE)) } catch (error) { t.abort(); d.close(); reject(error) }
+export async function songTransaction(mode,fn,open=openSongDatabase) {
+  const d=await open()
+  return new Promise((resolve,reject)=>{
+    let t,out,settled=false
+    const finish=(error,value)=>{
+      if(settled)return
+      settled=true;d.close()
+      if(error)reject(error);else resolve(value)
+    }
+    try{
+      t=d.transaction(STORE,mode)
+      t.oncomplete=()=>finish(null,out&&typeof out==='object'&&'result' in out?out.result:out)
+      t.onerror=()=>{} // abort is authoritative; do not report failure before transaction settles
+      t.onabort=()=>finish(t.error||new DOMException('Song transaction aborted','AbortError'))
+      out=fn(t.objectStore(STORE))
+    }catch(error){try{t?.abort()}catch{}finish(error)}
   })
+}
+const tx=songTransaction
+export const probeSongStorage=()=>tx('readonly',s=>s.count())
+let webSongStorage=null
+let webSongMode=false
+export function configureWebSongStorage({temporary=false}={}) {
+  webSongMode=true
+  webSongStorage=temporary?memorySongStore():null
+}
+function newSongId(){
+  if(webSongMode&&globalThis.crypto?.getRandomValues){
+    const bytes=crypto.getRandomValues(new Uint8Array(16))
+    return 'imp-'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
+  }
+  return 'imp-'+Date.now().toString(36)
 }
 
 // grid settings of the piano-roll editor: { offset (seconds, 0..60), division (steps a beat, 1..16) } or null
@@ -638,7 +686,7 @@ export const clipSongText = (song) => (!song || typeof song !== 'object' ? song 
 })
 export function importedRecord(input) {
   const song = clipSongText(input)
-  const id = song.id || ('imp-' + Date.now().toString(36))
+  const id = song.id || newSongId()
   const coverRaw = cleanCoverRaw(song.coverRaw)
   return {
     id, file: 'imported:' + id, title: song.title, artist: song.artist || '', album: song.album || '',
@@ -655,20 +703,24 @@ export function importedRecord(input) {
   }
 }
 export async function saveImported(song) {
-  const record = importedRecord(song)
+  let record = importedRecord(song)
+  if(webSongMode) record=(await import('./backup-format.js')).validateImportedRecord(record)
+  if(webSongStorage){webSongStorage.putAll([record]);return record}
   await tx('readwrite', (store) => store.put(record))
   return record
 }
 export async function saveImportedBatch(songs) {
-  const records = songs.map(importedRecord)
+  let records = songs.map(importedRecord)
+  if(webSongMode){const {validateImportedRecord}=await import('./backup-format.js');records=records.map(validateImportedRecord)}
+  if(webSongStorage){webSongStorage.putAll(records);return records}
   await tx('readwrite', (store) => { for (const record of records) store.put(record); return records })
   return records
 }
-export const listImported = () => tx('readonly', (s) => s.getAll())
+export const listImported = async () => webSongStorage?webSongStorage.list():tx('readonly', (s) => s.getAll())
 // songs saved before fingering existed get it on the way out
 export async function getImported(id) {
-  const rec = await tx('readonly', (s) => s.get(id))
+  const rec = webSongStorage?webSongStorage.get(id):await tx('readonly', (s) => s.get(id))
   if (rec && Array.isArray(rec.notes) && rec.notes.some((n) => !n.finger)) assignFingering(rec.notes, { tempo: rec.tempo })
   return rec
 }
-export const deleteImported = (id) => tx('readwrite', (s) => s.delete(id))
+export const deleteImported = async (id) => webSongStorage?webSongStorage.delete(id):tx('readwrite', (s) => s.delete(id))

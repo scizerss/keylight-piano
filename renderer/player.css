@@ -415,3 +415,11 @@ body[data-screen="play"] .hand-legend.is-squeezed { display: none; }   /* out of
 .arm-pill.hidden { display: none !important; }
 @keyframes armPulse { 0%, 100% { opacity: .78; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .arm-pill { animation: none; } .hand-intro { transition: none; } .hand-legend .hl { transition: none; } }
+
+/* Browser sound can become suspended after a tab switch. Keep the recovery
+   action within reach without permanently exposing the rest of the HUD. */
+html.web body[data-screen="play"].hud-idle:has(#webSound:not(.hidden)) #topbar {
+  opacity: 1; transform: none;
+}
+html.web #webSound { white-space: nowrap; flex-shrink: 0; }
+html.web #stage { touch-action: none; }

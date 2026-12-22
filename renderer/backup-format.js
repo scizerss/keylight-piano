@@ -15,6 +15,7 @@
 // Keys and songs that are not in the backup are left alone. A song or entry that is in both is a collision: the person
 // chooses to replace it with the backup's copy, or to keep both (the backup's song is added as a copy, scores keep the better
 // of the two), or to cancel. A song the backup holds without its recording keeps the recording already on this device.
+import { safeWebMusicXml } from './web/storage.js'
 import { checkNotes, MAX_NOTES, MAX_SECONDS, MIN_DUR } from './editor-model.js'
 import { DIFFICULTIES } from './arranger.js'
 import { cleanCoverModelDifficulty, clipSongText, isSafeCover } from './importer.js'
@@ -186,6 +187,14 @@ function readSong(s, i, audioAt) {
 }
 
 const AUDIO_TYPE = /^(audio\/[A-Za-z0-9.+-]{1,60}|video\/(mp4|quicktime|x-m4v)|)$/   // a small video is kept as the recording
+// Browser imports and edits must also be valid backup records. Keep the
+// actual Blob and the existing schema rather than serializing it into JSON.
+export function validateImportedRecord(record) {
+  if(record.audio!=null&&(!(record.audio instanceof Blob)||record.audio.size>LIMIT.audio||!AUDIO_TYPE.test(record.audio.type)))fail('Invalid or oversized recording')
+  const clean=readSong(record,0,a=>a)
+  if(clean.score)clean.score.xml=safeWebMusicXml(clean.score.xml)
+  return {...clean,file:'imported:'+clean.id}
+}
 const audioMeta = (blob, fallbackName) => ({
   type: AUDIO_TYPE.test(blob.type || '') ? blob.type || '' : '',
   name: typeof blob.name === 'string' && blob.name && blob.name.length <= LIMIT.text ? blob.name : fallbackName
@@ -222,7 +231,7 @@ const stamp = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate(
 
 // What goes in a backup: every song (its recording too when withRecordings), the lumi.* entries, and the
 // finished manifest. Nothing is copied: `blobs` are the stored recordings, `size` is the file's final size.
-function assemble({ songs, storage, now }, withRecordings) {
+function assemble({ songs, storage, now, webSafe=false }, withRecordings) {
   const entries = [], blobs = [], skipped = []
   let offset = 0, recordingsLeftOut = 0
   for (const rec of songs) {
@@ -231,6 +240,7 @@ function assemble({ songs, storage, now }, withRecordings) {
       // text a file's own metadata filled in (a long MIDI track name) is cut to length first: the importer accepted it, so
       // it must not make the song impossible to back up (restore validation below stays strict)
       const song = readSong({ ...clipSongText(rec), audio: null }, entries.length, () => null)
+      if(webSafe&&song.score){try{song.score.xml=safeWebMusicXml(song.score.xml)}catch(error){fail(error.message)}}
       entry = { ...song, audio: null }
     } catch (e) {
       if (!(e instanceof BackupError)) throw e
@@ -259,7 +269,7 @@ function assemble({ songs, storage, now }, withRecordings) {
   const manifest = new TextEncoder().encode(JSON.stringify({
     format: 'keylight-backup', version: VERSION, created: now.toISOString(), songs: entries, storage: checkStorage(kept)
   }))
-  if (manifest.length > LIMIT.manifest) fail('The library is too large for one backup')
+  if (manifest.length > (webSafe?64*1024*1024:LIMIT.manifest)) fail('The library is too large for one backup')
   return { entries, blobs, skipped, kept, manifest, recordingsLeftOut, size: HEAD + manifest.length + offset }
 }
 
@@ -283,11 +293,11 @@ export function backupSize({ songs, storage, now = new Date() }) {
 //   maxBytes: the biggest file the caller can hand on (SHARE_LIMIT_BYTES on iPhone/iPad). The size is worked out before
 //     the file is made; when the full backup would be larger, the recordings are left out instead and `notice` says so.
 //   recordingsLeftOut: how many songs had a recording that is not in the file. notice: a sentence to show the user, or ''.
-export async function createBackup({ songs, storage, now = new Date(), includeRecordings = true, maxBytes = Infinity }) {
-  let plan = assemble({ songs, storage, now }, includeRecordings)
+export async function createBackup({ songs, storage, now = new Date(), includeRecordings = true, maxBytes = Infinity, webSafe=false }) {
+  let plan = assemble({ songs, storage, now, webSafe }, includeRecordings)
   let notice = includeRecordings ? '' : plan.recordingsLeftOut ? RECORDINGS_LEFT_OUT : ''
   if (plan.size > maxBytes && plan.blobs.length) {
-    plan = assemble({ songs, storage, now }, false)
+    plan = assemble({ songs, storage, now, webSafe }, false)
     notice = RECORDINGS_TOO_LARGE
   }
   if (plan.size > maxBytes) fail('Your songs and progress are too large for one backup file')
@@ -306,12 +316,12 @@ export const createProgressOnlyBackup = (options) => createBackup({ ...options, 
 
 // readBackup(file) -> { created, songs, storage }: the whole file checked, nothing written.
 // Throws BackupError with a message for the user.
-export async function readBackup(file) {
+export async function readBackup(file,{webSafe=false}={}) {
   if (!(file instanceof Blob) || file.size < HEAD) fail('This is not a Keylight backup')
   const head = new Uint8Array(await file.slice(0, HEAD).arrayBuffer())
   if (new TextDecoder().decode(head.subarray(0, MAGIC.length)) !== MAGIC) fail('This is not a Keylight backup')
   const length = new DataView(head.buffer).getUint32(MAGIC.length, true)
-  if (length > LIMIT.manifest || HEAD + length > file.size) fail('This backup is damaged or incomplete')
+  if (length > (webSafe?64*1024*1024:LIMIT.manifest) || HEAD + length > file.size) fail('This backup is damaged or incomplete')
   let m
   try { m = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.slice(HEAD, HEAD + length).arrayBuffer())) } catch { fail('This backup is damaged') }
   if (!plain(m) || m.format !== 'keylight-backup' || !Number.isInteger(m.version)) fail('This is not a Keylight backup')
@@ -334,6 +344,7 @@ export async function readBackup(file) {
   const ids = new Set()
   const songs = m.songs.map((s, i) => {
     const song = readSong(s, i, audioAt)
+    if(webSafe&&song.score)song.score.xml=safeWebMusicXml(song.score.xml)
     if (ids.has(song.id)) fail(`The backup holds song ${song.id} twice`)
     ids.add(song.id)
     return song
@@ -536,7 +547,8 @@ function planWrites(plan, existing, storage, choice, now) {
 //     recording it already has. Without it nothing here counts as saved.
 //   choose(summary, plan): RESTORE_REPLACE, RESTORE_KEEP_BOTH or RESTORE_CANCEL (summary: planRestore's; plan: readBackup's).
 //     confirm(plan, summary): the older form, true to replace and false to cancel. Declining writes nothing.
-let restoring = 0, restoreRevision = 0
+let restoring = 0, restoreRevision = 0, applyingWebRestore = false
+export const webRestoreApplying = () => applyingWebRestore
 export const backupRestoreRevision = () => restoring ? null : restoreRevision
 
 export async function restoreBackup(file, options) {
@@ -547,33 +559,48 @@ export async function restoreBackup(file, options) {
   try { return await applyBackup(file, options) } finally { restoring-- }
 }
 
-async function applyBackup(file, { saveSongs, storage, confirm, choose, listSongs, now = Date.now() }) {
-  const plan = await readBackup(file)
+async function applyBackup(file, { saveSongs, storage, confirm, choose, listSongs, now = Date.now(), webSafe=false, beforeApply, onApplying }) {
+  const plan = await readBackup(file,{webSafe})
   const listed = async () => (listSongs ? await listSongs() : [])
-  const summary = planRestore(plan, await listed(), storage)
+  const previewSongs=await listed()
+  const fingerprint=records=>{
+    const ids=new Set(plan.songs.map(s=>s.id))
+    return stable([records.filter(s=>ids.has(s.id)).map(s=>[s.id,backupShape(s),s.audio?.size??null,s.audio?.type??null]).sort((a,b)=>a[0].localeCompare(b[0])),
+      Object.keys(plan.storage).sort().map(k=>[k,storage.getItem(k)])])
+  }
+  const previewFingerprint=webSafe?fingerprint(previewSongs):null
+  const summary = planRestore(plan, previewSongs, storage)
   let choice = choose ? await choose(summary, plan) : await confirm(plan, summary)
   if (choice === true) choice = RESTORE_REPLACE
   if (choice !== RESTORE_REPLACE && choice !== RESTORE_KEEP_BOTH) return { restored: false, songs: 0, keys: 0 }
-  // the songs here are read again after the question: the answer can take a while, and a recording must be the one stored now
-  const { songs, values } = planWrites(plan, await listed(), storage, choice, now)
-  const written = new Map()       // key -> its value before the restore (null: there was none)
-  const putBack = () => {
-    for (const key of written.keys()) storage.removeItem(key)
-    for (const [key, value] of written) if (value !== null) storage.setItem(key, value)
-  }
+  if(webSafe)applyingWebRestore=true
   try {
-    for (const [key, value] of values) {
-      const old = storage.getItem(key)
-      storage.setItem(key, value)
-      written.set(key, old)
+    if(webSafe){onApplying?.(true);await beforeApply?.()}
+    // the songs here are read again after the question: the answer can take a while, and a recording must be the one stored now
+    const latest=await listed()
+    if(webSafe&&fingerprint(latest)!==previewFingerprint)fail('Saved data changed while the backup was being reviewed. Open the backup again to review the new conflicts.')
+    const { songs, values } = planWrites(plan, latest, storage, choice, now)
+    const written = new Map()       // key -> its value before the restore (null: there was none)
+    const putBack = () => {
+      for (const key of written.keys()) storage.removeItem(key)
+      for (const [key, value] of written) if (value !== null) storage.setItem(key, value)
     }
-    if (songs.length) await saveSongs(songs)
-  } catch (e) {
-    try { putBack() } catch (rollbackError) {
-      if (!(rollbackError instanceof Error)) throw rollbackError
-      throw new BackupError('Restore failed and some settings could not be recovered. Keep your backup and restart Keylight before making further changes.')
+    try {
+      for (const [key, value] of values) {
+        const old = storage.getItem(key)
+        storage.setItem(key, value)
+        written.set(key, old)
+      }
+      if (songs.length) await saveSongs(songs)
+    } catch (e) {
+      try { putBack() } catch (rollbackError) {
+        if (!(rollbackError instanceof Error)) throw rollbackError
+        throw new BackupError('Restore failed and some settings could not be recovered. Keep your backup and restart Keylight before making further changes.')
+      }
+      throw e
     }
-    throw e
+    return { restored: true, songs: songs.length, keys: values.size }
+  } finally {
+    if(webSafe){applyingWebRestore=false;onApplying?.(false)}
   }
-  return { restored: true, songs: songs.length, keys: values.size }
 }

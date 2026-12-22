@@ -44,7 +44,7 @@ async function testNoteGames(course, noteGameAccuracy) {
   $('quizPad').querySelectorAll = () => keys
   const context = vm.createContext({ dot: () => ' \u00b7 ', starsShown: (n) => n, starSlots: () => 5, STAR_SLOTS: 5,
     ...games, pc: games.pitchClass, noteGameAccuracy, $, settings: {}, screen: 'home', courseRun: null,
-    performance: { now: () => 1000 }, TOUCH: true, IS_NATIVE_HOST: false,
+    performance: { now: () => 1000 }, TOUCH: true, IS_NATIVE_HOST: false, IS_WEB: false,
     kbBase: () => 55, kbKeys: () => 24, lightKeys: () => 24, handGuideRun: null,
     haptic() {}, initAudio() {}, showScreen: (name) => { context.screen = name }, markCalm() {},
     setText: (el, text) => { el.textContent = text }, passText: () => '80%',

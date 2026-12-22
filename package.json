@@ -24,7 +24,11 @@
     "package:win": "node scripts/package-win.js",
     "package:dmg": "zsh scripts/package-dmg.sh",
     "package:installer": "node scripts/package-installer.js",
-    "inspect:installer": "node scripts/test-installer.js"
+    "inspect:installer": "node scripts/test-installer.js",
+    "web:build": "node port/web/build.mjs",
+    "web:serve": "python3 port/web/serve.py",
+    "web:stage": "node port/web/publish.mjs",
+    "test:web": "node --test port/web/tests/*.test.mjs"
   },
   "engines": {
     "node": ">=22.12"

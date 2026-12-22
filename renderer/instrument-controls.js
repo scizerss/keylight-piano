@@ -1,6 +1,6 @@
 import { loadSampledPiano, sampledPianoStatus, setInstrument, currentInstrument, instrumentList } from './audio.js'
 
-export function mountInstrumentControls({ settings, save, notice, changed }) {
+export function mountInstrumentControls({ settings, save, notice, changed, deferInitial = false }) {
   const selects = ['instrument', 'btnInst'].map((id) => document.getElementById(id))
   const state = document.getElementById('sampleStatus')
   let request = 0
@@ -12,7 +12,7 @@ export function mountInstrumentControls({ settings, save, notice, changed }) {
       : status.state === 'ready' ? 'Bundled recordings ready'
         : status.state === 'unavailable' ? 'Unavailable. Select Sampled piano to retry.' : 'Bundled recordings, ready to load'
   }
-  async function choose(id, persist = true) {
+  async function choose(id, persist = true, preserveVoices = false) {
     const token = ++request
     if (id === 'sampled-piano') {
       state.textContent = 'Loading bundled piano recordings'
@@ -27,7 +27,7 @@ export function mountInstrumentControls({ settings, save, notice, changed }) {
       }
     }
     if (token !== request) return false
-    if (!setInstrument(id)) { sync(); return false }
+    if (!setInstrument(id, { preserveVoices })) { sync(); return false }
     if (persist) { settings.instrument = currentInstrument(); save() }
     sync()
     changed(); updateStatus()
@@ -37,6 +37,13 @@ export function mountInstrumentControls({ settings, save, notice, changed }) {
   updateStatus()
   sync()
   const initial = settings.instrument || 'sampled-piano'
-  choose(initial)
-  return { choose, sync }
+  let initialized = false
+  const initialize = () => {
+    if (initialized || request) return
+    initialized = true
+    return choose(initial, true, deferInitial)
+  }
+  if (!deferInitial) initialize()
+  else if (initial !== 'sampled-piano') { setInstrument(initial); sync() }
+  return { choose, sync, initialize }
 }

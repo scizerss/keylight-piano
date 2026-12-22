@@ -412,7 +412,7 @@ async function testHostTools(adapterSource) {
 
   // host-tools.js on a wire fake of the bridge: what it sends, and what it refuses to
   const toolsSource = (await read('../renderer/host-tools.js'))
-    .replace(/^import \{ IS_ANDROID, IS_NATIVE_HOST \}.*$/m, 'const IS_ANDROID = true, IS_NATIVE_HOST = true')
+    .replace(/^import \{ IS_ANDROID, IS_NATIVE_HOST, IS_WEB, IS_ELECTRON \}.*$/m, 'const IS_ANDROID = true, IS_NATIVE_HOST = true, IS_WEB = false, IS_ELECTRON = false')
     .replace(/^import \{ nativeRequest \}.*$/m, 'const nativeRequest = (op, args) => globalThis.__bridge(op, args)')
     .replace(/^import \{ isAllowedLink, cleanUsb \}.*$/m, policySource.replace(/^export /gm, ''))
   const tools = await import(dataUrl(toolsSource))

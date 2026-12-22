@@ -1,4 +1,5 @@
-import { IS_NATIVE_HOST } from './platform.js'
+import { runtimeStorage, runtimeStorageReady } from './web/storage.js'
+import { IS_NATIVE_HOST, IS_WEB } from './platform.js'
 import { parseState, recordLaunch, recordShown, shouldOfferSupport, snooze, neverAgain, serialise } from './support-reminder.js'
 
 // Support contributions and reminders are desktop features.
@@ -14,7 +15,7 @@ const stateKey = 'lumi.support'
 
 function read(key) {
   try {
-    return localStorage.getItem(key)
+    return IS_WEB&&!runtimeStorageReady()?null:runtimeStorage().getItem(key)
   } catch (error) {
     if (!(error instanceof DOMException)) throw error
     return null
@@ -23,7 +24,8 @@ function read(key) {
 
 function write(key, value) {
   try {
-    localStorage.setItem(key, value)
+    if(IS_WEB&&!runtimeStorageReady())return false
+    runtimeStorage().setItem(key, value)
     return true
   } catch (error) {
     if (!(error instanceof DOMException)) throw error
@@ -76,8 +78,9 @@ window.addEventListener('keylight:first-run-complete', () => {
 
 // One launch is counted per app start. A first launch only stores the starting state.
 if (!IS_NATIVE_HOST) {
-  const state = loadState()
-  saveState(recordLaunch(state))   // every start counts, the first one too
+  const countLaunch=()=>{const state=loadState();saveState(recordLaunch(state))}
+  if(IS_WEB&&!runtimeStorageReady())window.addEventListener('keylight:storage-ready',countLaunch,{once:true})
+  else countLaunch()
 }
 
 // A calm moment: the user is back on Home after passing a song or a course item. The card is never shown

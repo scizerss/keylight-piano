@@ -1,3 +1,4 @@
+import { safeWebMusicXml } from './web/storage.js'
 import { parseMidi } from './smf.js'
 import { parseMusicXml } from './musicxml.js'
 import { assignFingering } from './fingering.js'
@@ -6,17 +7,19 @@ const SONG_EXT = /\.(mid|midi|xml|musicxml|mxl)$/i
 
 // Parse a MIDI, MusicXML or compressed MusicXML file (anything with .name and
 // .arrayBuffer(), or a MusicXML .name with .text()).
-export async function parseSongFile(file) {
+export async function parseSongFile(file,{webSafe=false}={}) {
+  if(webSafe&&file.size>16*1024*1024)throw new Error('MIDI or MusicXML is too large for this browser.')
+  const parseXml=text=>parseMusicXml(webSafe?safeWebMusicXml(text):text)
   const name = file.name || 'song'
-  if (!/\.(xml|musicxml|mxl)$/i.test(name)) return parseMidi(await file.arrayBuffer())
-  if (!file.arrayBuffer) return parseMusicXml(await file.text())
+  if (!/\.(xml|musicxml|mxl)$/i.test(name)) return parseMidi(await file.arrayBuffer(),{strict:webSafe})
+  if (!file.arrayBuffer) return parseXml(await file.text())
   const bytes = new Uint8Array(await file.arrayBuffer())
   // the bytes decide, not the name: a zip is compressed MusicXML, XML text is plain
   const text = bytes[0] === 0x50 && bytes[1] === 0x4b ? null : decodeText(bytes)
-  if (text != null && (/^\s*</.test(text) || !/\.mxl$/i.test(name))) return parseMusicXml(text)
+  if (text != null && (/^\s*</.test(text) || !/\.mxl$/i.test(name))) return parseXml(text)
   // the zip reader lives with the importer (loaded on use: it imports this module)
   const { readMxl } = await import('./importer.js')
-  return parseMusicXml(await readMxl(bytes.buffer))
+  return parseXml(await readMxl(bytes.buffer,{strict:webSafe}))
 }
 
 // XML text: UTF-16 when a byte order mark or the first '<' says so, UTF-8 otherwise

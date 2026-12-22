@@ -1,7 +1,7 @@
 // What the page needs from the device it runs on and the browser alone does not give: opening a link, copying text,
 // reading the USB descriptors for "Support my device". On the desktop these are the browser and the preload bridge;
 // on Android they go through the host bridge, which checks everything again (HostTools.java, LinkPolicy.java).
-import { IS_ANDROID, IS_NATIVE_HOST } from './platform.js'
+import { IS_ANDROID, IS_NATIVE_HOST, IS_WEB, IS_ELECTRON } from './platform.js'
 import { nativeRequest } from './android-midi.js'
 import { isAllowedLink, cleanUsb } from './host-policy.js'
 
@@ -36,7 +36,8 @@ export async function openExternalAsync(url) {
 }
 
 export async function usbProbe() {
-  if (window.keylightNative && window.keylightNative.deviceUsb) return window.keylightNative.deviceUsb()
+  if (IS_WEB) return null
+  if (IS_ELECTRON && window.keylightNative && window.keylightNative.deviceUsb) return window.keylightNative.deviceUsb()
   if (IS_ANDROID) { try { return cleanUsb(await nativeRequest('deviceUsb')) || { ok: false, devices: [], reason: 'not available', os: { platform: 'android', release: '', arch: '' }, redact: [] } } catch (_e) { return null } }
   return null
 }

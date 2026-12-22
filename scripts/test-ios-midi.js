@@ -109,7 +109,7 @@ async function selection() {
   let selected = port
   const context = vm.createContext({
     midi: { inputs: new Map(), outputs: new Map() }, midiInput: null, midiInput2: null,
-    performanceControls: null, settings: { kbPort: '', kbChoice: '' }, normalizeChoice: (c) => c || '', IS_IOS: true, IS_WIN: false, IS_NATIVE_HOST: true,
+    performanceControls: null, settings: { kbPort: '', kbChoice: '' }, normalizeChoice: (c) => c || '', IS_IOS: true, IS_WIN: false, IS_NATIVE_HOST: true, IS_WEB: false,
     pickPorts: () => ({ input: selected, output: null }),
     partyBound: () => false, syncPartyLights() {},   // key-light keyboards (party-lights.js): not in play here
     applyMidiPorts: ({ input }) => { context.midiInput = input; bound.push(input?.name) },

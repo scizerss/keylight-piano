@@ -1,4 +1,5 @@
 // Web Audio: expressive MPE instrument engine, metronome click, backing player
+import { runtimeStorage } from './web/storage.js'
 import { Voice, INSTRUMENTS, prepareInstrument } from './instruments.js'
 import { loadPiano, pianoStatus } from './sampler.js'
 import { createFx } from './jam/fx.js'
@@ -15,6 +16,7 @@ let airTone = null
 let airPan = null
 let airExpression = { raise: 0, tilt: 0, grasp: 0 }
 let master = null
+let backingVolume = 0.7
 let backingGain = null
 let hush = null               // silent sink for the warm-up notes
 let limiter = null            // the last node before the speakers: takes are recorded from it
@@ -74,10 +76,15 @@ export function buildOutputChain(context, vol = volume) {
 // keep up drops out; then the next start uses the standard buffer (watchDropouts).
 const LOW_LATENCY = 0.002
 const SAFE_BUFFER_KEY = 'lumi.audioSafeBuffer'
-const safeBuffer = () => { try { return localStorage.getItem(SAFE_BUFFER_KEY) === '1' } catch (_e) { return false } }
+const safeBuffer = () => { try { return runtimeStorage().getItem(SAFE_BUFFER_KEY) === '1' } catch (_e) { return false } }
 
-export function initAudio() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx }
+export function initAudio({ resume = true } = {}) {
+  if (ctx) {
+    if (resume && (ctx.state === 'suspended' || ctx.state === 'interrupted')) {
+      try { Promise.resolve(ctx.resume()).catch(() => {}) } catch {}
+    }
+    return ctx
+  }
   // no sampleRate option: the context runs at the device's own rate (no resampling)
   ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: safeBuffer() ? 'interactive' : LOW_LATENCY })
   const out = buildOutputChain(ctx, volume)
@@ -92,7 +99,7 @@ export function initAudio() {
   limiter = out.output
   outputMuteGain = new GainNode(ctx, { gain: outputMuted || microphoneMuted ? 0 : 1 })
   limiter.connect(outputMuteGain).connect(ctx.destination)
-  backingGain = new GainNode(ctx, { gain: 0.7 })
+  backingGain = new GainNode(ctx, { gain: backingVolume })
   backingGain.connect(master)
   warm(instrument)
   watchDropouts()
@@ -160,12 +167,12 @@ function warm(id) {
 }
 
 const vkey = (channel, pitch) => channel + ':' + pitch
-export function setInstrument(id) {
+export function setInstrument(id, { preserveVoices = false } = {}) {
   if (!INSTRUMENTS.some((i) => i.id === id)) return false
   // Never silently substitute a synthesised sound under a sampled-piano label.
   if (id === 'sampled-piano' && pianoStatus(ctx).state !== 'ready') return false
   instrument = id
-  stopAll()
+  if (!preserveVoices) stopAll()
   if (ctx) warm(id)
   return true
 }
@@ -405,7 +412,7 @@ function watchDropouts() {
     for (let i = 0; i < d; i++) heard.push(now)
     while (now - heard[0] > 30000) heard.shift()
     if (heard.length >= 9) {
-      try { localStorage.setItem(SAFE_BUFFER_KEY, '1') } catch (_e) {}
+      try { runtimeStorage().setItem(SAFE_BUFFER_KEY, '1') } catch (_e) {}
       console.log('AUDIO the small buffer drops out on this machine: the next start uses the standard one')
     }
   }, 1000)
@@ -543,7 +550,7 @@ export function backingPosition() {
   if (!backingSource || !ctx) return backingOffset
   return backingOffset + (ctx.currentTime - backingStartedAt) * backingRate
 }
-export function setBackingVolume(v) { if (backingGain) backingGain.gain.value = Math.max(0, Math.min(1, v)) }
+export function setBackingVolume(v) { backingVolume = Math.max(0, Math.min(1, v)); if (backingGain) backingGain.gain.value = backingVolume }
 
 
 // ---------- generated band (fallback accompaniment) ----------

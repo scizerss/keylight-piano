@@ -18,12 +18,14 @@ export function parseMidi(buffer, opts = {}) {
   const split = opts.split ?? 60
   const dv = new DataView(buffer)
   const size = dv.byteLength
-  let pos = 0
-  const u8 = () => dv.getUint8(pos++)
+  let pos = 0, boundary=size, events=0, noteCount=0
+  const strict=opts.strict===true
+  const need=n=>{if(strict&&(!Number.isSafeInteger(n)||n<0||pos+n>boundary))throw new Error('Truncated or malformed MIDI track')}
+  const u8 = () => {need(1);return dv.getUint8(pos++)}
   const u16 = () => { const v = dv.getUint16(pos); pos += 2; return v }
   const u32 = () => { const v = dv.getUint32(pos); pos += 4; return v }
   const tag = () => { let s = ''; for (let i = 0; i < 4; i++) s += String.fromCharCode(u8()); return s }
-  const vlq = () => { let v = 0, b; do { b = u8(); v = v * 128 + (b & 0x7f) } while (b & 0x80); return v }
+  const vlq = () => { let v = 0, b, count=0; do { if(strict&&++count>4)throw new Error('Invalid MIDI variable-length field');b = u8(); v = v * 128 + (b & 0x7f) } while (b & 0x80); return v }
   // a text meta event as written: line breaks and edge spaces matter to karaoke words
   const rawText = (at, n) => {
     const bytes = new Uint8Array(dv.buffer, dv.byteOffset + at, Math.max(0, Math.min(n, size - at)))
@@ -45,11 +47,13 @@ export function parseMidi(buffer, opts = {}) {
 
   if (size < 14 || tag() !== 'MThd') throw new Error('Not a MIDI file')
   const hlen = u32(); const format = u16(); const ntracks = u16(); const division = u16()
+  if(strict&&(hlen<6||hlen>size-8||format>2||ntracks<1||ntracks>256))throw new Error('Invalid MIDI header or too many tracks')
   pos = 8 + hlen
   // SMPTE files count ticks in frames: a fixed number of seconds per tick
   let smpte = 0
   if (division & 0x8000) {
     const fps = 256 - (division >> 8)
+    if(strict&&![24,25,29,30].includes(fps))throw new Error('Invalid MIDI timing')
     smpte = 1 / ((fps === 29 ? 29.97 : fps) * (division & 0xff))
     if (!Number.isFinite(smpte)) throw new Error('Invalid MIDI timing')
   } else if (!division) throw new Error('Invalid MIDI timing')
@@ -65,22 +69,28 @@ export function parseMidi(buffer, opts = {}) {
     const id = tag()
     const len = u32()
     // the end is measured from the start of the chunk data, after the length field
+    if(strict&&pos+len>size)throw new Error('Truncated MIDI chunk')
     const end = Math.min(size, pos + len)
     if (id !== 'MTrk') { pos = end; t--; continue }   // skip unknown chunks
     const track = { index: t, name: '', notes: [] }
     let instrument = ''                     // meta 0x04, the name when the track has none
     const program = new Array(16).fill(-1)
     const open = new Map()                  // channel * 128 + pitch -> notes still sounding, oldest first
-    let tick = 0, running = 0
+    let tick = 0, running = 0, ended=false
+    boundary=end
     try {
       while (pos < end) {
+        if(strict&&++events>1000000)throw new Error('MIDI contains too many events')
         tick += vlq()
+        need(1)
         let status = dv.getUint8(pos)
         if (status & 0x80) pos++
-        else if (!running) { pos++; continue }   // a data byte with nothing to run on
+        else if (!running) { if(strict)throw new Error('Invalid MIDI running status');pos++; continue }   // a data byte with nothing to run on
         else status = running
         if (status === 0xff) {
           const type = u8(), n = vlq()
+          need(n)
+          if(strict&&[1,3,4,5].includes(type)&&n>1024*1024)throw new Error('MIDI metadata is too large')
           if (type === 0x51 && n === 3) {
             const us = (dv.getUint8(pos) << 16) | (dv.getUint8(pos + 1) << 8) | dv.getUint8(pos + 2)
             if (us >= 20000) tempos.push({ tick, us })   // ignore broken values (over 3000 bpm or 0)
@@ -91,23 +101,28 @@ export function parseMidi(buffer, opts = {}) {
           } else if (type === 0x03 && !track.name) track.name = text(pos, n)
           else if (type === 0x04 && !instrument) instrument = text(pos, n)
           pos += n
-          if (type === 0x2f) break           // end of track
+          if (type === 0x2f) {if(strict&&n!==0)throw new Error('Invalid MIDI end of track');ended=true;break}           // end of track
         } else if (status === 0xf0 || status === 0xf7) {
           const n = vlq()                   // (read first: vlq moves pos)
-          pos += n                          // sysex: running status carries on past it, as it does past meta events
+          need(n);pos += n                          // sysex: running status carries on past it, as it does past meta events
         } else if (status > 0xf0) {
-          pos += status === 0xf2 ? 2 : status === 0xf1 || status === 0xf3 ? 1 : 0   // stray system messages
+          const skip=status===0xf2?2:status===0xf1||status===0xf3?1:0;need(skip);pos+=skip   // stray system messages
         } else {
           running = status                  // only channel messages set running status
           const type = status & 0xf0, ch = status & 0x0f
+          const bytes=type===0xc0||type===0xd0?1:2
+          need(bytes)
+          if(strict&&(dv.getUint8(pos)>=128||(bytes===2&&dv.getUint8(pos+1)>=128)))throw new Error('Invalid MIDI data byte')
           if (type === 0x90 || type === 0x80) {
             const pitch = dv.getUint8(pos) & 0x7f, vel = dv.getUint8(pos + 1) & 0x7f; pos += 2
             if (ch === 9) continue          // channel 10 is drums, not piano notes
             const key = ch * 128 + pitch
             if (type === 0x90 && vel > 0) {
+              if(strict&&++noteCount>100000)throw new Error('MIDI contains too many notes')
               const note = { pitch, vel, start: tick, end: -1, channel: ch, program: program[ch] }
               track.notes.push(note)
               const list = open.get(key)
+              if(strict&&list?.length>=1024)throw new Error('Too many overlapping strikes of one MIDI note')
               if (list) list.push(note); else open.set(key, [note])
             } else {
               // the oldest note of that key ends: a re-struck key written "on, then off"
@@ -123,8 +138,10 @@ export function parseMidi(buffer, opts = {}) {
         }
       }
     } catch (e) {
-      if (!(e instanceof RangeError)) throw e   // the file is cut short: keep what was read
+      if (strict || !(e instanceof RangeError)) throw e   // the file is cut short: keep what was read
     }
+    if(strict&&!ended)throw new Error('MIDI track is missing its end marker')
+    boundary=size
     pos = end
     for (const n of track.notes) if (n.end < 0) n.end = tick   // never released: ends with the track
     names[t] = track.name
@@ -132,6 +149,7 @@ export function parseMidi(buffer, opts = {}) {
     if (track.notes.length) tracks.push(track)
   }
 
+  if(strict&&(names.length!==ntracks||pos!==size))throw new Error('MIDI track count or file length does not match the header')
   // seconds at each tempo change, so a tick converts with one binary search
   tempos.sort((a, b) => a.tick - b.tick)
   const map = [{ tick: 0, us: 500000, sec: 0 }]
