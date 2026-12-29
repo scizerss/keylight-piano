@@ -229,7 +229,13 @@ async function collectUsbUnsafe({ spawn, platform = process.platform, options, e
     const res = await run(spawn, command, options)
     let devices = null
     try { devices = res.text == null ? null : command.parse(res.text) } catch (_e) { devices = null }
-    if (devices) { result.ok = true; result.devices = devices; result.source = command.source; result.reason = ''; break }
+    if (devices) {
+      Object.assign(result, { ok: true, devices, source: command.source, reason: '' })
+      // A Mac can return an empty SPUSBDataType even with a keyboard connected.
+      // Try ioreg, keeping the empty result if the fallback fails.
+      if (command.source === 'system_profiler' && !devices.length) continue
+      break
+    }
     firstReason = firstReason || res.reason || 'unreadable output'
   }
   if (!result.ok && firstReason) result.reason = firstReason
