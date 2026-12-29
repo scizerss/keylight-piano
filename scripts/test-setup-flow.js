@@ -210,3 +210,38 @@ test('a Bluetooth row claims only a Bluetooth port with the same name', () => {
   assert.equal(blePort({ name: 'LUMI Keys BLOCK', transport: 'ble' }), true)
   assert.equal(blePort({ name: 'LUMI Keys BLOCK' }), true, 'desktop Web MIDI has no transport and goes by the name')
 })
+
+test('Set key range reads the end keys in press order even within a single frame', () => {
+  const source = readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8')
+  const slice = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
+  const heard = []
+  const ctx = vm.createContext({
+    performance: { now: () => 10 }, requestAnimationFrame() {}, $: () => ({ children: [] }),
+    document: { querySelector: () => null }, drawnKeyIndex: () => -1, onSetupKey: (pitch) => heard.push(pitch),
+    held: new Set(), letGoAt: new Map(), noteVel: new Map(), songRecording: null, homeLight: null,
+    IS_NATIVE_HOST: false, SCREEN_CHANNEL: 32, screen: 'home', tourIsOpen: () => false, routeToJam: () => false,
+    initAudio() {}, noteOn() {}, noteOff() {}, logMidi() {}, tvKeys() {}, learnLengthFromNotes() {}, calibrateFromNote() {}
+  })
+  vm.runInContext([
+    slice('const setup = {', 'const ble ='),
+    slice('const heldChannels =', 'function releaseInputs('),
+    slice('function setupKeysTick()', 'function drawnKeyIndex('),
+    'setup.open = true'
+  ].join('\n'), ctx)
+
+  // A tap on the left and a hold on the right, both before the next paint.
+  ctx.handleNoteOn(36, 90)
+  ctx.handleNoteOff(36)
+  ctx.handleNoteOn(84, 90)
+  ctx.setupKeysTick()
+  assert.deepEqual(heard.splice(0), [36, 84])
+  ctx.setupKeysTick()
+  assert.deepEqual(heard, [], 'holding a key does not repeat it')
+  ctx.handleNoteOff(84)
+  ctx.handleNoteOn(84, 80)
+  ctx.handleNoteOff(84)
+  ctx.handleNoteOn(36, 80)
+  ctx.handleNoteOff(36)
+  ctx.setupKeysTick()
+  assert.deepEqual(heard, [84, 36], 'two short taps keep their order, even with the same timestamp')
+})

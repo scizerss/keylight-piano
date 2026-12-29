@@ -934,7 +934,7 @@ const setup = {
   sidesDone: false,   // two keyboards on two links: which one is on the left
   pressOf: new Map(), // two keyboards: pitch -> the keyboard and note of its last press
   swept: false, sweepAt: 0,
-  seen: new Set(), lastTick: 0, glow: new Array(14).fill(0),
+  presses: new Set(), glow: new Array(14).fill(0),
   returnFocus: null,  // what had focus before the setup opened (Settings)
   level: '',          // the level step's answer, applied on Continue (Skip leaves settings alone)
   goal: 0             // ...and the optional daily goal (0: not chosen)
@@ -972,7 +972,7 @@ function openSetup(step = 'welcome', { connectOnly = false } = {}) {
   if (handGuideRun) endHandGuide('cancel')   // nothing floats over the setup
   if (jamUi) { try { jamUi.releaseNotes() } catch (_e) { /* already gone */ } }   // keys held in Jam must not keep sounding over the test
   ble.since.clear()   // a Connect tap from an earlier visit is not pending now
-  Object.assign(setup, { open: true, openedAt: now, first: !again, connectOnly, history: [], level: normalizeExperience(settings.experience), goal: 0, heard: null, heardAt: 0, ranging: false, lowKey: null, wrongKey: null, rangeDone: false, sidesDone: false, swept: false, sweepAt: 0, seen: new Set(held), lastTick: now })
+  Object.assign(setup, { open: true, openedAt: now, first: !again, connectOnly, history: [], level: normalizeExperience(settings.experience), goal: 0, heard: null, heardAt: 0, ranging: false, lowKey: null, wrongKey: null, rangeDone: false, sidesDone: false, swept: false, sweepAt: 0 })
   ob.classList.remove('hidden')
   // a first run is left step by step; once it has been done, or from Settings, it can just be closed
   $('obClose').classList.toggle('hidden', !again && !connectOnly)
@@ -1082,6 +1082,7 @@ function syncLevelSettings() {
 // step: a name (or an index into SETUP_STEPS, for the self-tests). back: going back pops the history instead of adding to it.
 function goSetupStep(step, { back = false } = {}) {
   clearTimeout(setup.pickTimer)
+  setup.presses.clear()
   if (typeof step === 'number') step = SETUP_STEPS[step]
   if (!SETUP_STEPS.includes(step)) step = 'pick'
   setup.step = SETUP_STEPS.indexOf(step)
@@ -1175,16 +1176,14 @@ function setupLightsState() {
   return daemonState === 'no-device' ? 'no-device' : daemonState === 'checking' ? 'checking' : 'off'
 }
 
-// New presses, read each frame from held and letGoAt (handleNoteOn / handleNoteOff keep
-// them), so a tap shorter than a frame still counts. The drawn keys light under your fingers.
+// Keep Note On order. Reading the held keys first puts a short left tap after a held
+// right key when both arrive between frames, reversing the two ends during setup.
 function setupKeysTick() {
   if (!setup.open) return
   setup.raf = requestAnimationFrame(setupKeysTick)
   const now = performance.now()
-  const fresh = [...held].filter((p) => !setup.seen.has(p))
-  for (const [p, t] of letGoAt) if (t > setup.lastTick && !setup.seen.has(p) && !held.has(p)) fresh.push(p)
-  setup.seen = new Set(held)
-  setup.lastTick = now
+  const fresh = [...setup.presses]
+  setup.presses.clear()
   for (const p of fresh) onSetupKey(p)
   for (const p of held) { const i = drawnKeyIndex(p); if (i >= 0) setup.glow[i] = now + 60 }
   for (const p of fresh) { const i = drawnKeyIndex(p); if (i >= 0) setup.glow[i] = Math.max(setup.glow[i], now + 200) }
@@ -1655,7 +1654,11 @@ function wireFirstRunUI() {
   $('obTestNote').onclick = () => { initAudio(); noteOn(72, 96, 0); setTimeout(() => noteOff(72, 0), 450) }
   $('obLightsAgain').onclick = () => sweepSetupLights()
   $('obSwapLights').onclick = () => { swapLights(); sweepSetupLights() }
-  $('obRange').onclick = () => { Object.assign(setup, { ranging: !setup.ranging, lowKey: null, wrongKey: null, rangeDone: false }); renderSetup() }
+  $('obRange').onclick = () => {
+    setup.presses.clear()
+    Object.assign(setup, { ranging: !setup.ranging, lowKey: null, wrongKey: null, rangeDone: false })
+    renderSetup()
+  }
   $('obScanAgain').onclick = () => {
     if (!IS_IOS || !setup.open || SETUP_STEPS[setup.step] !== 'connect') return
     bleScanning(false)
@@ -9020,6 +9023,7 @@ function handleNoteOn(pitch, vel, channel = 0) {
   lastKeyAt = performance.now()
   if (!heldChannels.has(channel)) heldChannels.set(channel, new Set())
   heldChannels.get(channel).add(pitch)
+  if (setup.open && !held.has(pitch)) setup.presses.add(pitch)
   homeLight?.noteOn(pitch)     // the Home rail lights the same key (only while Home is on screen)
   if (!dialogOpen && routeToJam()) { held.add(pitch); jamUi.noteOn(pitch, vel, channel); return }   // Jam plays it on the selected track: no second sound
   noteOn(pitch, vel, channel)
@@ -9083,6 +9087,7 @@ function releaseInputs() {
   pair.down.forEach(keys => keys.clear())
   pair.pedal.fill(false)
   stopAll(); setSustain(false)
+  setup.presses.clear()
   held.clear(); letGoAt.clear(); homeLight?.releaseAll(); tvKeys()
 }
 
