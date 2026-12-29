@@ -367,8 +367,8 @@ report how it goes in an [issue](https://github.com/scizerss/keylight-piano/issu
 - **Key lights:** Keylight sends MIDI notes for
   the lights, on Mac as well as Windows (confirmed on Windows). A port named "USBMidi2-ACX" only gets them once you choose it by name,
   since any other device with that name would play them as music.
-- **Octave:** Keylight can't move this keyboard's octave or ask where it is, so the screen shows
-  where the keys last were, for every song, and tells you when notes sit beyond them. If you
+- **Octave:** Keylight leaves this keyboard's octave alone. The screen remembers the range
+  you set with the two end keys and tells you when notes sit beyond it. If you
   use the keyboard's own octave buttons, it follows when you play a note off the screen or
   several notes an octave away from the song. Otherwise − and + in the player line the screen
   up with your keys.

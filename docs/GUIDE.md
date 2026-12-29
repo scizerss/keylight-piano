@@ -349,7 +349,7 @@ For a 49-key ROLI Piano, a port named "ROLI Piano" is recognised. Otherwise pres
 The app sets the keyboard's octave so its keys play the notes the song's window lights, and it recalibrates when it hears notes outside the expected range. If the screen and the keys disagree:
 
 - Use the keyboard's own **−** and **+** buttons, or the **Octave −** / **Octave +** buttons at the top right of the player, or the **Z** and **X** keys.
-- On the 49-key ROLI Piano, Keylight cannot move the keyboard's octave or ask where it is. The screen shows where the keys last were and tells you when notes sit beyond them; **−** and **+** in the player line the screen up with your keys.
+- On the 49-key ROLI Piano, Keylight leaves the keyboard's octave alone. Set the range by pressing both end keys in setup. If you change octaves, use **−** and **+** in the player to line the screen up with your keys.
 
 ### Windows will not open the app
 

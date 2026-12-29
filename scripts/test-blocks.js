@@ -292,6 +292,19 @@ async function main() {
   assert.ok(mineBack.some(([i, item, v]) => i === 61 && item === 34 && v === mine[34]) && mineBack.some(([i, item, v]) => i === 15 && item === 35 && v === mine[35]))
   assert.ok(mineBack.some(([i, item, v]) => i === 61 && item === 4 && v === 2), 'your octave back')
 
+  // The 49-key Piano reports its octave, but the player learns its range from the end keys.
+  // Starting and stopping the guide lights must leave that octave alone.
+  r = rig()
+  r.link.start()
+  r.link.onTopology({ devices: [{ serial: 'RP4TEST', index: 27 }], links: [] })
+  r.link.setDark(true)
+  const piano = { ...mine, 4: 1 }
+  for (const item of B.READ_ITEMS) r.link.feed(reply(27, item, piano[item] ?? 0))
+  r.c.run(500)
+  assert.ok(hostSets(r.sent).some(([, item, v]) => item === 34 && v === B.BLACK), 'the Piano still dims its own colours')
+  r.link.release(true)
+  assert.deepEqual(hostSets(r.sent).filter(([, item]) => item === 4), [], 'no octave write on the 49-key Piano')
+
   // a crash: the journal is still dirty, the keyboard still black. Next launch keeps the journal's values.
   const crashed = {}
   crashed[serials[0]] = { values: mine, written: { 34: B.BLACK, 35: B.BLACK }, dirty: true }

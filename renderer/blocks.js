@@ -17,7 +17,7 @@
 //   per block serial (settings, persisted) with a dirty flag BEFORE the first write, then write
 //   only: active mode slot -> one whose colour scheme is User (or that slot's scheme -> User when
 //   none is), in-scale colour 34 and root colour 35 -> black. Octave 4 / transpose 5 -> 0 only when
-//   they are not 0 already.
+//   they are not 0 already. Leave the 49-key Piano's octave alone.
 // - Restore the saved values on exit, pagehide, app hidden, when Keylight stops needing the dark
 //   mode, and on the next connect after a crash (the dirty journal survives). Never blank without
 //   a complete read: a keyboard that doesn't answer keeps its own colours.
@@ -700,6 +700,9 @@ export class BlocksLink {
     if (!d) return
     const now = []
     for (const item of [4, 5]) {
+      // The Piano's range comes from the end keys. followBlocksOctave only tracks the
+      // 24-key models, so resetting the Piano here can move it away from that range.
+      if (item === ITEM.octave && master.model === 'piano49') continue
       if (d.written[item] != null || d.held?.[item] || (item === 4 && this.octaveMoved)) continue
       d.held = { ...d.held, [item]: true }
       if (d.saved[item] !== 0) { d.written[item] = 0; now.push(item) }
