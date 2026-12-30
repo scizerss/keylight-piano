@@ -41,14 +41,17 @@ export function prepareReport(description, options) {
   return { body, context, url }
 }
 
-export function mountBugReport(root, { platform, version, getDetails, open, copy, save, share = false }) {
+// The public site can use this file on its own. In the app, translate the
+// instructions and buttons while preserving the report the user can inspect.
+const english = (text, ...args) => text.replace(/\{(\d+)\}/g, (token, n) => args[n] ?? token)
+export function mountBugReport(root, { platform, version, getDetails, open, copy, save, share = false, tr = english }) {
   const el = (id) => root.querySelector('#' + id)
   const message = el('bugMessage'), status = el('bugStatus'), action = el('bugEmail')
   const details = el('bugDetails'), include = el('bugInclude'), picker = el('bugPlatform')
   const manual = el('bugManual'), full = el('bugFull'), warning = el('bugPaste')
   const saveButton = el('bugSave'), copyButton = el('bugCopy')
   let snapshot, revision = 0, copied = false
-  if (share) saveButton.textContent = 'Share report'
+  if (share) saveButton.textContent = tr('Share report')
   const options = () => ({
     platform: picker ? picker.value : platform, version, details: include?.checked ? snapshot : null
   })
@@ -67,7 +70,7 @@ export function mountBugReport(root, { platform, version, getDetails, open, copy
     const result = prepare()
     const paste = !!result && !result.url
     warning.hidden = !paste
-    action.textContent = paste ? 'Copy for email' : 'Open email'
+    action.textContent = paste ? tr('Copy for email') : tr('Open email')
     const context = result?.context ?? reportContext(options())
     details.hidden = !context
     details.textContent = context
@@ -76,7 +79,7 @@ export function mountBugReport(root, { platform, version, getDetails, open, copy
     const report = prepare()
     if (!report) {
       message.setAttribute('aria-invalid', 'true')
-      status.textContent = 'Describe what happened first.'
+      status.textContent = tr('Describe what happened first.')
       message.focus()
     }
     return report
@@ -86,7 +89,7 @@ export function mountBugReport(root, { platform, version, getDetails, open, copy
     full.value = report.body
     full.focus()
     full.select()
-    status.textContent = 'Copy the selected text, then paste it into your email.'
+    status.textContent = tr('Copy the selected text, then paste it into your email.')
   }
   async function copyReport() {
     const report = validate()
@@ -96,12 +99,12 @@ export function mountBugReport(root, { platform, version, getDetails, open, copy
       if (await copy(report.body) === false) throw new Error('Clipboard unavailable')
       if (ticket !== revision) return
       copied = true
-      feedback('Copied. Paste the report into an email to ' + REPORT_ADDRESS + '.')
-      if (!report.url) action.textContent = 'Open email to paste'
+      feedback(tr('Copied. Paste the report into an email to {0}.', REPORT_ADDRESS))
+      if (!report.url) action.textContent = tr('Open email to paste')
     } catch {
       if (ticket !== revision) return
       showManual(report)
-      if (!report.url) action.textContent = 'Open email to paste'
+      if (!report.url) action.textContent = tr('Open email to paste')
     }
   }
   action.onclick = async () => {
@@ -112,9 +115,9 @@ export function mountBugReport(root, { platform, version, getDetails, open, copy
     let opened = false
     try { opened = await open(report.url || mailStart + 'Keylight%20bug%20report%0A%0A') !== false } catch { /* no handler */ }
     if (ticket !== revision) return
-    feedback(!opened ? 'No email app opened. Copy or save the report and email it to ' + REPORT_ADDRESS + '.'
-      : report.url ? 'Review and send in your email app. If it didn’t open, use Copy report.'
-        : 'Paste your full report before sending. If email didn’t open, write to ' + REPORT_ADDRESS + '.')
+    feedback(!opened ? tr('No email app opened. Copy or save the report and email it to {0}.', REPORT_ADDRESS)
+      : report.url ? tr('Review and send in your email app. If it didn’t open, use Copy report.')
+        : tr('Paste your full report before sending. If email didn’t open, write to {0}.', REPORT_ADDRESS))
   }
   copyButton.onclick = copyReport
   saveButton.onclick = async () => {
@@ -123,9 +126,9 @@ export function mountBugReport(root, { platform, version, getDetails, open, copy
     const ticket = ++revision
     try {
       await save(new Blob([report.body], { type: 'text/plain;charset=utf-8' }), 'keylight-bug-report.txt')
-      if (ticket === revision) feedback(share ? 'Check the destination before sharing.' : 'Save requested. Attach the text file to your email.')
+      if (ticket === revision) feedback(share ? tr('Check the destination before sharing.') : tr('Save requested. Attach the text file to your email.'))
     } catch {
-      if (ticket === revision) feedback('Could not save. Copy the report instead.')
+      if (ticket === revision) feedback(tr('Could not save. Copy the report instead.'))
     }
   }
   message.addEventListener('input', update)

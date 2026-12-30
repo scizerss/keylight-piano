@@ -393,10 +393,20 @@ dialog.support-dialog h2, #importSheet .sheet h2 { font: 650 var(--fs-title)/1.2
   display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px;
   position: sticky; top: calc(var(--dp-y, 0px) * -1); z-index: 2; margin: calc(var(--dp-y, 0px) * -1) calc(var(--dp-x, 0px) * -1) var(--s2); padding: var(--dp-y, 0px) var(--dp-x, 0px) var(--s2); background: var(--surface);
 }
-.kl-dlg-head h2, .diagnostics-heading h2, .ds-head h2 { min-width: 0; margin: 0; }
+.kl-dlg-head h2, .diagnostics-heading h2, .ds-head h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .kl-dlg-head form, .diagnostics-heading form, .ds-head form { margin: 0; flex: none; }
 .kl-dlg-head .iconbtn, .diagnostics-heading .iconbtn, .ds-head .iconbtn, #importSheet .sheet-close { position: static; margin: 0 calc(var(--s2) * -1) 0 0; width: 44px; height: 44px; background: var(--surface-2); }
 .device-dialog h2 { font-size: var(--fs-title); }
+.device-dialog :is(.ds-head, .ds-steps) { flex: none; }
+.ds-head > div { min-width: 0; overflow-wrap: anywhere; }
+/* When the title, steps and buttons wrap, leave a usable amount of the
+   wizard visible. A short screen scrolls the whole sheet in one gesture. */
+.device-dialog .ds-body { min-height: min(9rem, 27dvh); }
+@media (max-height: 640px) {
+  dialog.device-dialog[open] { display: block; }
+  .device-dialog .ds-body { min-height: 0; overflow: visible; }
+  .device-dialog .ds-head { position: relative; top: auto; }
+}
 .device-dialog .ds-kicker { color: var(--accent); font-size: var(--fs-caption); letter-spacing: .06em; font-weight: 600; margin-bottom: 2px; }
 dialog.support-dialog p { max-width: none; margin: 0 0 var(--s3); color: var(--muted); font-size: var(--fs-sub); line-height: 1.5; }
 dialog.support-dialog p.about-mission { color: var(--text); font-family: var(--serif); font-size: calc(var(--fs-headline) * 1.06); }
@@ -407,7 +417,10 @@ dialog.support-dialog a { color: var(--accent); }
 }
 .support-actions form { margin: 0; display: contents; }
 .support-actions > a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s2); font-weight: 600; text-decoration: none; }
-.support-actions .primary, .support-actions .ghost { min-height: 44px; height: 44px; padding: 0 var(--s6); font-size: var(--fs-headline); }
+.support-actions .primary, .support-actions .ghost {
+  min-height: 44px; height: auto; padding: var(--s2) var(--s6); font-size: var(--fs-headline);
+  overflow-wrap: anywhere; white-space: normal; line-height: 1.3;
+}
 .ds-actions { padding-top: var(--s4); margin-top: var(--s4); }
 .ds-actions form:last-child { margin-left: 0; }
 .confirm-dialog { --dp-y: var(--s6); --dp-x: var(--s5); text-align: center; padding: var(--s6) var(--s5) var(--s4); }
@@ -424,7 +437,7 @@ dialog.confirm-dialog h2 { font: 650 var(--fs-headline)/1.3 var(--font); margin:
   dialog[open]:not(.confirm-dialog)::before { z-index: 3; }
   .support-actions { flex-direction: column-reverse; align-items: stretch; margin-top: var(--s5); gap: var(--s2); }
   .support-actions > a { justify-content: center; }
-  .support-actions .primary, .support-actions .ghost { width: 100%; height: 52px; justify-content: center; font-size: var(--fs-headline); }
+  .support-actions .primary, .support-actions .ghost { width: 100%; min-height: 52px; justify-content: center; font-size: var(--fs-headline); }
   .support-actions form { display: block; }
   .support-actions button { width: 100%; }
   .ds-actions { flex-direction: row; align-items: center; }
@@ -438,7 +451,7 @@ dialog.confirm-dialog h2 { font: 650 var(--fs-headline)/1.3 var(--font); margin:
   dialog.device-dialog, dialog.info-dialog { width: min(640px, calc(100vw - 48px)); }
   dialog.diagnostics-dialog { width: min(680px, calc(100vw - 48px)); }
   .confirm-dialog .support-actions { flex-direction: row-reverse; }
-  .confirm-dialog .support-actions button { flex: 1; width: auto; }
+  .confirm-dialog .support-actions button { flex: 1 1 auto; width: auto; }
 }
 
 /* ============================ Add a song sheet ============================ */

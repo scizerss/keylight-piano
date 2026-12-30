@@ -187,6 +187,88 @@ async function main() {
     save.resolve(); await second.catch(() => {})
   })
 
+  await check('two taps while the song loads open one editor with one Back target', async () => {
+    const nav = createNav()
+    const read = deferred()
+    let reads = 0, opens = 0
+    const roll = mountRoll({
+      getSong: () => { reads++; return read.promise }, onOpen: () => { opens++ },
+      pushOverlay: nav.pushOverlay, root: body
+    })
+    const first = roll.open(), second = roll.open()
+    assert.equal(roll.isOpen(), false)
+    assert.equal(nav.canGoBack(), false)
+    read.resolve(songOf())
+    await Promise.all([first, second])
+    assert.equal(reads, 1)
+    assert.equal(opens, 1)
+    assert.equal(body.children.length, 1)
+    roll.cancelOpen()
+    assert.ok(roll.isOpen(), 'cancelling a read never discards a mounted draft')
+    assert.ok(nav.back())
+    assert.equal(roll.isOpen(), false)
+    assert.equal(body.children.length, 0)
+    assert.equal(nav.canGoBack(), false)
+  })
+
+  await check('leaving during a read cannot open an editor later or clear a newer request', async () => {
+    const nav = createNav()
+    const a = deferred(), b = deferred(), c = deferred()
+    const reads = [a, b, c], signals = [], notices = []
+    const roll = mountRoll({
+      getSong: signal => { signals.push(signal); return reads.shift().promise },
+      notice: text => notices.push(text), pushOverlay: nav.pushOverlay, root: body
+    })
+    const first = roll.open()
+    roll.cancelOpen()
+    const second = roll.open()
+    a.resolve(songOf())
+    await first
+    assert.ok(signals[0].aborted)
+    assert.equal(roll.isOpen(), false)
+    assert.equal(body.children.length, 0)
+    assert.equal(nav.canGoBack(), false)
+    roll.close()
+    assert.ok(signals[1].aborted, 'the first read did not clear the second')
+    const third = roll.open()
+    c.resolve(songOf())
+    await third
+    const active = roll.controller
+    assert.ok(active)
+    b.reject(new Error('late read failure'))
+    await second
+    assert.equal(roll.controller, active)
+    assert.equal(body.children.length, 1)
+    assert.deepEqual(notices, [])
+    roll.close()
+    assert.equal(nav.canGoBack(), false)
+    assert.equal(body.children.length, 0)
+  })
+
+  await check('an abandoned empty read is silent and an active read failure can be retried', async () => {
+    const notices = [], empty = deferred()
+    let count = 0
+    const roll = mountRoll({
+      getSong: async () => {
+        if (++count === 1) return empty.promise
+        if (count === 2) throw new Error('library unavailable')
+        return songOf()
+      },
+      notice: text => notices.push(text), root: body
+    })
+    const abandoned = roll.open()
+    roll.close()
+    empty.resolve(null)
+    await abandoned
+    assert.deepEqual(notices, [])
+    await assert.rejects(roll.open(), /library unavailable/)
+    assert.equal(roll.isOpen(), false)
+    await roll.open()
+    assert.ok(roll.isOpen())
+    roll.close()
+    assert.equal(body.children.length, 0)
+  })
+
   await check('Back keeps the editor registered when the user declines to discard; accepting closes it for real', async () => {
     const nav = createNav({ root: 'home' })
     let discards = 0, answer = false

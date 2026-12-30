@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // The bar chart and the hand scale on the Results screen (result-bars.js counts, this draws).
 import { barsText, cellLabel, columnNote, columns, labelCell, labelled, scaleAt } from './result-bars.js'
 
@@ -46,8 +47,8 @@ export function createBarChart(host, onLayout = () => {}) {
       chart.hidden = !say.chart
       note.hidden = true
       const least = r.cells.filter((c) => c.n).reduce((m, c) => (!m || c.clean / c.n < m.clean / m.n ? c : m), null)
-      chart.setAttribute('aria-label', `Chart of every ${r.counted ? 'bar' : 'part'}: how many of its notes were ${r.wait ? 'right first time' : 'right and in time'}.` +
-        (least ? ` ${r.counted ? 'Bar ' + least.no : 'The part at ' + cellLabel(r, r.cells.indexOf(least))} was the lowest, ${least.clean} of ${least.n}.` : ''))
+      chart.setAttribute('aria-label', tr('Chart of every {0}: how many of its notes were {1}.', r.counted ? tr('bar') : tr('part'), r.wait ? tr('right first time') : tr('right and in time')) +
+        (least ? tr(' {0} was the lowest, {1} of {2}.', r.counted ? tr('Bar {0}', least.no) : tr('The part at {0}', cellLabel(r, r.cells.indexOf(least))), least.clean, least.n) : ''))
       draw()
     }
   }
@@ -55,15 +56,15 @@ export function createBarChart(host, onLayout = () => {}) {
 
 // host: .rb-scale. t: timingOf's answer, or null for none. One row for each hand it can speak for.
 export function showHands(host, t) {
-  const rows = t ? [['left', 'Left hand', t.left], ['right', 'Right hand', t.right]].filter(([, , h]) => h) : []
+  const rows = t ? [['left', tr('Left hand'), t.left], ['right', tr('Right hand'), t.right]].filter(([, , h]) => h) : []
   host.hidden = !rows.length
   host.replaceChildren(...rows.map(([id, name, h]) => {
     const row = el('div', 'rb-hand ' + id), track = el('span', 'rb-track'), dot = el('i')
     dot.style.left = scaleAt(h.ms) + '%'
     track.append(dot)
     const ms = Math.round(Math.abs(h.ms) / 5) * 5
-    row.append(el('b', '', name), track, el('span', 'sr-only', ms < 15 ? 'on time' : `about ${ms} milliseconds ${h.ms < 0 ? 'early' : 'late'}`))
+    row.append(el('b', '', name), track, el('span', 'sr-only', ms < 15 ? tr('on time') : tr('about {0} milliseconds {1}', ms, h.ms < 0 ? tr('early') : tr('late'))))
     return row
   }))
-  if (rows.length) { const ends = el('div', 'rb-ends'); ends.setAttribute('aria-hidden', 'true'); ends.append(el('span', '', 'Early'), el('span', '', 'On time'), el('span', '', 'Late')); host.append(ends) }
+  if (rows.length) { const ends = el('div', 'rb-ends'); ends.setAttribute('aria-hidden', 'true'); ends.append(el('span', '', tr('Early')), el('span', '', tr('On time')), el('span', '', tr('Late'))); host.append(ends) }
 }

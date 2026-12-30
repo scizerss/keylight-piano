@@ -7,7 +7,7 @@
   animation: fadeIn var(--d-base) var(--ease-out) both;
 }
 .guided .guided-panel {
-  position: relative; width: min(640px, 100%); max-height: 92dvh; display: flex; flex-direction: column;
+  position: relative; width: min(640px, 100%); max-height: min(92dvh, 100dvh - var(--sat, 0px)); display: flex; flex-direction: column;
   background: var(--surface); border: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--e3);
   padding-bottom: var(--sab); animation: guidedUp var(--d-slow) var(--ease-sheet) both;
 }
@@ -15,28 +15,32 @@
 .guided .guided-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s6) var(--s5) var(--s2); flex: none; }
 .guided .guided-titles { min-width: 0; }
 .guided .guided-kicker { color: var(--accent); letter-spacing: .06em; font-size: var(--fs-caption); font-weight: 650; text-transform: uppercase; }
-.guided .guided-title { margin: 0; font-family: var(--font); font-size: var(--fs-title); font-weight: 650; line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.guided .guided-title { margin: 0; font-family: var(--font); font-size: var(--fs-title); font-weight: 650; line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
 .guided .guided-close { min-height: 44px; height: 44px; padding: 0 var(--s2); flex: none; }
 
 .guided .guided-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s1) var(--s5) var(--s5); display: flex; flex-direction: column; align-items: stretch; gap: var(--s4); }
+.guided .guided-body > * { flex-shrink: 0; }
 .guided .guided-body::-webkit-scrollbar { width: 10px; }
 .guided .guided-body::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 .guided .guided-lead { margin: 0; font-size: var(--fs-headline); line-height: 1.45; max-width: 60ch; }
 .guided .guided-note { margin: 0; color: var(--muted); font-size: var(--fs-sub); line-height: 1.45; max-width: 60ch; }
-.guided .guided-primary { width: 100%; min-width: 180px; height: 52px; justify-content: center; font-size: 17px; }
+.guided .guided-primary { width: 100%; min-width: min(180px, 100%); min-height: 52px; height: auto; justify-content: center; font-size: 17px; }
 .guided .guided-primary:disabled { background: var(--surface-3); color: var(--faint); box-shadow: none; cursor: default; }
 
 .guided .guided-verdict { width: 100%; padding: var(--s4); border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); }
 .guided .guided-verdict-head { font-family: var(--font); margin: 0; font-size: var(--fs-headline); font-weight: 650; }
 .guided .guided-verdict-text { margin: 0; color: var(--muted); font-size: var(--fs-sub); line-height: 1.45; }
 
-.guided .guided-prefs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, .85fr); gap: var(--s3); width: 100%; padding-top: var(--s4); border-top: 1px solid var(--line); }
-.guided .guided-pref { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-caption); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); min-width: 0; }
+.guided .guided-prefs { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); width: 100%; padding-top: var(--s4); border-top: 1px solid var(--line); }
+.guided .guided-pref { display: flex; flex: 1 1 max-content; max-width: 100%; flex-direction: column; gap: var(--s1); font-size: var(--fs-caption); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); min-width: 0; }
 .guided .guided-pref select {
-  height: 44px; width: 100%; min-width: 0; padding: 0 36px 0 var(--s3); border-radius: var(--r-pill); appearance: none;
+  min-height: 44px; height: auto; width: 100%; min-width: 0; padding-block: 4px; padding-inline: var(--s3) 36px; border-radius: var(--r-pill); appearance: none;
   border: 0; box-shadow: inset 0 0 0 1px var(--line); background: var(--surface-2) var(--chevron) no-repeat right 12px center / 16px;
   color: var(--text); font-size: var(--fs-sub); font-weight: 500; letter-spacing: 0; text-transform: none; cursor: pointer;
 }
+html[dir=rtl] .guided .guided-pref select { background-position: left 12px center; }
 .guided .guided-pref select:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
 
 .guided .guided-lists { display: grid; grid-template-columns: 1fr; gap: var(--s5); width: 100%; padding-top: var(--s4); border-top: 1px solid var(--line); }
@@ -45,7 +49,7 @@
 .guided .guided-phrases > li + li, .guided .guided-steps > li + li { box-shadow: inset 0 1px 0 var(--line); }
 .guided .guided-phrase {
   width: 100%; min-height: 48px; padding: var(--s2) var(--s4); border: 0; border-radius: 0; background: none;
-  display: flex; align-items: center; justify-content: space-between; gap: var(--s3); text-align: left;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s3); text-align: start;
   transition: background-color var(--d-base);
 }
 .guided .guided-phrase:hover:not(:disabled) { background: var(--hover); }
@@ -53,7 +57,7 @@
 .guided .guided-phrase[aria-current] .guided-phrase-name { color: var(--accent); }
 .guided .guided-phrase:disabled { cursor: default; color: var(--faint); }
 .guided .guided-phrase-name { font-weight: 600; font-size: var(--fs-body); }
-.guided .guided-phrase-status, .guided .guided-step-state { color: var(--muted); font-size: var(--fs-caption); text-align: right; font-variant-numeric: tabular-nums; }
+.guided .guided-phrase-status, .guided .guided-step-state { color: var(--muted); font-size: var(--fs-caption); text-align: end; font-variant-numeric: tabular-nums; }
 .guided .guided-step { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; padding: var(--s2) var(--s4); border-radius: 0; }
 .guided .guided-step.is-next { background: var(--accent-soft); }
 .guided .guided-step.is-next .guided-step-state { color: var(--accent); font-weight: 600; }
@@ -69,7 +73,7 @@
 .guided .guided-plan-item { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; padding: var(--s2) var(--s4); }
 .guided .guided-plan-item.is-current { background: var(--accent-soft); }
 .guided .guided-plan-name { font-weight: 600; font-size: var(--fs-body); min-width: 0; overflow-wrap: anywhere; }
-.guided .guided-plan-kind { color: var(--muted); font-size: var(--fs-caption); text-align: right; flex: none; max-width: 55%; }
+.guided .guided-plan-kind { color: var(--muted); font-size: var(--fs-caption); text-align: end; flex: none; max-width: 55%; }
 .guided .guided-session-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .guided .guided-session-btn, .guided .guided-bm-save, .guided .guided-bm-btn { min-height: 44px; height: 44px; justify-content: center; font-size: var(--fs-sub); padding: 0 var(--s4); }
 .guided .guided-bm-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2); }
@@ -91,7 +95,7 @@
   .guided .guided-bm { flex-direction: column; align-items: stretch; }
   .guided .guided-bm-buttons .guided-bm-btn { flex: 1; }
   .guided .guided-plan-item { flex-direction: column; align-items: flex-start; gap: 2px; }
-  .guided .guided-plan-kind { text-align: left; max-width: none; }
+  .guided .guided-plan-kind { text-align: start; max-width: none; }
   .guided .guided-session-btn { flex: 1 1 100%; }
 }
 
@@ -99,17 +103,26 @@
 @media (min-width: 700px) {
   .guided { place-items: center; padding: var(--s4); }
   /* a grid row sized by its content gives max-height: 100% nothing to hold to: the panel is capped by the window instead, so the body scrolls */
-  .guided .guided-panel { max-height: calc(100dvh - 2 * var(--s4)); border-radius: var(--r-lg); animation-name: guidedPop; }
+  .guided .guided-panel { max-height: calc(100dvh - 2 * max(var(--sat, 0px), var(--s4))); border-radius: var(--r-lg); animation-name: guidedPop; }
   .guided .guided-panel::before { display: none; }
   .guided .guided-head { padding: var(--s6) var(--s6) var(--s2); }
   .guided .guided-body { padding: var(--s1) var(--s6) var(--s6); }
-  .guided .guided-primary { width: auto; height: 44px; align-self: flex-start; font-size: var(--fs-headline); }
+  .guided .guided-primary { width: auto; min-height: 44px; align-self: flex-start; font-size: var(--fs-headline); }
   .guided .guided-lists { grid-template-columns: 1.2fr 1fr; }
 }
 @keyframes guidedPop { from { opacity: 0; transform: scale(.98); } }
-@media (max-width: 600px) {
-  .guided .guided-prefs { grid-template-columns: 1fr; gap: var(--s2); }
-  .guided .guided-pref { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--s3); }
-  .guided .guided-pref select { width: max(60%, 15em); max-width: 100%; }
+/* Native selects cannot wrap. Keep a full line for each value on phones and
+   with larger type. The entire form still scrolls under the song title. */
+.guided :is(.guided-primary, .guided-session-btn, .guided-bm-save, .guided-bm-btn) {
+  max-width: 100%; height: auto; padding-block: var(--s2); white-space: normal; overflow-wrap: anywhere;
+}
+html.ts-large .guided .guided-pref { flex-basis: 100%; }
+@media (max-width: 699px) {
+  .guided .guided-pref { flex-basis: 100%; }
+  .guided .guided-panel { padding-left: var(--sal, 0px); padding-right: var(--sar, 0px); }
+  .guided .guided-pref select { font-size: min(var(--fs-sub), max(18px, 5.65vw)); }
+}
+@media (max-height: 480px) {
+  .guided .guided-title { -webkit-line-clamp: 1; font-size: var(--fs-headline); }
 }
 @media (prefers-reduced-motion: reduce) { .guided, .guided-panel { animation: none; } }

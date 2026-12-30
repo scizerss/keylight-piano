@@ -1,39 +1,41 @@
+import { countText, language, listText, tr } from './i18n.js'
 import { BackupError, EXTENSION, RESTORE_CANCEL, RESTORE_KEEP_BOTH, RESTORE_REPLACE, backupRestoreRevision, createBackup, createProgressOnlyBackup, restoreBackup } from './backup-format.js'
 import { downloadFile } from './download.js'
+import { holdPage } from './page-hold.js'
 import { SHARE_LIMIT_BYTES } from './export-limit.js'
 import { COURSE, isItemDone, ownGet, parseProgress, placedAt } from './course/index.js'
 export { BackupError, MAGIC, VERSION, EXTENSION, createBackup, createProgressOnlyBackup, backupSize, RECORDINGS_TOO_LARGE, RECORDINGS_LEFT_OUT, readBackup, restoreBackup, planRestore, copySongId, mergedStorageValue, RESTORE_REPLACE, RESTORE_KEEP_BOTH, RESTORE_CANCEL } from './backup-format.js'
 
-const songsText = (count) => count + (count === 1 ? ' song' : ' songs')
+const songsText = (count) => countText(count, '{0} song', '{0} songs')
 
 // The plain question for a page with no dialog support (and the older confirm() form): replace or cancel only.
 export const restorePrompt = (plan) => promptText(plan.created, plan.songs.length, Object.keys(plan.storage).length)
-const promptText = (created, songCount, keyCount) => `Restore the backup from ${new Date(created).toLocaleString()}?\n\n` +
-  `${songsText(songCount)} and ${keyCount} saved settings and progress entries are added. ` +
-  'Songs and entries with the same identity are replaced; everything else you have stays. Recordings already on this device are kept when the backup has none.'
+const promptText = (created, songCount, keyCount) => tr('Restore the backup from {0}?\n\n', new Date(created).toLocaleString(language)) +
+  tr('{0} and {1} saved settings and progress entries are added. ', songsText(songCount), keyCount) +
+  tr('Songs and entries with the same identity are replaced; everything else you have stays. Recordings already on this device are kept when the backup has none.')
 
 // ----- the restore question: replace, keep both, or cancel -----
 const clipTitle = (title) => (title.length > 40 ? title.slice(0, 39) + '\u2026' : title)
-const titles = (items, max = 3, total = items.length) => items.slice(0, max).map((item) => clipTitle(item.title)).join(', ') + (total > Math.min(max, items.length) ? ` and ${total - Math.min(max, items.length)} more` : '')
+const titles = (items, max = 3, total = items.length) => items.slice(0, max).map((item) => clipTitle(item.title)).join(', ') + (total > Math.min(max, items.length) ? tr(' and {0} more', total - Math.min(max, items.length)) : '')
 
 /** The sentences the restore dialog shows for a planRestore() summary: { lead, lines: [...], recordings, explain } (explain: only when a choice matters). */
 export function restoreText(summary) {
   const lines = []
   const { added, replaced, storageChanged } = summary
-  if (added.length) lines.push(`${songsText(added.length)} not on this device will be added.`)
-  if (replaced.length) lines.push(`${songsText(replaced.length)} ${replaced.length === 1 ? 'differs' : 'differ'} from the copy on this device (${titles(replaced)}).`)
+  if (added.length) lines.push(tr('{0} not on this device will be added.', songsText(added.length)))
+  if (replaced.length) lines.push(countText(replaced.length, '{0} song differs from the copy on this device ({1}).', '{0} songs differ from the copy on this device ({1}).', titles(replaced)))
   const newer = replaced.filter((song) => song.localNewer)
   const recordings = replaced.filter((song) => song.recordingChanged)
-  if (recordings.length) lines.push(`Choose Keep both to save both recordings of ${titles(recordings)}.`)
-  if (newer.length) lines.push(`Edited on this device after the backup was made: ${titles(newer)}.`)
-  if (storageChanged.length) lines.push(`${storageChanged.length} progress or settings ${storageChanged.length === 1 ? 'entry differs' : 'entries differ'} from this device.`)
-  if (summary.progressNewer) lines.push('You have practised on this device since this backup was made.')
+  if (recordings.length) lines.push(tr('Choose Keep both to save both recordings of {0}.', titles(recordings)))
+  if (newer.length) lines.push(tr('Edited on this device after the backup was made: {0}.', titles(newer)))
+  if (storageChanged.length) lines.push(countText(storageChanged.length, '{0} progress or settings entry differs from this device.', '{0} progress or settings entries differ from this device.'))
+  if (summary.progressNewer) lines.push(tr('You have practised on this device since this backup was made.'))
   return {
-    lead: `Backup from ${new Date(summary.created).toLocaleString()}: ${songsText(summary.songCount)} and ${summary.keyCount} saved settings and progress entries.`,
+    lead: tr('Backup from {0}: {1} and {2} saved settings and progress entries.', new Date(summary.created).toLocaleString(language), songsText(summary.songCount), summary.keyCount),
     lines,
-    recordings: summary.audioKept > 0 || replaced.length > 0 ? 'Recordings already on this device are kept when the backup has none.' : '',
+    recordings: summary.audioKept > 0 || replaced.length > 0 ? tr('Recordings already on this device are kept when the backup has none.') : '',
     explain: summary.conflicts > 0
-      ? 'Replace with backup uses the backup\u2019s version. Keep both adds the backup\u2019s different songs as copies and keeps the better score of each pair.' : ''
+      ? tr('Replace with backup uses the backup’s version. Keep both adds the backup’s different songs as copies and keeps the better score of each pair.') : ''
   }
 }
 
@@ -52,7 +54,7 @@ export function chooseRestore(summary) {
     const back = document.activeElement
     let answer = RESTORE_CANCEL
     const dialog = make('dialog', 'support-dialog confirm-dialog restore-dialog')
-    const title = make('h2', '', 'Restore this backup?'); title.id = 'restoreDialogTitle'
+    const title = make('h2', '', tr('Restore this backup?')); title.id = 'restoreDialogTitle'
     title.tabIndex = -1
     const body = document.createElement('div'); body.id = 'restoreDialogText'
     body.append(make('p', 'restore-lead', text.lead))
@@ -71,10 +73,10 @@ export function chooseRestore(summary) {
       b.onclick = () => { answer = value; dialog.close() }
       return b
     }
-    const cancel = button('primary', 'Cancel', RESTORE_CANCEL)
+    const cancel = button('primary', tr('Cancel'), RESTORE_CANCEL)
     const buttons = [cancel]
-    if (summary.conflicts > 0) buttons.push(button('ghost', 'Keep both', RESTORE_KEEP_BOTH), button('ghost danger', 'Replace with backup', RESTORE_REPLACE))
-    else buttons.push(button('ghost', 'Restore', RESTORE_REPLACE))
+    if (summary.conflicts > 0) buttons.push(button('ghost', tr('Keep both'), RESTORE_KEEP_BOTH), button('ghost danger', tr('Replace with backup'), RESTORE_REPLACE))
+    else buttons.push(button('ghost', tr('Restore'), RESTORE_REPLACE))
     actions.append(...buttons)
     dialog.append(title, body, actions)
     // Tab stays inside the dialog (showModal already makes the rest of the page inert; this keeps the loop closed in every webview)
@@ -119,10 +121,10 @@ export function readAutoBackupIssue(storage) {
 export function autoBackupIssueText(issue) {
   const what = []
   if (issue.songs) what.push(songsText(issue.songs))
-  if (issue.settings) what.push(`${issue.settings} saved ${issue.settings === 1 ? 'setting' : 'settings'}`)
+  if (issue.settings) what.push(countText(issue.settings, '{0} saved setting', '{0} saved settings'))
   const named = issue.skipped.filter((s) => s.kind === 'song')
   const names = named.length ? ` (${titles(named, 2, Math.max(issue.songs, named.length))})` : ''
-  return `Automatic backup paused: ${what.join(' and ')} could not be included${names}. Your last good backup is kept.`
+  return tr('Automatic backup paused: {0} could not be included{1}. Your last good backup is kept.', listText(what), names)
 }
 export const AUTO_BACKUP_INTERVAL_MS = 6 * 60 * 60 * 1000
 export const AUTO_BACKUP_MAX_BYTES = 64 * 1024 * 1024     // AutoBackup.swift / BridgeMessage.maxAutoBackup refuse more
@@ -203,14 +205,14 @@ export const manualBackupMaxBytes = ({ IS_IOS = false, IS_ANDROID = false } = {}
 
 export function mountBackupControls(container, { listSongs, saveSongs, storage, notice, onRestored, choose = chooseRestore }) {
   const make = (text) => Object.assign(document.createElement('button'), { type: 'button', className: 'ghost', textContent: text })
-  const backup = make('Back up songs and progress')
-  const restore = make('Restore a backup')
+  const backup = make(tr('Back up songs and progress'))
+  const restore = make(tr('Restore a backup'))
   const input = Object.assign(document.createElement('input'), { type: 'file', accept: EXTENSION, hidden: true })
   // a warning row while the automatic backup is paused because something could not be included (runAutoBackup)
   const warning = Object.assign(document.createElement('div'), { className: 'backup-issue', hidden: true })
   warning.setAttribute('role', 'status')
   const warningText = document.createElement('p')
-  const backupNow = make('Back up now')
+  const backupNow = make(tr('Back up now'))
   warning.append(warningText, backupNow)
   const showIssue = () => {
     const issue = readAutoBackupIssue(storage)
@@ -223,9 +225,9 @@ export function mountBackupControls(container, { listSongs, saveSongs, storage, 
     if (busy) return
     busy = true
     for (const b of buttons) b.disabled = true
-    try { await action() } catch (error) {
+    try { await holdPage(action) } catch (error) {
       if (!(error instanceof Error)) throw error
-      notice(error instanceof BackupError ? error.message : 'That did not work: ' + error.message)
+      notice(error instanceof BackupError ? error.message : tr('That did not work: {0}', error.message))
     } finally {
       busy = false
       for (const b of buttons) b.disabled = false
@@ -238,8 +240,8 @@ export function mountBackupControls(container, { listSongs, saveSongs, storage, 
     const platform = await import('./platform.js')     // read when used: the page's platform, not at load (the unit tests have no page)
     const result = await createBackup({ songs: await listSongs(), storage, maxBytes: manualBackupMaxBytes(platform) })
     downloadBackup(result)
-    notice(`Backup download requested: ${songsText(result.songs)} with your settings and progress` +
-      (result.skipped.length ? `. Left out: ${result.skipped.map((song) => `${song.title} (${song.reason})`).join('; ')}` : '') +
+    notice(tr('Backup download requested: {0} with your settings and progress', songsText(result.songs)) +
+      (result.skipped.length ? tr('. Left out: {0}', result.skipped.map((song) => `${song.title} (${song.reason})`).join('; ')) : '') +
       (result.notice ? `. ${result.notice}` : ''))
   }, event && buttons.includes(event.currentTarget) ? event.currentTarget : backup)
   backup.onclick = manual
@@ -251,7 +253,7 @@ export function mountBackupControls(container, { listSongs, saveSongs, storage, 
     if (!file) return
     const result = await restoreBackup(file, { saveSongs, listSongs, storage, choose })
     if (result.restored) {
-      notice(result.songs ? `Restored ${songsText(result.songs)} and your settings and progress` : 'Restored your settings and progress')
+      notice(result.songs ? tr('Restored {0} and your settings and progress', songsText(result.songs)) : tr('Restored your settings and progress'))
       onRestored(result)
     }
   })

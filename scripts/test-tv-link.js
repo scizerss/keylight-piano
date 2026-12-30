@@ -53,7 +53,7 @@ async function main() {
       getScreen: () => ({ name: h.screen ?? (h.current ? 'play' : 'idle'), song: h.current ? { title: 'Song', artist: 'Artist' } : null }),
       getSettings: () => ({ delayMs: 160, view: 'CASCADE', noteLabels: 'off' }),
       getKeys: () => ({ held: new Set([60]), feedback: new Map() }),
-      enabled: o.enabled === undefined ? true : o.enabled, allowed: o.allowed, onEvent: (ev) => events.push(ev)
+      enabled: o.enabled === undefined ? true : o.enabled, allowed: o.allowed, locale: o.locale, onEvent: (ev) => events.push(ev)
     })
     h.msgs = () => sent.filter((e) => e.op === 'tvSend').map((e) => e.msg)
     h.types = () => h.msgs().map((m) => m.t)
@@ -199,6 +199,20 @@ async function main() {
     h.link.sendCalib({ startAt: 1, periodMs: 1400, count: 14 }); h.link.tick(); h.link.setSoundRoute('phone')
     assert.deepEqual(h.sent, [])
   })
+  await check('the TV receives display preferences first on every ready signal, including when locked', () => {
+    for (const allowed of [false, true]) {
+      const locale = { language: 'pt-BR', notation: 'solfege', unrelated: 'private' }
+      const h = harness({ allowed, locale })
+      for (let attempt = 0; attempt < 2; attempt++) {
+        h.sent.length = 0
+        h.ready()
+        assert.deepEqual(h.msgs()[0], { t: 'locale', language: 'pt-BR', notation: 'solfege' })
+        assert.deepEqual(h.types(), allowed ? ['locale', 'song', 'score', 'keys', 'state', 'screen'] : ['locale', 'screen'])
+        assert.equal(h.msgs().at(-1).name, allowed ? 'play' : 'premium')
+      }
+    }
+  })
+
   await check('a locked attached TV only receives the Premium screen until access is granted', () => {
     const h = harness({ allowed: false })
     h.link.setSoundRoute('phone')

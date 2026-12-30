@@ -26,21 +26,27 @@ Keylight shows falling notes over a keyboard that looks like yours, lights the n
 
 **Why Keylight exists:** Light-up keyboards like the ROLI LUMI Keys and Piano M often sit unused once owners step away from paid subscriptions or cloud-tethered apps. Keylight is a free, open-source (GPL-3.0), 100% offline alternative that revives ROLI, PartyKeys, and MIDI light-up keyboards (plus DIY Raspberry Pi LED strips) with real key lights, 94 lessons, sheet music, and local audio-to-notes import. Adopted by hundreds of learners from Reddit's piano and MIDI communities (450+ desktop downloads across 10 releases) and featured in PartyKeys' official Developer Community Project Library.
 
-Keylight 1.4 adds an experimental direct Bluetooth connection for PartyKeys on Apple silicon and better Airwave calibration. Try the [keyboard guide](https://keylightpiano.app/guide#partykeys-bluetooth), [join Discord](https://keylightpiano.app/community) or [report a bug privately](https://keylightpiano.app/report).
+### New in Keylight 1.5 for Mac and Windows
+
+Play through the lessons in English, French, German, Arabic, Swedish, Spanish or Brazilian Portuguese. In **Settings → Language and notes**, choose **A B C** or **Do Re Mi** in any language. [How to switch](docs/GUIDE.md#language-and-notes)
+
+The piano roll also handles slow imports better. If you back out while a song is loading, the editor stays closed.
+
+For experimental keyboard support, see the [PartyKeys](https://keylightpiano.app/guide#partykeys-bluetooth) and [Airwave](https://keylightpiano.app/guide#airwave) guides. You can [join Discord](https://keylightpiano.app/community) or [report a bug privately](https://keylightpiano.app/report).
 
 ## Download
 
 | Platform | File | Notes |
 |---|---|---|
-| Mac | Disk image (`.dmg`) | Apple silicon, macOS 13 or newer. Open the image and drag Keylight to Applications. Signed and notarized. |
-| Windows | Installer (`.exe`) | Windows 10 or 11, 64-bit. **Beta.** The wizard installs for the current user without administrator privileges. Keylight is not code-signed, so the first time Windows may say "Windows protected your PC": click **More info**, then **Run anyway**. |
+| Mac | [Disk image (.dmg)](https://github.com/scizerss/keylight-piano/releases/latest) | Apple silicon, macOS 13 or newer. Open the image and drag Keylight to Applications. Signed and notarized. |
+| Windows | [Installer (.exe) or portable ZIP](https://github.com/scizerss/keylight-piano/releases/latest) | Windows 10 or 11, 64-bit. **Unsigned beta.** Setup installs for your account. Windows may show a security warning. Compare the download with SHA256SUMS.txt on the release page before opening it. |
 | iPhone and iPad | [Switching from TestFlight](https://keylightpiano.app/iphone#moving-from-testflight) | Back up before switching. The App Store version has optional paid Premium features. |
 
-Desktop downloads are on the [latest release page](https://github.com/scizerss/keylight-piano/releases/latest).
+[Download Keylight for Mac or Windows](https://keylightpiano.app/#download). Both desktop versions are free. [Donations](https://ko-fi.com/scizers) are optional.
 
 Windows is in beta and has had limited hardware testing. Please include your Windows version and keyboard model if you [report a problem](https://keylightpiano.app/report).
 
-The Android version is in closed testing. There is no public Play Store release yet.
+The Android app is in development. There is no public Play Store release yet.
 
 ## What it does
 

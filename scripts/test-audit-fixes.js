@@ -47,6 +47,7 @@ test('a late close from a cancelled song retry cannot dismiss the next confirmat
   dlg.close = () => { dlg.open = false; pending.push(() => dlg.dispatchEvent(new Event('close'))) }
   const retry = new AbortController()
   const ask = vm.runInNewContext(cut(read('renderer/app.js'), 'function askConfirm(', '// What to try when no keyboard') + '\naskConfirm', {
+    ...require('./renderer-copy.cjs'),
     document, screen: 'search', $: id => controls[id],
     songRequests: { cancel: () => retry.abort() },
     haptic: warning => warnings.push(warning), status() {},
@@ -488,6 +489,7 @@ test('import actions report failures and a storage error does not prevent the li
   const { createSongRequests } = await import('../renderer/songloader.js')
   const { removedSongKeys } = await import('../renderer/practice-bests.js')
   const ctx = vm.createContext({
+    ...require('./renderer-copy.cjs'),
     removedSongKeys, createSongRequests, retryPlayerLoad: () => assert.fail('Unexpected retry'),
     IS_IOS: true, pendingRecording: null,
     THIS_COMPUTER: 'this device', SETTINGS_WRITE_ERROR: 'Storage unavailable',

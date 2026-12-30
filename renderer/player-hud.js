@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Player HUD behaviour (presentation only): auto-hide after ~3 s of playing, tap/move/key to wake, the "More" sheet,
 // the compact speed popover, drag scrubbing on the progress bar, the idle progress line, the bars on the position strip and what fits
 // in the top bar and in the row of speeds, hands and loop.
@@ -31,7 +32,7 @@ export function prefersReducedMotion() {
 // buttons, so the chip must still say what the rate is).
 export function speedChipLabel(rate) {
   const r = Number(rate)
-  if (!Number.isFinite(r) || r <= 0) return 'Speed'
+  if (!Number.isFinite(r) || r <= 0) return tr('Speed')
   return rateText(r)
 }
 // What a click inside the compact speed control does: a closed chip opens the list whatever was hit (the chip is the track itself
@@ -156,7 +157,7 @@ export function mountPlayerHud({ seekFraction, onFit }) {
     if (compact && !open && !selected) {
       track.tabIndex = 0
       track.setAttribute('role', 'button')
-      track.setAttribute('aria-label', 'Speed ' + (track.dataset.rate || ''))
+      track.setAttribute('aria-label', tr('Speed {0}', track.dataset.rate || ''))
       track.setAttribute('aria-expanded', 'false')
     } else {
       track.removeAttribute('tabindex'); track.removeAttribute('role'); track.removeAttribute('aria-label'); track.removeAttribute('aria-expanded')

@@ -229,6 +229,7 @@ async function main() {
       results: { classList: { contains: () => flags.resultsHidden !== false } }
     }
     const ctx = vm.createContext({
+      ...require('./renderer-copy.cjs'),
       player: new Player({}), song: makeSong(duration), screen: 'play', freeplay: false,
       gameMeta: null, exerciseMeta: null, courseExerciseRun: null, practiceRun: null, courseExamRun: () => false,
       guided: { running: () => !!flags.guidedRun }, handGuideRun: null, tourIsOpen: () => !!flags.tour, setup: { open: false },

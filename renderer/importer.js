@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Song import: MIDI / MusicXML (also compressed .mxl) files, and audio
 // recordings turned into notes.
 //
@@ -134,7 +135,7 @@ async function pickNotes(mod, frames, onsets, onProgress) {
 export const MAX_SECONDS = 20 * 60
 
 export async function transcribe(audioBuffer, onProgress = () => {}, signal) {
-  if (audioBuffer.duration > MAX_SECONDS) throw new Error('Recordings up to 20 minutes can be added')
+  if (audioBuffer.duration > MAX_SECONDS) throw new Error(tr('Recordings up to 20 minutes can be added'))
   const { mod, model } = await waitForImport(loadTranscriber(), signal)
   await waitForImport(mod.tf.ready(), signal)
   console.log('IMPORT transcribing on ' + mod.tf.getBackend() + ' backend')
@@ -225,10 +226,10 @@ export function parseLrc(text) {
   for (const line of String(text).split(/\r?\n/)) {
     let words
     for (const stamp of line.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)) {
-      if (out.length >= MAX_SYNCED_LINES) throw new Error('Too many timed lyric lines')
+      if (out.length >= MAX_SYNCED_LINES) throw new Error(tr('Too many timed lyric lines'))
       words ??= line.replace(/\[[^\[\]]*\]/g, '').trim()
       const item = { t: Number(stamp[1]) * 60 + Number(stamp[2]), text: words }
-      if (!validSyncedLine(item)) throw new Error('Invalid timestamp or lyric line too long')
+      if (!validSyncedLine(item)) throw new Error(tr('Invalid timestamp or lyric line too long'))
       out.push(item)
     }
   }
@@ -280,7 +281,7 @@ const MAX_ENTRY_BYTES = 50 * 1024 * 1024
 // One deflated entry. DecompressionStream is used when the browser has it and knows 'deflate-raw' (older Safari may not);
 // otherwise, or if the stream fails, the small inflater in inflate.js does it, with the same size cap.
 async function inflateEntry(data, name) {
-  const tooLarge = () => Object.assign(new Error(name + ' is too large to open'), { tooLarge: true })
+  const tooLarge = () => Object.assign(new Error(tr('{0} is too large to open', name)), { tooLarge: true })
   if (typeof DecompressionStream === 'function') {
     try {
       const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader()
@@ -304,7 +305,7 @@ async function inflateEntry(data, name) {
   }
   try { return inflateRaw(data, { maxBytes: MAX_ENTRY_BYTES }) } catch (e) {
     if (!(e instanceof InflateError)) throw e
-    throw e.tooLarge ? tooLarge() : new Error('The score inside this file is damaged and could not be unpacked')
+    throw e.tooLarge ? tooLarge() : new Error(tr('The score inside this file is damaged and could not be unpacked'))
   }
 }
 export function unzip(buffer) {
@@ -315,14 +316,14 @@ export function unzip(buffer) {
   for (let i = size - 22; i >= Math.max(0, size - 22 - 0xffff); i--) {
     if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break }
   }
-  if (eocd < 0) throw new Error('Not a zip file')
+  if (eocd < 0) throw new Error(tr('Not a zip file'))
   const count = dv.getUint16(eocd + 10, true)
   let p = dv.getUint32(eocd + 16, true)
-  if (count === 0xffff || p === 0xffffffff) throw new Error('ZIP64 archives are not supported')
+  if (count === 0xffff || p === 0xffffffff) throw new Error(tr('ZIP64 archives are not supported'))
   const utf8 = new TextDecoder()
   const entries = new Map()
   for (let k = 0; k < count; k++) {
-    if (p + 46 > size || dv.getUint32(p, true) !== 0x02014b50) throw new Error('Broken zip directory')
+    if (p + 46 > size || dv.getUint32(p, true) !== 0x02014b50) throw new Error(tr('Broken zip directory'))
     const nlen = dv.getUint16(p + 28, true)
     entries.set(utf8.decode(new Uint8Array(buffer, p + 46, Math.min(nlen, size - p - 46))), {
       flags: dv.getUint16(p + 8, true), method: dv.getUint16(p + 10, true),
@@ -332,16 +333,16 @@ export function unzip(buffer) {
   }
   const read = async (name) => {
     const e = entries.get(name)
-    if (!e) throw new Error('No ' + name + ' in the archive')
-    if (e.flags & 1) throw new Error('Encrypted archives are not supported')
-    if (e.usize > MAX_ENTRY_BYTES || (e.method === 0 && e.csize > MAX_ENTRY_BYTES)) throw new Error(name + ' is too large to open')
-    if (e.local + 30 > size || dv.getUint32(e.local, true) !== 0x04034b50) throw new Error('Broken zip entry ' + name)
+    if (!e) throw new Error(tr('No {0} in the archive', name))
+    if (e.flags & 1) throw new Error(tr('Encrypted archives are not supported'))
+    if (e.usize > MAX_ENTRY_BYTES || (e.method === 0 && e.csize > MAX_ENTRY_BYTES)) throw new Error(tr('{0} is too large to open', name))
+    if (e.local + 30 > size || dv.getUint32(e.local, true) !== 0x04034b50) throw new Error(tr('Broken zip entry {0}', name))
     // sizes come from the directory: a local header may leave them to a trailing descriptor
     const at = e.local + 30 + dv.getUint16(e.local + 26, true) + dv.getUint16(e.local + 28, true)
-    if (at > size) throw new Error('Broken zip entry ' + name)
+    if (at > size) throw new Error(tr('Broken zip entry {0}', name))
     const data = new Uint8Array(buffer, at, Math.max(0, Math.min(e.csize, size - at)))
     if (e.method === 0) return data
-    if (e.method !== 8) throw new Error('Unsupported zip compression (method ' + e.method + ')')
+    if (e.method !== 8) throw new Error(tr('Unsupported zip compression (method {0})', e.method))
     return inflateEntry(data, name)
   }
   return { names: [...entries.keys()], read }
@@ -363,7 +364,7 @@ export async function readMxl(buffer) {
     path = pick ? pick.path : ''
   }
   if (!zip.names.includes(path)) path = zip.names.find((n) => !n.startsWith('META-INF/') && /\.(xml|musicxml)$/i.test(n)) || ''
-  if (!path) throw new Error('No score found in this .mxl file')
+  if (!path) throw new Error(tr('No score found in this .mxl file'))
   return decodeText(await zip.read(path))
 }
 
@@ -387,11 +388,11 @@ export const MAX_KEPT_VIDEO = 60 * 1024 * 1024
 // A file is read into memory (and an audio file decoded to raw samples, many times its size), so a very large one is refused first.
 export const MAX_IMPORT_BYTES = 100 * 1024 * 1024
 export function checkImportSize(file) {
-  if (file && Number.isFinite(file.size) && file.size > MAX_IMPORT_BYTES) throw new Error('This file is too large to add. The limit is 100 MB.')
+  if (file && Number.isFinite(file.size) && file.size > MAX_IMPORT_BYTES) throw new Error(tr('This file is too large to add. The limit is 100 MB.'))
 }
 // seconds: the length from a file's header (null when it does not say); checked before any decoding
 export function checkImportDuration(seconds) {
-  if (Number.isFinite(seconds) && seconds > MAX_SECONDS) throw new Error('Recordings up to 20 minutes can be added')
+  if (Number.isFinite(seconds) && seconds > MAX_SECONDS) throw new Error(tr('Recordings up to 20 minutes can be added'))
 }
 
 // The decoded sound of an audio file, or of a video's audio track. A failure says what to do instead of "Unable to decode".
@@ -421,8 +422,8 @@ function withDecodeTimeout(work, ms) {
   let timer
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => {
-      console.warn?.('Keylight audio decode timed out after ' + ms + ' ms; releasing the import slot')
-      reject(new Error('This audio file took too long to decode. Try another file or convert it to mp3, m4a or wav.'))
+      console.warn?.(tr('Keylight audio decode timed out after ') + ms + ' ms; releasing the import slot')
+      reject(new Error(tr('This audio file took too long to decode. Try another file or convert it to mp3, m4a or wav.')))
     }, ms)
     timer.unref?.()
   })
@@ -431,14 +432,14 @@ function withDecodeTimeout(work, ms) {
 
 async function readImportAudio(ctx, file, signal) {
   let bytes
-  try { bytes = await file.arrayBuffer() } catch { throw new Error('This file could not be read') }
+  try { bytes = await file.arrayBuffer() } catch { throw new Error(tr('This file could not be read')) }
   signal?.throwIfAborted()
   try { return await ctx.decodeAudioData(bytes) } catch (e) {
     const video = isVideoFile(file)
     const why = e && e.message ? ' (' + e.message + ')' : ''
     throw new Error(video
-      ? 'The sound of this video could not be read here, or the video has no sound' + why + '. Save just the audio (an m4a or mp3 file) and add that instead.'
-      : 'This audio file could not be read' + why + '. Try an mp3, m4a or wav file.')
+      ? tr('The sound of this video could not be read here, or the video has no sound{0}. Save just the audio (an m4a or mp3 file) and add that instead.', why)
+      : tr('This audio file could not be read{0}. Try an mp3, m4a or wav file.', why))
   }
 }
 
@@ -462,7 +463,7 @@ export function rearrangeCover(record, difficulty, keyRange) {
   if (!next || (current?.difficulty === difficulty && current.keyRange.lo === keyRange.lo && current.keyRange.hi === keyRange.hi)) return record
   // arrange emits fresh, finger-free notes. normalise assigns fingers for this layout.
   const notes = arrange(record.coverRaw, next)
-  if (!notes.length) throw new Error('No notes fit this keyboard')
+  if (!notes.length) throw new Error(tr('No notes fit this keyboard'))
   const song = normalise(record.title, { notes, tempo: record.tempo, duration: record.duration })
   return { ...record, notes: song.notes, duration: song.duration, coverArrangement: next }
 }
@@ -477,7 +478,7 @@ export async function importFile(file, opts) {
   signal?.throwIfAborted()
   checkImportSize(file)       // before anything reads the file
   if (isScoreFile(file)) {
-    stage('Reading notes', 0.2)
+    stage(tr('Reading notes'), 0.2)
     const parsed = await waitForImport(parseSongFile(file), signal)
     const song = normalise(file.name, parsed)
     // the file's own title and composer (MusicXML work / movement title and
@@ -485,10 +486,10 @@ export async function importFile(file, opts) {
     const guess = guessFromFilename(file.name)
     const artist = parsed.artist || guess.artist
     song.title = parsed.title || guess.title || song.title
-    song.artist = artist || 'Imported'
+    song.artist = artist || tr('Imported')
     const written = sanitizeLyrics(parsed.lyrics)
     if (opts.lookup) {
-      stage(written.length ? 'Finding cover' : 'Finding cover and lyrics', 0.7)
+      stage(written.length ? tr('Finding cover') : tr('Finding cover and lyrics'), 0.7)
       ;[song.cover, song.lyrics] = await waitForImport(Promise.all([
         fetchCover(song.title, artist), written.length ? null : fetchLyrics(song.title, artist, song.duration)
       ]), signal)
@@ -497,9 +498,9 @@ export async function importFile(file, opts) {
     if (written.length) Object.assign(song, lyricFields(written))
     return song
   }
-  if (!isAudioFile(file)) throw new Error('Pick a MIDI, MusicXML, audio or video file')
+  if (!isAudioFile(file)) throw new Error(tr('Pick a MIDI, MusicXML, audio or video file'))
 
-  stage('Reading the file', 0.02)
+  stage(tr('Reading the file'), 0.02)
   const tags = await waitForImport(readTags(file), signal)
   const guess = guessFromFilename(file.name)
   const title = tags.title || guess.title
@@ -507,17 +508,17 @@ export async function importFile(file, opts) {
   checkImportDuration(tags.duration)      // from the header: no decoding for a recording that is too long
   let song
   if (cover) {
-    const label = 'Making a piano cover'
+    const label = tr('Making a piano cover')
     stage(label, 0.05)
     const result = await cover.generate({ signal, onProgress: (p) => stage(label, 0.05 + 0.8 * p) })
     signal?.throwIfAborted()
     const input = result?.notes
-    if (Array.isArray(input) && input.length > MAX_NOTES) throw new Error('This piano cover has too many notes. Try a shorter recording.')
+    if (Array.isArray(input) && input.length > MAX_NOTES) throw new Error(tr('This piano cover has too many notes. Try a shorter recording.'))
     if (!Array.isArray(input) || !input.every((n) => validCoverNote(n, Number.MIN_VALUE))) {
-      throw new Error('The piano cover contains invalid notes.')
+      throw new Error(tr('The piano cover contains invalid notes.'))
     }
     const raw = cleanCoverNotes(input)
-    if (!raw.length) throw new Error('No notes could be heard in this recording')
+    if (!raw.length) throw new Error(tr('No notes could be heard in this recording'))
     checkImportDuration(result.duration)
     song = rearrangeCover({
       title, coverRaw: raw, coverModelDifficulty: cleanCoverModelDifficulty(result.modelDifficulty),
@@ -526,9 +527,9 @@ export async function importFile(file, opts) {
   } else {
     const decoded = await waitForImport(decodeFileAudio(opts.ctx, file, signal), signal)
     checkImportDuration(decoded.duration)
-    stage('Listening for notes', 0.05)
-    let notes = await transcribe(decoded, (p) => stage('Listening for notes', 0.05 + 0.8 * p), signal)
-    if (!notes.length) throw new Error('No notes could be heard in this recording')
+    stage(tr('Listening for notes'), 0.05)
+    let notes = await transcribe(decoded, (p) => stage(tr('Listening for notes'), 0.05 + 0.8 * p), signal)
+    if (!notes.length) throw new Error(tr('No notes could be heard in this recording'))
     if (opts.simplify) notes = simplifyNotes(notes)
     song = normalise(title, { notes, duration: decoded.duration, tempo: estimateTempo(notes) })
   }
@@ -538,7 +539,7 @@ export async function importFile(file, opts) {
   song.cover = tags.cover
   song.lyrics = tags.lyrics
   if (opts.lookup && (!song.cover || !song.lyrics)) {
-    stage('Finding cover and lyrics', 0.9)
+    stage(tr('Finding cover and lyrics'), 0.9)
     const [artwork, lyrics] = await waitForImport(Promise.all([
       song.cover ? null : fetchCover(title, artist),
       song.lyrics ? null : fetchLyrics(title, artist, song.duration)
@@ -551,10 +552,10 @@ export async function importFile(file, opts) {
   // WAV would be larger still), so a big video is read for its notes and then dropped.
   if (isVideoFile(file) && file.size > MAX_KEPT_VIDEO) {
     song.audio = null
-    song.importNotice = 'The notes were taken from the video, but the video itself is too large to keep (over ' + Math.round(MAX_KEPT_VIDEO / 1048576) + ' MB), so it will not play along.'
+    song.importNotice = tr('The notes were taken from the video, but the video itself is too large to keep (over {0} MB), so it will not play along.', Math.round(MAX_KEPT_VIDEO / 1048576))
   }
   song.source = 'audio'
-  stage('Done', 1)
+  stage(tr('Done'), 1)
   return song
 }
 

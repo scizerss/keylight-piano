@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // The first-run setup and the Connect screen: the pure parts (which steps, going back, what a row or the banner says).
 // No DOM and no app state here, so scripts/test-setup-flow.js loads it as it is. app.js draws the screens from these.
 import { stepsFor, normalizeChoice } from './keyboard-profiles.js'
@@ -23,9 +24,9 @@ export function planFor(choice, { first = true, connectOnly = false } = {}) {
 // ---------- "How much piano have you played?" ----------
 
 export const EXPERIENCES = Object.freeze([
-  { id: 'new', name: 'Brand new', sub: 'Start from the very first key. Finger numbers and hand placement help.' },
-  { id: 'some', name: 'Know a little', sub: 'You can find a few notes. Note names on the falling notes.' },
-  { id: 'experienced', name: 'I already play', sub: 'Go straight to the songs. No extra hints.' }
+  { id: 'new', name: tr('Brand new'), sub: tr('Start from the very first key. Finger numbers and hand placement help.') },
+  { id: 'some', name: tr('Know a little'), sub: tr('You know a few keys. See each note’s name as it falls.') },
+  { id: 'experienced', name: tr('I already play'), sub: tr('Go straight to the songs. No extra hints.') }
 ])
 export const GOAL_CHOICES = Object.freeze([5, 10, 15])
 export const normalizeExperience = (v) => (EXPERIENCES.some((e) => e.id === v) ? v : '')
@@ -48,10 +49,10 @@ export function experienceDefaults(experience) {
  */
 export function readyView(experience) {
   const id = normalizeExperience(experience)
-  if (id === 'new') return { title: 'You’re set', copy: 'Lesson 1 starts by meeting your fingers, then you play your first tune.', next: 'Start your first lesson', go: 'lesson', alt: null, altGo: null, skip: 'Go to Home' }
-  if (id === 'some') return { title: 'You’re set', copy: 'Start at the beginning, or take a short test to skip what you know.', next: 'Start lesson 1', go: 'lesson', alt: 'Find my level', altGo: 'level', skip: 'Go to Home' }
-  if (id === 'experienced') return { title: 'You’re set', copy: 'Pick any song. The course and a level test are there when you want them.', next: 'Go to Songs', go: 'songs', alt: null, altGo: null, skip: 'Go to Home' }
-  return { title: 'You’re set', copy: 'Watch the start of Ode to Joy, then play it one note at a time.', next: 'Start your first lesson', go: 'lesson', alt: null, altGo: null, skip: 'Go to Home' }
+  if (id === 'new') return { title: tr('You’re set'), copy: tr('Lesson 1 starts by meeting your fingers, then you play your first tune.'), next: tr('Start your first lesson'), go: 'lesson', alt: null, altGo: null, skip: tr('Go to Home') }
+  if (id === 'some') return { title: tr('You’re set'), copy: tr('Start at the beginning, or take a short test to skip what you know.'), next: tr('Start lesson 1'), go: 'lesson', alt: tr('Find my level'), altGo: 'level', skip: tr('Go to Home') }
+  if (id === 'experienced') return { title: tr('You’re set'), copy: tr('Pick any song. The course and a level test are there when you want them.'), next: tr('Go to Songs'), go: 'songs', alt: null, altGo: null, skip: tr('Go to Home') }
+  return { title: tr('You’re set'), copy: tr('Watch the start of Ode to Joy, then play it one note at a time.'), next: tr('Start your first lesson'), go: 'lesson', alt: null, altGo: null, skip: tr('Go to Home') }
 }
 
 /** The step after `current` in this plan, or null when the setup is finished. */
@@ -72,22 +73,22 @@ export const canGoBack = (history) => history.length > 1
 /** "24 keys", "48 keys, two joined", "48 keys, two keyboards", "49 keys"; '' when the count is not known. */
 export function keysText(info) {
   if (!info || !Number.isFinite(info.keys) || info.keys <= 0) return ''
-  if ((info.blocks || 0) >= 2) return info.keys + ' keys, ' + (info.joined ? 'two joined' : 'two keyboards')
-  return info.keys + ' keys'
+  if ((info.blocks || 0) >= 2) return tr('{0} keys, {1}', info.keys, info.joined ? tr('two joined') : tr('two keyboards'))
+  return tr('{0} keys', info.keys)
 }
 
 /** "Connected: LUMI Keys, 24 keys." from keyboardInfo() (app.js); falls back to the port name. */
 export function connectedText(info, fallbackName = '') {
-  const name = (info && info.name) || fallbackName || 'your keyboard'
+  const name = (info && info.name) || fallbackName || tr('your keyboard')
   const keys = keysText(info)
-  return 'Connected: ' + name + (keys ? ', ' + keys : '') + '.'
+  return tr('Connected: {0}{1}.', name, keys ? ', ' + keys : '')
 }
 
 /** The title and line for the connect step, by choice. */
 export function connectCopy(choice, { ios = false } = {}) {
-  if (normalizeChoice(choice) === 'roli') return { title: 'Turn on your keyboard', copy: 'Press the power button. Using two? Snap them together first.' }
-  if (normalizeChoice(choice) === 'partykeys') return { title: 'Turn on your keyboard', copy: ios ? 'Hold the power button for 3 seconds, until the keys light up in a moving pattern. A short press only shows the battery.' : 'Plug in a USB cable, or hold the power button for 3 seconds and connect by Bluetooth.' }
-  return { title: 'Connect your keyboard', copy: ios ? 'Turn on Bluetooth on your keyboard, or plug it in with a USB adapter.' : 'Plug in a USB cable, or turn on Bluetooth on your keyboard.' }
+  if (normalizeChoice(choice) === 'roli') return { title: tr('Turn on your keyboard'), copy: tr('Press the power button. Using two? Snap them together first.') }
+  if (normalizeChoice(choice) === 'partykeys') return { title: tr('Turn on your keyboard'), copy: ios ? tr('Hold the power button for 3 seconds, until the keys light up in a moving pattern. A short press only shows the battery.') : tr('Plug in a USB cable, or hold the power button for 3 seconds and connect by Bluetooth.') }
+  return { title: tr('Connect your keyboard'), copy: ios ? tr('Turn on Bluetooth on your keyboard, or plug it in with a USB adapter.') : tr('Plug in a USB cable, or turn on Bluetooth on your keyboard.') }
 }
 
 // ---------- a row in the device list ----------
@@ -103,15 +104,15 @@ export const CONNECT_TIMEOUT_MS = 25000
  */
 export function rowView(device, { since = 0, now = 0, several = false } = {}) {
   const state = device && device.state
-  if (state === 'connected') return { status: 'Connected', tone: 'ok', busy: false, action: several ? 'identify' : null, button: several ? 'Identify' : '' }
-  if (state === 'reconnecting') return { status: 'Reconnecting…', tone: 'wait', busy: true, action: null, button: '' }
+  if (state === 'connected') return { status: tr('Connected'), tone: 'ok', busy: false, action: several ? 'identify' : null, button: several ? tr('Identify') : '' }
+  if (state === 'reconnecting') return { status: tr('Reconnecting…'), tone: 'wait', busy: true, action: null, button: '' }
   // Connect was tapped (or the device says it is connecting): a spinner until the host timeout, then a way to try again
   const waiting = state === 'connecting' || since > 0   // app.js clears `since` once the device reports connected or reconnecting
-  if (since < 0 || (waiting && since > 0 && now - since >= CONNECT_TIMEOUT_MS)) return { status: 'Didn’t connect. Is it switched on and close by?', tone: 'warn', busy: false, action: 'connect', button: 'Try again' }
-  if (waiting && since > 0 && now - since >= 8000) return { status: 'Still connecting. If asked, tap Pair.', tone: 'wait', busy: true, action: null, button: '' }
-  if (waiting) return { status: 'Connecting…', tone: 'wait', busy: true, action: null, button: '' }
-  if (state === 'lost') return { status: 'Turned off or out of range', tone: 'warn', busy: false, action: 'connect', button: 'Connect' }
-  return { status: device && device.known ? 'Used before' : 'Ready to connect', tone: 'idle', busy: false, action: 'connect', button: 'Connect' }
+  if (since < 0 || (waiting && since > 0 && now - since >= CONNECT_TIMEOUT_MS)) return { status: tr('Didn’t connect. Is it switched on and close by?'), tone: 'warn', busy: false, action: 'connect', button: tr('Try again') }
+  if (waiting && since > 0 && now - since >= 8000) return { status: tr('Still connecting. If asked, tap Pair.'), tone: 'wait', busy: true, action: null, button: '' }
+  if (waiting) return { status: tr('Connecting…'), tone: 'wait', busy: true, action: null, button: '' }
+  if (state === 'lost') return { status: tr('Turned off or out of range'), tone: 'warn', busy: false, action: 'connect', button: tr('Connect') }
+  return { status: device && device.known ? tr('Used before') : tr('Ready to connect'), tone: 'idle', busy: false, action: 'connect', button: tr('Connect') }
 }
 
 /** Rows in a stable order: connected first, then the rest by name (ios-ble.js already numbers twins "LUMI Keys 1", "LUMI Keys 2"). */
@@ -128,17 +129,17 @@ export const SUPPORT_EMAIL = 'support@keylightpiano.app'
 /** Plain text for the support email: what Keylight saw, no personal data. */
 export function supportDetails({ name = '', keys = 0, platform = '', version = '' } = {}) {
   return [
-    'Keyboard: ' + (name || 'not detected'),
-    'Keys: ' + (keys > 0 ? keys : 'unknown'),
-    platform && 'Device: ' + platform,
-    version && 'Keylight: ' + version
+    tr('Keyboard: {0}', name || tr('not detected')),
+    tr('Keys: {0}', keys > 0 ? keys : tr('unknown')),
+    platform && tr('Device: {0}', platform),
+    version && tr('Keylight: {0}', version)
   ].filter(Boolean).join('\n')
 }
 
 /** mailto with a subject and body prefilled (needs a link rule that accepts it: see the iOS LinkPolicy). */
 export function supportMailto(details = {}) {
-  const subject = 'Keyboard not listed' + (details.name ? ': ' + details.name : '')
-  const body = 'Hello, Keylight does not list my keyboard.\n\n' + supportDetails(details) + '\n\n'
+  const subject = tr('Keyboard not listed') + (details.name ? ': ' + details.name : '')
+  const body = tr('Hello, Keylight does not list my keyboard.\n\n') + supportDetails(details) + '\n\n'
   return 'mailto:' + SUPPORT_EMAIL + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body)
 }
 
@@ -186,9 +187,9 @@ export function bannerTick(state, now) {
 }
 
 export function bannerText(state) {
-  const name = state.name || 'Your keyboard'
-  if (state.show === 'lost') return { tone: 'warn', spin: false, text: name + ' disconnected. Turn it back on and Keylight reconnects.' }
-  if (state.show === 'reconnecting') return { tone: 'wait', spin: true, text: 'Reconnecting to ' + name + '…' }
-  if (state.show === 'reconnected') return { tone: 'ok', spin: false, text: 'Reconnected' }
+  const name = state.name || tr('Your keyboard')
+  if (state.show === 'lost') return { tone: 'warn', spin: false, text: tr('{0} disconnected. Turn it back on and Keylight reconnects.', name) }
+  if (state.show === 'reconnecting') return { tone: 'wait', spin: true, text: tr('Reconnecting to {0}…', name) }
+  if (state.show === 'reconnected') return { tone: 'ok', spin: false, text: tr('Reconnected') }
   return null
 }

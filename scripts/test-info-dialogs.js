@@ -43,8 +43,9 @@ function fixture() {
   }
   const run = () => { while (pending.length) pending.shift()() }
   const source = readFileSync(join(__dirname, '../renderer/info-dialogs.js'), 'utf8')
-  const mount = vm.runInNewContext(source.replace('export function mountInfoDialogs', 'function mountInfoDialogs') +
+  const mount = vm.runInNewContext(source.replace("import { tr } from './i18n.js'", '').replace('export function mountInfoDialogs', 'function mountInfoDialogs') +
     '\nmountInfoDialogs', {
+    ...require('./renderer-copy.cjs'),
     document, URL, AbortController, location: { href: 'https://app.test/renderer/index.html' },
     setTimeout(fn) { timers.add(fn); return fn }, clearTimeout(fn) { timers.delete(fn) },
     async fetch(url) {

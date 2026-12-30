@@ -13,6 +13,7 @@ async function loadViews(visits) {
   let src = fs.readFileSync(path.join(dir, 'views.js'), 'utf8')
   const patch = (from, to) => { assert.ok(from.test(src), `views.js no longer matches ${from}`); src = src.replace(from, to) }
   patch(/from '\.\/theme\.js'/, `from '${pathToFileURL(path.join(dir, 'theme.js')).href}'`)
+  patch(/from '\.\/i18n\.js'/, `from '${pathToFileURL(path.join(dir, 'i18n.js')).href}'`)
   patch(/from '\.\/key-letters\.js'/, `from '${pathToFileURL(path.join(dir, 'key-letters.js')).href}'`)
   for (const name of ['drawNote3D', 'drawNote']) {
     patch(new RegExp(`function ${name}\\(ctx, n,[^)]*\\) \\{`), '$& globalThis.__drawn.push([n, alpha, waitPulse > 0]); return')

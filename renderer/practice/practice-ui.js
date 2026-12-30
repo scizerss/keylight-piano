@@ -1,3 +1,4 @@
+import { countText, tr } from '../i18n.js'
 // The Practice hub: one suggestion, then a row per activity in two short lists; the metronome opens under its row. DOM is built with createElement and
 // textContent only. Everything that touches the app is injected through `deps`:
 //   deps.activities            the registry list (default: ACTIVITIES)
@@ -47,8 +48,8 @@ function icon(id, cls = 'pr-ic') {
 }
 // The two lists, in the order they are read. An activity that is in neither goes at the end of the second.
 export const GROUPS = [
-  { name: 'Train', ids: ['ear', 'echo', 'rhythm', 'sight'] },
-  { name: 'Play and make', ids: ['playground', 'jam', 'toolbox', 'games', 'metronome'] }
+  { name: tr('Train'), ids: ['ear', 'echo', 'rhythm', 'sight'] },
+  { name: tr('Play and make'), ids: ['playground', 'jam', 'toolbox', 'games', 'metronome'] }
 ]
 
 export function mountPractice(root, deps) {
@@ -72,21 +73,21 @@ export function mountPractice(root, deps) {
       d.classList.toggle('now', metro.running && i === metro.beat)
       d.classList.toggle('first', i === 0)
     })
-    ui.beatText.textContent = metro.running && metro.beat >= 0 ? `Beat ${metro.beat + 1} of ${metro.bpb}` : 'Stopped'
+    ui.beatText.textContent = metro.running && metro.beat >= 0 ? tr('Beat {0} of {1}', metro.beat + 1, metro.bpb) : tr('Stopped')
   }
   function paintMetro() {
     if (!ui) return
     ui.tempo.value = String(metro.bpm)
     ui.slider.value = String(metro.bpm)
-    ui.slider.setAttribute('aria-valuetext', metro.bpm + ' beats per minute')
+    ui.slider.setAttribute('aria-valuetext', tr('{0} beats per minute', metro.bpm))
     for (const b of ui.bars) b.setAttribute('aria-pressed', String(Number(b.dataset.n) === metro.bpb))
     ui.accent.checked = metro.accent
-    ui.toggle.textContent = metro.running ? 'Stop' : 'Start'
-    ui.toggle.setAttribute('aria-label', metro.running ? 'Stop the metronome' : 'Start the metronome')
+    ui.toggle.textContent = metro.running ? tr('Stop') : tr('Start')
+    ui.toggle.setAttribute('aria-label', metro.running ? tr('Stop the metronome') : tr('Start the metronome'))
     ui.toggle.classList.toggle('primary', !metro.running)
     ui.toggle.classList.toggle('ghost', metro.running)
     ui.panel.classList.toggle('running', metro.running)
-    if (ui.line) ui.line.textContent = metro.running ? `Running at ${metro.bpm}` : ui.idle      // the row says so when the controls are closed
+    if (ui.line) ui.line.textContent = metro.running ? tr('Running at {0}', metro.bpm) : ui.idle      // the row says so when the controls are closed
     paintBeat()
   }
   function buildDots() {
@@ -150,24 +151,24 @@ export function mountPractice(root, deps) {
 
   function buildMetronome(activity) {
     const tempo = el('input', { type: 'number', id: 'prTempo', min: 40, max: 220, step: 1, inputmode: 'numeric', class: 'pr-num' })
-    const slider = el('input', { type: 'range', min: 40, max: 220, step: 1, class: 'pr-slider', 'aria-label': 'Tempo slider, 40 to 220 beats per minute' })
-    const bars = BAR_SIZES.map((n) => el('button', { type: 'button', class: 'pr-seg', 'data-n': n, 'aria-pressed': 'false', 'aria-label': `${n} beats per bar`, text: String(n), onclick: () => setBar(n) }))
+    const slider = el('input', { type: 'range', min: 40, max: 220, step: 1, class: 'pr-slider', 'aria-label': tr('Tempo slider, 40 to 220 beats per minute') })
+    const bars = BAR_SIZES.map((n) => el('button', { type: 'button', class: 'pr-seg', 'data-n': n, 'aria-pressed': 'false', 'aria-label': countText(n, '{0} beat per bar', '{0} beats per bar'), text: String(n), onclick: () => setBar(n) }))
     const accent = el('input', { type: 'checkbox', id: 'prAccent', checked: true })
-    const toggle = el('button', { type: 'button', class: 'ghost pr-start', onclick: () => (metro.running ? stopMetro() : startMetro()), text: 'Start' })
+    const toggle = el('button', { type: 'button', class: 'ghost pr-start', onclick: () => (metro.running ? stopMetro() : startMetro()), text: tr('Start') })
     const dotRow = el('div', { class: 'pr-dots', 'aria-hidden': 'true' })
-    const beatText = el('span', { class: 'pr-beattext', text: 'Stopped' })
+    const beatText = el('span', { class: 'pr-beattext', text: tr('Stopped') })
     const step = (d, label, glyph) => el('button', { type: 'button', class: 'pr-step', 'aria-label': label, text: glyph, onclick: () => setTempo(metro.bpm + d) })
-    const panel = el('div', { class: 'pr-metro', id: 'prMetro', role: 'group', 'aria-label': 'Metronome controls', hidden: true },
+    const panel = el('div', { class: 'pr-metro', id: 'prMetro', role: 'group', 'aria-label': tr('Metronome controls'), hidden: true },
       el('div', { class: 'pr-tempo' },
-        el('label', { for: 'prTempo', class: 'pr-lab', text: 'Tempo (beats per minute)' }),
-        el('div', { class: 'pr-dial' }, step(-1, 'Slower by one beat per minute', '\u2212'), tempo, step(1, 'Faster by one beat per minute', '+')),
+        el('label', { for: 'prTempo', class: 'pr-lab', text: tr('Tempo (beats per minute)') }),
+        el('div', { class: 'pr-dial' }, step(-1, tr('Slower by one beat per minute'), '\u2212'), tempo, step(1, tr('Faster by one beat per minute'), '+')),
         el('span', { class: 'pr-unit', 'aria-hidden': 'true', text: 'BPM' }),
-        el('button', { type: 'button', class: 'ghost pr-tap', text: 'Tap tempo', 'aria-label': 'Tap tempo: tap along with the beat', onclick: tap })),
+        el('button', { type: 'button', class: 'ghost pr-tap', text: tr('Tap tempo'), 'aria-label': tr('Tap tempo: tap along with the beat'), onclick: tap })),
       slider,
       el('div', { class: 'pr-dots-wrap' }, dotRow, beatText),
       el('div', { class: 'pr-opts' },
-        el('div', { class: 'pr-row' }, el('span', { class: 'pr-lab', id: 'prBarsLab', text: 'Beats per bar' }), el('div', { class: 'pr-segs', role: 'group', 'aria-labelledby': 'prBarsLab' }, ...bars)),
-        el('label', { class: 'pr-check' }, accent, el('span', { text: 'Accent on beat one' }))),
+        el('div', { class: 'pr-row' }, el('span', { class: 'pr-lab', id: 'prBarsLab', text: tr('Beats per bar') }), el('div', { class: 'pr-segs', role: 'group', 'aria-labelledby': 'prBarsLab' }, ...bars)),
+        el('label', { class: 'pr-check' }, accent, el('span', { text: tr('Accent on beat one') }))),
       el('div', { class: 'pr-acts' }, toggle))
     tempo.addEventListener('change', () => setTempo(tempo.value))
     slider.addEventListener('input', () => setTempo(slider.value))
@@ -183,8 +184,8 @@ export function mountPractice(root, deps) {
   // The row says how you did at the level it will start, or what the exercise is.
   function paintRow(a) {
     const p = picks.get(a.id), level = Number(p.select.value), best = bestAt(stats(), a.id, level)
-    p.line.textContent = best === null ? a.line : `Best ${pct(best)}`          // at the level beside it
-    p.go.setAttribute('aria-label', `${a.title}. ${p.line.textContent}. Start level ${level}`)
+    p.line.textContent = best === null ? a.line : tr('Best {0}', pct(best))          // at the level beside it
+    p.go.setAttribute('aria-label', tr('{0}. {1}. Start level {2}', a.title, p.line.textContent, level))
   }
   const face = (a, line) => [el('span', { class: 'pr-tile', 'aria-hidden': 'true' }, icon(a.id)), el('span', { class: 'pr-text' }, el('span', { class: 'pr-title', text: a.title }), ' ', line)]
   function item(a) {
@@ -196,8 +197,8 @@ export function mountPractice(root, deps) {
       return el('li', { class: 'pr-item pr-fold', 'data-id': a.id }, go, panel)
     }
     if (!isExercise(a)) return el('li', { class: 'pr-item', 'data-id': a.id }, el('button', { type: 'button', class: 'pr-go', 'data-act': 'start', onclick: () => launch(a, 0) }, ...face(a, line), chevron()))
-    const select = el('select', { class: 'pr-select', 'data-act': 'level', 'aria-label': `${a.title} level` })
-    for (let l = 1; l <= a.levels; l++) select.append(el('option', { value: String(l), text: `Level ${l}` }))
+    const select = el('select', { class: 'pr-select', 'data-act': 'level', 'aria-label': tr('{0} level', a.title) })
+    for (let l = 1; l <= a.levels; l++) select.append(el('option', { value: String(l), text: tr('Level {0}', l) }))
     const go = el('button', { type: 'button', class: 'pr-go', 'data-act': 'start', onclick: () => launch(a, Number(select.value)) }, ...face(a, line))
     select.addEventListener('change', () => paintRow(a))
     picks.set(a.id, { select, go, line, activity: a })
@@ -228,9 +229,9 @@ export function mountPractice(root, deps) {
     reco.replaceChildren(
       el('span', { class: 'pr-tile pr-tile-l', 'aria-hidden': 'true' }, icon(a.id)),
       el('div', { class: 'pr-reco-text' },
-        el('p', { class: 'pr-reco-cap', text: 'Next for you, about 5 minutes' }),
-        el('h2', { class: 'pr-reco-title', id: 'prRecoTitle', text: `${a.title}, level ${level}` })),
-      el('button', { type: 'button', class: 'primary btn-l pr-reco-go', 'data-act': 'reco', 'aria-label': `Start ${a.title}, level ${level}`, text: 'Start', onclick: () => launch(a, suggestLevel(stats(), a.id)) }))
+        el('p', { class: 'pr-reco-cap', text: tr('Next for you, about 5 minutes') }),
+        el('h2', { class: 'pr-reco-title', id: 'prRecoTitle', text: tr('{0}, level {1}', a.title, level) })),
+      el('button', { type: 'button', class: 'primary btn-l pr-reco-go', 'data-act': 'reco', 'aria-label': tr('Start {0}, level {1}', a.title, level), text: tr('Start'), onclick: () => launch(a, suggestLevel(stats(), a.id)) }))
   }
 
   /** Repaint the suggestion, the suggested levels and the best results from the stored stats (the metronome keeps running and keeps its settings). */
@@ -238,7 +239,7 @@ export function mountPractice(root, deps) {
     const s = stats()
     for (const [id, p] of picks) {
       const suggested = suggestLevel(s, id)
-      for (const o of p.select.options) { const is = Number(o.value) === suggested; o.textContent = is ? `Level ${o.value} ★` : `Level ${o.value}`; o.setAttribute('aria-label', is ? `Level ${o.value}, suggested` : `Level ${o.value}`) }   // short enough for a phone's select
+      for (const o of p.select.options) { const is = Number(o.value) === suggested; o.textContent = is ? tr('Level {0} ★', o.value) : tr('Level {0}', o.value); o.setAttribute('aria-label', is ? tr('Level {0}, suggested', o.value) : tr('Level {0}', o.value)) }   // short enough for a phone's select
       // Leaving a round early doesn't change the learner's choice. Only
       // adopt a new suggestion when a round was recorded or progress reset.
       const plays = s.items[id]?.plays || 0
@@ -255,7 +256,7 @@ export function mountPractice(root, deps) {
     return mine.length ? el('section', { class: 'pr-group', 'aria-labelledby': 'prGroup' + i }, el('h2', { class: 'pr-sec', id: 'prGroup' + i, text: g.name }), el('ul', { class: 'pr-list' }, ...mine.map(item))) : null
   })
   root.replaceChildren(el('div', { class: 'pr-page' }, reco, el('div', { class: 'pr-groups' }, ...lists),
-    el('p', { class: 'pr-lead', text: 'Practice never changes your course progress, and every minute counts toward today\u2019s goal.' })))
+    el('p', { class: 'pr-lead', text: tr('Practice never changes your course progress, and every minute counts toward today’s goal.') })))
   refresh()
 
   return {

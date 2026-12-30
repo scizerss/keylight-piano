@@ -1,3 +1,5 @@
+import { tr, activateLanguage, languageReady, staticLabels, isolate, listText } from './i18n.js'
+import { validLanguage, validNotation } from './language-options.js'
 // TV page: draws what the phone tells it, over AirPlay to an Apple TV. The logic (messages, clock, smoother) is in
 // tv-sync.js, which the Node tests run too; the falling notes and keys are views.js drawScene. Protocol and look:
 // docs/TV-MODE.md. This page never creates an AudioContext and has no input: it only receives messages through
@@ -16,6 +18,7 @@ const STAGE = '#0a0b0f'
 
 const $ = (id) => document.getElementById(id)
 const root = $('tvRoot')
+const localize = staticLabels(document.body)
 const canvas = $('tvCanvas')
 const ctx = canvas.getContext('2d', { alpha: false })
 const el = {
@@ -77,8 +80,20 @@ function setOn(node, cls, on) { if (node.classList.contains(cls) !== on) node.cl
 
 // ---------------------------------------------------------------- messages from the phone
 
+async function localizeTV(msg) {
+  if (!validLanguage(msg.language) || msg.language === 'auto' || !validNotation(msg.notation)) return
+  // Don't reload the TV page. Its connection, clock, score and song stay live.
+  if (!await activateLanguage(msg.language, msg.notation)) return
+  localize()
+  refresh()
+}
+
 function receive(msg) {
   try {
+    if (msg?.t === 'locale') {
+      localizeTV(msg).catch(() => {}) // Keep displaying the current song if a resource is unavailable.
+      return
+    }
     const clock = { wallMs: tvNow(), perfMs: performance.now() }
     let type
     if (msg?.t === 'songChunk' || (msg?.t === 'song' && msg.songGen != null)) {
@@ -144,7 +159,7 @@ function updateSongText() {
   setText(el.idleArtist, s ? s.artist : '')
   setHidden(el.idleCard, !s)
   if (root.dataset.song !== (s ? '1' : '0')) root.dataset.song = s ? '1' : '0'
-  setText(el.idleTagline, s ? 'Press play on your iPhone or iPad' : 'Pick a song on your iPhone or iPad')
+  setText(el.idleTagline, s ? tr('Press play on your iPhone or iPad') : tr('Pick a song on your iPhone or iPad'))
 }
 
 function updateScore() {
@@ -156,14 +171,12 @@ function updateScore() {
     el.acc.dataset.seen = '1'
     if (had && view === 'play') bump(el.acc)
   }
-  setText(el.streak, 'Streak ' + (s ? s.streak : 0))
+  setText(el.streak, tr('Streak {0}', s ? s.streak : 0))
 }
 
 function joinNames(names) {
-  if (names.length <= 3) {
-    return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]
-  }
-  return names.slice(0, 3).join(', ') + ' and ' + (names.length - 3) + ' more'
+  if (names.length > 3) return tr('{0} and {1} more', isolate(names.slice(0, 3).join(', ')), names.length - 3)
+  return listText(names.map(isolate))
 }
 
 function updateWait(stale = false) {
@@ -172,7 +185,7 @@ function updateWait(stale = false) {
   const on = view === 'play' && !!st && st.waiting && d.needSet.size > 0
   const names = on ? Array.from(d.needSet).sort((a, b) => a - b).map((p) => noteName(p)) : []
   setHidden(el.wait, !on && !stale)
-  setText(el.waitText, stale ? 'Waiting for the phone' : names.length ? 'Waiting for ' + joinNames(names) : '')
+  setText(el.waitText, stale ? tr('Waiting for the phone') : names.length ? tr('Waiting for {0}', joinNames(names)) : '')
   const hand = !stale && on && d.waitList.length ? d.waitList[0].hand : ''
   if (el.waitDot.dataset.hand !== hand) el.waitDot.dataset.hand = hand
 }
@@ -187,8 +200,8 @@ function updateResults() {
   setHidden(el.resArtist, !artist)
   el.resStars.forEach((node, i) => setOn(node, 'on', i < Math.ceil(r.stars * 3 / 5)))   // the phone sends 0 to 5; the app shows 3 stars
   setText(el.resAcc, Math.round(r.accuracy * 100) + '%')
-  setText(el.resStreak, 'Longest streak ' + r.longestStreak)
-  setText(el.resCounts, r.hits + ' hit, ' + r.misses + ' missed')
+  setText(el.resStreak, tr('Longest streak {0}', r.longestStreak))
+  setText(el.resCounts, tr('{0} hit, {1} missed', r.hits, r.misses))
   setHidden(el.best, !r.best)
 }
 
@@ -306,8 +319,6 @@ function postTV(message) {
   }
 }
 
-requestAnimationFrame(frame)
-postTV({ op: 'ready' })
 
 // Demo (desktop browser only, design work and tests): tv.html?demo=1 feeds a built-in song, a playing state and
 // a fake score. ?screen=idle|play|results|calibrate shows one screen; without it the screens cycle.
@@ -325,8 +336,7 @@ const DEMO_RIGHT = [
 ]
 // two notes per bar (C3 to B3), on beats 1 and 3
 const DEMO_LEFT = [[48, 55], [57, 52], [53, 48], [55, 50], [48, 55], [57, 52], [53, 48], [55, 48]]
-const DEMO_TITLE = 'Study in C'
-const DEMO_ARTIST = 'Keylight demo'
+const demoLabels = () => ({ title: tr('Study in {C}'), artist: tr('Keylight demo') })
 const DEMO_CALIB = { periodMs: 1400, count: 14, leadMs: 1500 }   // the phone's CALIB values
 
 function demoSong(keyCount) {
@@ -343,7 +353,7 @@ function demoSong(keyCount) {
     notes.push([b, ms((bar * 4 + 2) * beat), ms(2 * beat * 0.92), 0, 0, 84])
   })
   return {
-    t: 'song', id: 'demo-study-in-c', title: DEMO_TITLE, artist: DEMO_ARTIST, duration: ms(beatAt * beat),
+    t: 'song', id: 'demo-study-in-c', ...demoLabels(), duration: ms(beatAt * beat),
     tempo: DEMO_BPM, keyCount, windowStart: keyCount > 24 ? 36 : 48, bars: null, notes
   }
 }
@@ -416,12 +426,12 @@ function startDemo() {
   const results = { stars: 4, accuracy: 0.94, longestStreak: 21, hits: 62, misses: 3, best: true }
   const show = (name) => {
     if (name === 'results') {
-      receive({ t: 'screen', name, song: { title: DEMO_TITLE, artist: DEMO_ARTIST }, results })
+      receive({ t: 'screen', name, song: { ...demoLabels() }, results })
     } else if (name === 'calibrate') {
       receive({ t: 'screen', name })
       receive({ t: 'calib', startAt: tvNow() + DEMO_CALIB.leadMs, periodMs: DEMO_CALIB.periodMs, count: DEMO_CALIB.count })
     } else {
-      receive({ t: 'screen', name, song: { title: DEMO_TITLE, artist: DEMO_ARTIST } })
+      receive({ t: 'screen', name, song: { ...demoLabels() } })
     }
   }
   if (fixed) {
@@ -434,4 +444,10 @@ function startDemo() {
   }
 }
 
-if (new URLSearchParams(location.search).get('demo') === '1') setTimeout(startDemo, 300)
+async function start() {
+  if (await languageReady) localize()
+  requestAnimationFrame(frame)
+  postTV({ op: 'ready' })
+  if (new URLSearchParams(location.search).get('demo') === '1') setTimeout(startDemo, 300)
+}
+void start()

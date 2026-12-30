@@ -1,3 +1,4 @@
+import { countText, tr } from './i18n.js'
 // Guided practice: a course for any loaded song. The song is cut into phrases (its own
 // bars when the score has them, estimated otherwise), and each phrase climbs a ladder:
 // each hand in Wait mode, both hands, then timed at rising speeds. A step is passed by a
@@ -8,7 +9,7 @@
 // settings and plays. This module owns its dialog, its button in the player bar and its
 // lumi.guided.* keys.
 import { partsSuffix } from './song-parts.js'
-import { KEY, HAND_NAME, readPrefs, songKey, buildCourse, stepsFor, stepLabel, evaluateRun, weakBars, spanLabel, barAt } from './guided-course.js'
+import { KEY, HAND_NAME, inlineRange, readPrefs, songKey, buildCourse, stepsFor, stepLabel, evaluateRun, weakBars, spanLabel, barAt } from './guided-course.js'
 import { el, createGuidedView, paintGuidedSteps, paintSession, paintBookmarks } from './guided-view.js'
 import { dot } from './studio-copy.js'
 import { KEY as BOOKMARK_KEY, MAX_BOOKMARKS, songSig, cleanName, currentSetup, suggestName, makeBookmark, readBookmarks, usable, addBookmark, removeBookmark, applyBookmark } from './bookmarks.js'
@@ -98,20 +99,20 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
   function render() {
     const prefs = readPrefs(store)
     for (const k of Object.keys(selects)) selects[k].value = String(prefs[k])
-    title.textContent = song ? song.title || 'This song' : 'No song'
+    title.textContent = song ? song.title || tr('This song') : tr('No song')
     renderVerdict()
     const cur = current()
     const anyProgress = course && course.sections.some((s) => Object.keys(progressOf(s.key)).length)
     const guided = last && !last.drill
     primary.disabled = !cur
-    primary.textContent = !cur ? 'Nothing to practise' : !nextIn(cur.section, prefs) ? 'Play it again'
-      : guided && last.earned && !last.passed ? 'Try again' : guided && last.passed ? 'Next step' : anyProgress ? 'Continue' : 'Start'
-    lead.textContent = !course ? 'Load a song with notes to practise it here.'
-      : !cur ? 'None of this song’s notes are on your keys for ' + HAND_NAME[prefs.hand].toLowerCase() + '. Choose other hands below.'
-      : cur.section.label + dot() + 'step ' + (cur.steps.findIndex((x) => x.id === cur.step.id) + 1) + ' of ' + cur.steps.length + ': ' + stepLabel(cur.step)
+    primary.textContent = !cur ? tr('Nothing to practise') : !nextIn(cur.section, prefs) ? tr('Play it again')
+      : guided && last.earned && !last.passed ? tr('Try again') : guided && last.passed ? tr('Next step') : anyProgress ? tr('Continue') : tr('Start')
+    lead.textContent = !course ? tr('Load a song with notes to practise it here.')
+      : !cur ? tr('No notes fit your keyboard with this hand selection. Try a different option under Hands.')
+      : cur.section.label + dot() + tr('step {0} of {1}: {2}', cur.steps.findIndex((x) => x.id === cur.step.id) + 1, cur.steps.length, stepLabel(cur.step))
     note.textContent = !course ? '' : course.grid.estimated
-      ? 'This song has no written bars, so the phrases are estimated from its tempo.'
-      : 'Phrases follow the bars of the score.'
+      ? tr('This song has no written bars, so the phrases are estimated from its tempo.')
+      : tr('Phrases follow the bars of the score.')
     renderPhrases(prefs)
     paintGuidedSteps(doc, { list: stepList, head: stepHead }, { current: cur, progress: cur ? progressOf(cur.section.key) : {} })
     renderSession()
@@ -119,8 +120,8 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
   }
 
   // ---------- short session ----------
-  const handNote = (it) => HAND_NAME[it.hand] + dot() + (it.mode === 'PRACTISE' ? 'Wait mode' : Math.round(it.rate * 100) + '% speed')
-  const planRows = (items, current = -1) => items.map((it, i) => ({ name: it.label, kind: (it.kind === 'drill' ? 'Weak bars' : 'Next step') + dot() + handNote(it), current: i === current }))
+  const handNote = (it) => HAND_NAME[it.hand] + dot() + (it.mode === 'PRACTISE' ? tr('Wait mode') : tr('{0}% speed', Math.round(it.rate * 100)))
+  const planRows = (items, current = -1) => items.map((it, i) => ({ name: it.label, kind: (it.kind === 'drill' ? tr('Weak bars') : tr('Next step')) + dot() + handNote(it), current: i === current }))
 
   // The plan: the weakest bars as Wait-mode drills for the hand in use, then the next step not yet passed.
   function buildPlan() {
@@ -152,35 +153,35 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
     const none = { hidden: true }
     if (!course) model = none
     else if (sessionDone) {
-      model = { text: 'Short session done: ' + sessionDone.results.length + (sessionDone.results.length === 1 ? ' part' : ' parts') + ' practised.', results: sessionDone.results, plan: [], actions: [] }
+      model = { text: tr('Short session done: {0} practised.', countText(sessionDone.results.length, '{0} part', '{0} parts')), results: sessionDone.results, plan: [], actions: [] }
     } else if (session && session.finished != null) {
       const done = session.items[session.finished]
       model = {
-        text: 'Part ' + (session.finished + 1) + ' of ' + session.items.length + ' done: ' + done.label + '.',
+        text: tr('Part {0} of {1} done: {2}.', session.finished + 1, session.items.length, done.label),
         plan: planRows(session.items, session.index),
         actions: [
-          { label: 'Next part', run: () => startPart(session.index) },
-          { label: 'Try this part again', run: () => startPart(session.finished) },
-          { label: 'Stop session', run: () => { endSession(); render(); focusFirst() } }
+          { label: tr('Next part'), run: () => startPart(session.index) },
+          { label: tr('Try this part again'), run: () => startPart(session.finished) },
+          { label: tr('Stop session'), run: () => { endSession(); render(); focusFirst() } }
         ]
       }
     } else {
       const stored = storedSession()
       if (stored) {
         model = {
-          text: 'You stopped this short session before the end. ' + partText(stored) + ' is next.',
+          text: tr('You stopped this short session before the end. {0} is next.', partText(stored)),
           plan: planRows(stored.items, stored.index),
           actions: [
             { label: resumeText(stored), run: () => { session = { ...stored, finished: null, results: [] }; sessionDone = null; startPart(stored.index) } },
-            { label: 'Discard it', run: () => { endSession(); render(); focusFirst() }, danger: true }
+            { label: tr('Discard it'), run: () => { endSession(); render(); focusFirst() }, danger: true }
           ]
         }
       } else {
         const plan = buildPlan()
         model = plan.length
           ? {
-            text: 'Your weakest bars and the next step: ' + planText(plan, song.duration) + '.', plan: planRows(plan),
-            actions: [{ label: 'Start short session', run: () => startSession(plan) }]
+            text: tr('Your weakest bars and the next step: {0}.', planText(plan, song.duration)), plan: planRows(plan),
+            actions: [{ label: tr('Start short session'), run: () => startSession(plan) }]
           }
           : none
       }
@@ -209,7 +210,7 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
     if (!session) return
     const i = session.index
     const it = session.items[i]
-    session.results[i] = { name: it.label, text: r.earned ? Math.round(r.accuracy * 100) + '%' + (r.passed ? ', passed' : '') : 'did not count' }
+    session.results[i] = { name: it.label, text: r.earned ? Math.round(r.accuracy * 100) + '%' + (r.passed ? tr(', passed') : '') : tr('did not count') }
     if (i + 1 >= session.items.length) {
       sessionDone = { results: session.results.filter(Boolean) }
       session = null
@@ -223,7 +224,7 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
   }
 
   // ---------- bookmarks ----------
-  const marksMeta = (b) => HAND_NAME[b.hand] + dot() + (b.mode === 'PRACTISE' ? 'Wait mode' : Math.round(b.rate * 100) + '% speed') + (b.loop.on ? dot() + 'loop' : '')
+  const marksMeta = (b) => HAND_NAME[b.hand] + dot() + (b.mode === 'PRACTISE' ? tr('Wait mode') : tr('{0}% speed', Math.round(b.rate * 100))) + (b.loop.on ? dot() + 'loop' : '')
 
   function renderBookmarks() {
     marks.box.classList.toggle('hidden', !course)
@@ -238,17 +239,17 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
     const p = getPlayer()
     if (!p || !song || !course) return
     const name = cleanName(marks.input.value)
-    if (!name) { marks.msg.textContent = 'Give the bookmark a name first.'; marks.input.focus(); return }
+    if (!name) { marks.msg.textContent = tr('Give the bookmark a name first.'); marks.input.focus(); return }
     const r = addBookmark(store.get(bookmarksKey(), []), makeBookmark(name, currentSetup(p), song))
-    if (!r.ok) { marks.msg.textContent = 'You can keep ' + MAX_BOOKMARKS + ' bookmarks for a song. Delete one to save another.'; return }
+    if (!r.ok) { marks.msg.textContent = tr('You can keep {0} bookmarks for a song. Delete one to save another.', MAX_BOOKMARKS); return }
     if (store.set(bookmarksKey(), r.list) === false) {
-      marks.msg.textContent = 'Could not save this bookmark. Try again.'
+      marks.msg.textContent = tr('Could not save this bookmark. Try again.')
       marks.input.focus()
       return
     }
     nameDirty = false
     render()
-    marks.msg.textContent = 'Saved ' + name + '.'
+    marks.msg.textContent = tr('Saved {0}.', name)
   }
 
   function deleteBookmark(id) {
@@ -256,11 +257,11 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
     const rest = removeBookmark(store.get(bookmarksKey(), []), id)
     const written = rest.length ? store.set(bookmarksKey(), rest) : store.remove(bookmarksKey())
     if (written === false) {
-      marks.msg.textContent = 'Could not delete this bookmark. Try again.'
+      marks.msg.textContent = tr('Could not delete this bookmark. Try again.')
       return
     }
     render()
-    marks.msg.textContent = gone ? 'Deleted ' + gone.name + '.' : ''
+    marks.msg.textContent = gone ? tr('Deleted {0}.', gone.name) : ''
     marks.input.focus()
   }
 
@@ -269,14 +270,14 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
   function restoreBookmark(id) {
     const b = readBookmarks(store.get(bookmarksKey(), [])).find((x) => x.id === id)
     if (!b) return
-    if (!usable(b, song)) { render(); marks.msg.textContent = 'This song changed since you saved this. You can delete the bookmark.'; return }
+    if (!usable(b, song)) { render(); marks.msg.textContent = tr('This song changed since you saved this. You can delete the bookmark.'); return }
     saved = null
     active = null
     session = null
     last = null
     hide()
     const ok = applySetup((p, wait) => applyBookmark(p, b, song, wait))
-    notice(ok ? 'Restored ' + b.name : 'That bookmark could not be restored')
+    notice(ok ? tr('Restored {0}', b.name) : tr('That bookmark could not be restored'))
   }
 
   // the session's first action, else the main button, else (nothing else is enabled) the close button
@@ -291,23 +292,22 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
     verdict.classList.toggle('hidden', !last)
     if (!last) return
     const pct = (x) => Math.round(x * 100) + '%'
-    const what = last.reason === 'watch' ? 'Watching doesn’t count as a try'
-      : last.reason === 'empty' ? 'There were no notes to play in that run'
-        : last.reason === 'changed' ? 'The hand, mode or phrase changed during the run, so it doesn’t count'
-          : last.passed ? 'Passed' : 'Not yet'
+    const what = last.reason === 'watch' ? tr('Watching doesn’t count as a try')
+      : last.reason === 'empty' ? tr('There were no notes to play in that run')
+        : last.reason === 'changed' ? tr('The hand, mode or phrase changed during the run, so it doesn’t count')
+          : last.passed ? tr('Passed') : tr('Not yet')
     verdict.appendChild(el(doc, 'h3', 'guided-verdict-head', what))
     if (last.earned) {
-      const measure = last.step.mode === 'PRACTISE' ? 'right first time' : 'in time'
-      const text = pct(last.accuracy) + ' ' + measure + ' (' + pct(last.need) + ' passes)' +
-        (last.slow ? ', but slower than ' + pct(last.step.rate) + ' speed' : '')
+      const measure = last.step.mode === 'PRACTISE' ? tr('right first time') : tr('in time')
+      const text = tr('{0} {1} ({2} passes){3}', pct(last.accuracy), measure, pct(last.need), last.slow ? tr(', but slower than {0} speed', pct(last.step.rate)) : '')
       verdict.appendChild(el(doc, 'p', 'guided-verdict-text', stepLabel(last.step) + ': ' + text))
     }
     const drill = drillFor()
     if (drill) {
-      const b = el(doc, 'button', 'ghost guided-drill', 'Practice ' + drill.label.toLowerCase())
+      const b = el(doc, 'button', 'ghost guided-drill', tr('Practice {0}', inlineRange(drill.label)))
       b.type = 'button'
       b.addEventListener('click', () => start({ step: drill.step, sectionKey: null, drill: true }))
-      verdict.append(el(doc, 'p', 'guided-verdict-text', 'Needs work: ' + drill.label.toLowerCase()), b)
+      verdict.append(el(doc, 'p', 'guided-verdict-text', tr('Needs work: {0}', inlineRange(drill.label))), b)
     }
   }
 
@@ -323,9 +323,9 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
       b.type = 'button'
       if (i === selected) b.setAttribute('aria-current', 'step')
       b.disabled = !steps.length
-      const status = !steps.length ? 'No notes for these hands' : done === steps.length ? 'Done' : done + ' of ' + steps.length + ' steps'
+      const status = !steps.length ? tr('No notes for these hands') : done === steps.length ? tr('Done') : tr('{0} of {1} steps', done, steps.length)
       const sore = s.key === 'all' ? 0 : Object.keys(weak).filter((k) => { const t = course.grid.starts[k]; return t >= s.from - 1e-4 && (s.to == null || t < s.to - 1e-4) }).length
-      b.append(el(doc, 'span', 'guided-phrase-name', s.label), el(doc, 'span', 'guided-phrase-status', status + (sore ? dot() + sore + (sore === 1 ? ' weak bar' : ' weak bars') : '')))
+      b.append(el(doc, 'span', 'guided-phrase-name', s.label), el(doc, 'span', 'guided-phrase-status', status + (sore ? dot() + countText(sore, '{0} weak bar', '{0} weak bars') : '')))
       b.addEventListener('click', () => { selected = i; store.set(sectionKey(), s.key); last = null; render() })
       row.appendChild(b)
       phraseList.appendChild(row)
@@ -457,7 +457,7 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
         const drill = hideResults && drillFor()
         const host = drill && doc.querySelector('#results .results-actions')
         if (host) {
-          weakBtn = el(doc, 'button', 'ghost guided-weak', 'Practice ' + drill.label.toLowerCase())
+          weakBtn = el(doc, 'button', 'ghost guided-weak', tr('Practice {0}', inlineRange(drill.label)))
           weakBtn.type = 'button'
           weakBtn.addEventListener('click', () => { hideResults(); clearWeakAction(); start({ step: drill.step, sectionKey: null, drill: true }) })
           host.insertBefore(weakBtn, host.lastChild)
@@ -484,7 +484,7 @@ export function mountGuided({ getPlayer, getSong, store, beginStep, notice = () 
     }
     if (part) partDone(r)
     last = { ...r, step, drill }
-    notice(r.passed ? stepLabel(step) + ' passed' : r.earned ? 'Not passed yet. Try it again' : 'That run didn’t count')
+    notice(r.passed ? tr('{0} passed', stepLabel(step)) : r.earned ? tr('Not passed yet. Try it again') : tr('That run didn’t count'))
     render()
     show()
     return true

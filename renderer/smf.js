@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Standard MIDI File parser: format 0/1, tempo map, parts and hands.
 //
 // Every note keeps where it came from (track index, track name, channel 0-15,
@@ -43,7 +44,7 @@ export function parseMidi(buffer, opts = {}) {
     return s.replace(/[\0-\x1f]+/g, ' ').trim()
   }
 
-  if (size < 14 || tag() !== 'MThd') throw new Error('Not a MIDI file')
+  if (size < 14 || tag() !== 'MThd') throw new Error(tr('Not a MIDI file'))
   const hlen = u32(); const format = u16(); const ntracks = u16(); const division = u16()
   pos = 8 + hlen
   // SMPTE files count ticks in frames: a fixed number of seconds per tick
@@ -51,7 +52,7 @@ export function parseMidi(buffer, opts = {}) {
   if (division & 0x8000) {
     const fps = 256 - (division >> 8)
     smpte = 1 / ((fps === 29 ? 29.97 : fps) * (division & 0xff))
-    if (!Number.isFinite(smpte)) throw new Error('Invalid MIDI timing')
+    if (!Number.isFinite(smpte)) throw new Error(tr('Invalid MIDI timing'))
   } else if (!division) throw new Error('Invalid MIDI timing')
   const ticksPerBeat = smpte ? 0.5 / smpte : division
 
@@ -172,7 +173,7 @@ export function parseMidi(buffer, opts = {}) {
       if (n.pitch > part.high) part.high = n.pitch
     }
   }
-  if (!parts.length) throw new Error('No notes found in this MIDI file')
+  if (!parts.length) throw new Error(tr('No notes found in this MIDI file'))
 
   // hands
   const avg = (p) => p.sum / p.noteCount

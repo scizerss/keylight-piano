@@ -1,3 +1,4 @@
+import { countText, noteNames, tr } from '../i18n.js'
 // The Jam screen: a loop-and-layer sketchpad. mountJam(root, deps) builds the DOM once, keeps it
 // in step with the session (session.js), and runs the playback engine (clock.js, looper.js)
 // against the track objects of audio.js.
@@ -18,19 +19,19 @@ import {
   createSession, drumForPitch, barsOf, BEATS_PER_BAR, DRUM_TRACK, DEFAULT_INSTRUMENTS, QUANTISE_CHOICES,
   DRAFT_KEY, parseDraft, describeDraft, createDraftKeeper
 } from './session.js'
+import { trackLabel } from './session.js'
 
 const STORE_KEY = 'lumi.jam'
 const DRAFT_EVERY_MS = 2000   // a take being played is copied to storage this often
 // the lock-to-key scale lights sent to the keyboard: right-hand amber in the iPhone/iPad app (Illuminated Studio has no mint), mint elsewhere
 const lightColour = () => (typeof document !== 'undefined' && document.documentElement && document.documentElement.classList.contains('studio') ? '#ff8a3d' : '#7cf0c6')
-const KEY_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+const KEY_NAMES = noteNames.names
 const BLACK = new Set([1, 3, 6, 8, 10])
 const DRUM_PITCH = [60, 62, 64, 65, 67, 69, 71, 72]   // the key that plays each drum
 const mod12 = (n) => ((n % 12) + 12) % 12
 const pitchName = (p) => KEY_NAMES[mod12(p)] + (Math.floor(p / 12) - 1)
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
-const QUANTISE_LABEL = { 0: 'Off', 0.5: 'Eighths', 0.25: 'Sixteenths' }
+const QUANTISE_LABEL = { 0: tr('Off'), 0.5: tr('Eighths'), 0.25: tr('Sixteenths') }
 
 // a screen already mounted on an element is taken down before a new one goes up
 const mounted = new WeakMap()
@@ -108,7 +109,7 @@ export function mountJam(root, deps) {
         written = store.set(STORE_KEY, data) !== false
       } catch (_e) {}
       if (!written) {
-        say('Could not save this Jam. Free some space and try again.')
+        say(tr('Could not save this Jam. Free some space and try again.'))
         return false
       }
       dirty = false
@@ -119,7 +120,7 @@ export function mountJam(root, deps) {
       // the recovery copy after reading back the exact loop and destination.
       if (!savedDraftMatches()) {
         awaitingVerification = true
-        say('Could not verify the saved loop. The recovery copy is still here.')
+        say(tr('Could not verify the saved loop. The recovery copy is still here.'))
         return false
       }
       return closeDraftBanner()
@@ -129,7 +130,7 @@ export function mountJam(root, deps) {
     // when the first successful save happens during pagehide or destroy.
     const phase = session.get().rec.phase
     if (phase !== 'recording' && phase !== 'stopping' && !keeper.clear()) {
-      say('Jam saved. Could not clear the recovery copy.')
+      say(tr('Jam saved. Could not clear the recovery copy.'))
       return false
     }
     return true
@@ -179,7 +180,7 @@ export function mountJam(root, deps) {
     }
     tracks = made
   } catch (_e) {
-    audioProblem = 'Sound could not start. Check the sound output, then open Jam again.'
+    audioProblem = tr('Sound could not start. Check the sound output, then open Jam again.')
   }
 
   /* ============================== engine ============================== */
@@ -426,22 +427,22 @@ export function mountJam(root, deps) {
   const page = h('div', { class: 'jam', 'data-focus-root': '' })
 
   /* ----- header ----- */
-  ui.back = btn('Back', 'ghost jam-btn jam-back', () => { try { deps.exit() } catch (_e) { /* nothing to leave */ } }, 'Leave Jam')
-  ui.undo = btn('Undo', 'ghost jam-btn', () => { session.undo() }, 'Undo the last change')
-  ui.export = btn('Export MIDI', 'ghost jam-btn', () => exportMidi(), 'Export MIDI file for this session')
-  ui.new = btn('New', 'ghost jam-btn', () => askNew(), 'Start a new session')
+  ui.back = btn(tr('Back'), 'ghost jam-btn jam-back', () => { try { deps.exit() } catch (_e) { /* nothing to leave */ } }, tr('Leave Jam'))
+  ui.undo = btn(tr('Undo'), 'ghost jam-btn', () => { session.undo() }, tr('Undo the last change'))
+  ui.export = btn(tr('Export MIDI'), 'ghost jam-btn', () => exportMidi(), tr('Export MIDI file for this session'))
+  ui.new = btn(tr('New'), 'ghost jam-btn', () => askNew(), tr('Start a new session'))
   ui.status = h('p', { class: 'jam-status', 'aria-hidden': 'true' })
   ui.live = h('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite' })
   ui.problem = h('p', { class: 'jam-problem', role: 'alert' }, audioProblem)
   ui.problem.hidden = !audioProblem
-  ui.confirm = h('div', { class: 'jam-confirm', role: 'group', 'aria-label': 'Start a new session' },
-    h('p', {}, 'Start a new session? Every loop you made will be cleared.'),
-    btn('Yes, start new', 'primary jam-btn', () => doNew(), 'Yes, start a new session'),
-    ui.keep = btn('Keep working', 'ghost jam-btn', () => { ui.confirm.hidden = true; ui.new.focus() }, 'Keep working'))
+  ui.confirm = h('div', { class: 'jam-confirm', role: 'group', 'aria-label': tr('Start a new session') },
+    h('p', {}, tr('Start a new session? Every loop you made will be cleared.')),
+    btn(tr('Yes, start new'), 'primary jam-btn', () => doNew(), tr('Yes, start a new session')),
+    ui.keep = btn(tr('Keep working'), 'ghost jam-btn', () => { ui.confirm.hidden = true; ui.new.focus() }, tr('Keep working')))
   ui.confirm.hidden = true
   page.appendChild(h('header', { class: 'jam-head' },
     ui.back,
-    h('h1', { class: 'jam-title', id: `jam-title-${id}` }, 'Jam'),
+    h('h1', { class: 'jam-title', id: `jam-title-${id}` }, tr('Jam')),
     h('div', { class: 'jam-head-actions' }, ui.undo, ui.export, ui.new)))
   /* ----- an unfinished loop saved when the app closed ----- */
   let pendingDraft = null
@@ -467,14 +468,14 @@ export function mountJam(root, deps) {
   ui.draftText = h('p', { id: `jam-draft-text-${id}` })
   ui.draftAsk = h('p', { id: `jam-draft-ask-${id}` })
   // the visible words are the names (voice control says what it sees); the region and its text say what they are about
-  ui.draftKeep = btn('Keep it', 'primary jam-btn', () => keepDraft(false))
-  ui.draftDiscard = btn('Discard', 'ghost jam-btn', () => discardDraft())
-  ui.draftReplace = btn('Replace slot', 'primary jam-btn', () => keepDraft(true))
-  ui.draftBack = btn('Cancel', 'ghost jam-btn', () => { showDraftAsk(''); ui.draftKeep.focus() })
+  ui.draftKeep = btn(tr('Keep it'), 'primary jam-btn', () => keepDraft(false))
+  ui.draftDiscard = btn(tr('Discard'), 'ghost jam-btn', () => discardDraft())
+  ui.draftReplace = btn(tr('Replace slot'), 'primary jam-btn', () => keepDraft(true))
+  ui.draftBack = btn(tr('Cancel'), 'ghost jam-btn', () => { showDraftAsk(''); ui.draftKeep.focus() })
   ui.draftReplace.setAttribute('aria-describedby', `jam-draft-ask-${id}`)
   ui.draftRow = h('div', { class: 'jam-draft-row' }, ui.draftKeep, ui.draftDiscard)
   ui.draftAskRow = h('div', { class: 'jam-draft-row' }, ui.draftReplace, ui.draftBack)
-  ui.draft = h('div', { class: 'jam-confirm jam-draft', role: 'region', 'aria-label': 'Unfinished loop', 'aria-describedby': ui.draftText.id },
+  ui.draft = h('div', { class: 'jam-confirm jam-draft', role: 'region', 'aria-label': tr('Unfinished loop'), 'aria-describedby': ui.draftText.id },
     ui.draftText, ui.draftAsk, ui.draftRow, ui.draftAskRow)
   ui.draftAsk.hidden = true; ui.draftAskRow.hidden = true
   ui.draft.hidden = !pendingDraft
@@ -483,48 +484,48 @@ export function mountJam(root, deps) {
   page.append(ui.confirm, ui.draft, ui.problem, ui.status, ui.live)
 
   /* ----- transport ----- */
-  ui.play = btn('Play', 'primary jam-play', () => (clock.running ? stop() : play()), 'Play')
-  ui.bpmDown = btn('−', 'ghost jam-step', () => session.setBpm(session.get().bpm - 1), 'Slower by one beat per minute')
-  ui.bpm = h('input', { type: 'number', min: 40, max: 220, step: 1, class: 'jam-num', 'aria-label': 'Tempo in beats per minute' })
+  ui.play = btn(tr('Play'), 'primary jam-play', () => (clock.running ? stop() : play()), tr('Play'))
+  ui.bpmDown = btn('−', 'ghost jam-step', () => session.setBpm(session.get().bpm - 1), tr('Slower by one beat per minute'))
+  ui.bpm = h('input', { type: 'number', min: 40, max: 220, step: 1, class: 'jam-num', 'aria-label': tr('Tempo in beats per minute') })
   listen(ui.bpm, 'change', () => session.setBpm(Number(ui.bpm.value)))
-  ui.bpmUp = btn('+', 'ghost jam-step', () => session.setBpm(session.get().bpm + 1), 'Faster by one beat per minute')
+  ui.bpmUp = btn('+', 'ghost jam-step', () => session.setBpm(session.get().bpm + 1), tr('Faster by one beat per minute'))
   const taps = []
-  ui.tap = btn('Tap', 'ghost jam-btn', () => {
+  ui.tap = btn(tr('Tap'), 'ghost jam-btn', () => {
     const t = Date.now()
     if (taps.length && t - taps[taps.length - 1] > 2000) taps.length = 0
     taps.push(t)
     if (taps.length > 5) taps.shift()
     if (taps.length >= 2) session.setBpm(60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1)))
-  }, 'Tap tempo')
-  ui.swing = range(0, 60, 1, 'Swing', (v) => { session.setSwing(v / 100); clock.swing = v / 100 })
+  }, tr('Tap tempo'))
+  ui.swing = range(0, 60, 1, tr('Swing'), (v) => { session.setSwing(v / 100); clock.swing = v / 100 })
   ui.swingOut = h('output', { class: 'jam-out' })
-  ui.metro = btn('Metronome', 'ghost jam-btn jam-toggle', () => session.setMetronome(!session.get().prefs.metronome), 'Metronome')
+  ui.metro = btn(tr('Metronome'), 'ghost jam-btn jam-toggle', () => session.setMetronome(!session.get().prefs.metronome), tr('Metronome'))
   ui.readout = h('div', { class: 'jam-readout', 'aria-hidden': 'true' })
-  page.appendChild(h('section', { class: 'jam-card jam-transport', 'aria-label': 'Transport' },
+  page.appendChild(h('section', { class: 'jam-card jam-transport', 'aria-label': tr('Transport') },
     ui.play,
-    h('div', { class: 'jam-tempo', role: 'group', 'aria-label': 'Tempo' }, ui.bpmDown, ui.bpm, ui.bpmUp, ui.tap),
-    h('label', { class: 'jam-field' }, h('span', { class: 'jam-field-name' }, 'Swing'), ui.swing, ui.swingOut),
+    h('div', { class: 'jam-tempo', role: 'group', 'aria-label': tr('Tempo') }, ui.bpmDown, ui.bpm, ui.bpmUp, ui.tap),
+    h('label', { class: 'jam-field' }, h('span', { class: 'jam-field-name' }, tr('Swing')), ui.swing, ui.swingOut),
     ui.metro, ui.readout))
 
   /* ----- key, scale, quantise, effects ----- */
-  ui.key = select('Key', KEY_NAMES.map((n, i) => [i, n]), (v) => session.setKey(Number(v)))
-  ui.scale = select('Scale', Object.values(SCALES).map((s) => [s.id, s.name]), (v) => session.setScale(v))
-  const lock = check('Scale lock', (on) => session.setScaleLock(on))
-  const snapBox = check('Snap to scale', (on) => session.setSnap(on))
+  ui.key = select(tr('Key'), KEY_NAMES.map((n, i) => [i, n]), (v) => session.setKey(Number(v)))
+  ui.scale = select(tr('Scale'), Object.values(SCALES).map((s) => [s.id, s.name]), (v) => session.setScale(v))
+  const lock = check(tr('Scale lock'), (on) => session.setScaleLock(on))
+  const snapBox = check(tr('Snap to scale'), (on) => session.setSnap(on))
   ui.lock = lock.input; ui.snap = snapBox.input
   ui.quant = {}
-  const quantRow = h('fieldset', { class: 'jam-seg' }, h('legend', {}, 'Quantise'))
+  const quantRow = h('fieldset', { class: 'jam-seg' }, h('legend', {}, tr('Quantise')))
   for (const q of [0, 0.5, 0.25]) {
     const input = h('input', { type: 'radio', name: `jam-q-${id}`, value: q })
     listen(input, 'change', () => { if (input.checked) session.setQuantise(q) })
     ui.quant[q] = input
     quantRow.appendChild(h('label', {}, input, h('span', {}, QUANTISE_LABEL[q])))
   }
-  ui.delay = range(0, 100, 1, 'Delay amount', (v) => session.setDelay(v / 100))
-  ui.reverb = range(0, 100, 1, 'Reverb amount', (v) => session.setReverb(v / 100))
-  page.appendChild(h('section', { class: 'jam-card jam-music', 'aria-label': 'Key, scale and effects' },
-    field('Key', ui.key), field('Scale', ui.scale), lock.label, snapBox.label, quantRow,
-    field('Delay', ui.delay), field('Reverb', ui.reverb)))
+  ui.delay = range(0, 100, 1, tr('Delay amount'), (v) => session.setDelay(v / 100))
+  ui.reverb = range(0, 100, 1, tr('Reverb amount'), (v) => session.setReverb(v / 100))
+  page.appendChild(h('section', { class: 'jam-card jam-music', 'aria-label': tr('Key, scale and effects') },
+    field(tr('Key'), ui.key), field(tr('Scale'), ui.scale), lock.label, snapBox.label, quantRow,
+    field(tr('Delay'), ui.delay), field(tr('Reverb'), ui.reverb)))
 
   /* ----- tracks ----- */
   const instruments = instrumentOptions()
@@ -532,56 +533,55 @@ export function mountJam(root, deps) {
   const trackList = h('div', { class: 'jam-tracks' })
   session.get().tracks.forEach((t, i) => {
     const r = { slots: [] }
-    r.nameBtn = btn(t.name, 'ghost jam-trackname', () => session.selectTrack(i), `Play on ${t.name}`)
-    r.inst = i === DRUM_TRACK ? null : select(`${t.name} instrument`, instruments.map((x) => [x.id, x.name]), (v) => {
+    r.nameBtn = btn(trackLabel(t), 'ghost jam-trackname', () => session.selectTrack(i), tr('Play on {0}', trackLabel(t)))
+    r.inst = i === DRUM_TRACK ? null : select(tr('{0} instrument', trackLabel(t)), instruments.map((x) => [x.id, x.name]), (v) => {
       if (tracks[i] && !tracks[i].setInstrument(v)) { renderTracks(session.get()); return }
       session.setTrackInstrument(i, v)
     })
-    r.mute = btn('Mute', 'ghost jam-btn jam-toggle', () => session.setTrackMute(i, !session.get().tracks[i].mute), `Mute ${t.name}`)
-    r.level = range(0, 100, 1, `${t.name} level`, (v) => session.setTrackLevel(i, v / 100))
-    r.send = range(0, 100, 1, `${t.name} effects send`, (v) => session.setTrackSend(i, v / 100))
+    r.mute = btn(tr('Mute'), 'ghost jam-btn jam-toggle', () => session.setTrackMute(i, !session.get().tracks[i].mute), tr('Mute {0}', trackLabel(t)))
+    r.level = range(0, 100, 1, tr('{0} volume', trackLabel(t)), (v) => session.setTrackLevel(i, v / 100))
+    r.send = range(0, 100, 1, tr('{0} effects send', trackLabel(t)), (v) => session.setTrackSend(i, v / 100))
     const slotRow = h('div', { class: 'jam-slots' })
     for (let j = 0; j < 4; j++) {
       const s = {}
       s.tap = h('button', { type: 'button', class: 'jam-slot-tap' }, h('span', { class: 'jam-slot-n' }, String(j + 1)), ' ', s.status = h('span', { class: 'jam-slot-s' }))
       listen(s.tap, 'click', () => session.tapSlot(i, j))
-      s.rec = btn('Record', 'ghost jam-mini', () => recordClick(i, j))
-      s.clear = btn('Clear', 'ghost jam-mini', () => session.clearSlot(i, j))
+      s.rec = btn(tr('Record'), 'ghost jam-mini', () => recordClick(i, j))
+      s.clear = btn(tr('Clear'), 'ghost jam-mini', () => session.clearSlot(i, j))
       slotRow.appendChild(h('div', { class: 'jam-slot' }, s.tap, h('div', { class: 'jam-slot-acts' }, s.rec, s.clear)))
       r.slots.push(s)
     }
-    r.row = h('section', { class: 'jam-track', 'aria-label': t.name },
+    r.row = h('section', { class: 'jam-track', 'aria-label': trackLabel(t) },
       h('div', { class: 'jam-track-head' }, r.nameBtn, r.inst, r.mute),
       h('div', { class: 'jam-track-mix' },
-        h('label', { class: 'jam-field' }, h('span', { class: 'jam-field-name' }, 'Level'), r.level),
-        h('label', { class: 'jam-field' }, h('span', { class: 'jam-field-name' }, 'Effects'), r.send)),
+        h('label', { class: 'jam-field' }, h('span', { class: 'jam-field-name' }, tr('Volume')), r.level),
+        h('label', { class: 'jam-field' }, h('span', { class: 'jam-field-name' }, tr('Effects')), r.send)),
       slotRow)
     trackList.appendChild(r.row)
     ui.tr.push(r)
   })
-  page.appendChild(h('section', { class: 'jam-card', 'aria-label': 'Tracks' }, h('h2', { class: 'jam-h2' }, 'Tracks'), trackList))
+  page.appendChild(h('section', { class: 'jam-card jam-track-card', 'aria-label': tr('Tracks') }, h('h2', { class: 'jam-h2' }, tr('Tracks')), trackList))
 
   /* ----- drums: step grid and pads ----- */
   ui.gridTitle = h('h2', { class: 'jam-h2' })
   ui.gridWrap = h('div', { class: 'jam-gridwrap' })
   const grid = { total: 0, cells: [], focus: { d: 0, s: 0 }, cols: [] }
   ui.pads = []
-  const padRow = h('div', { class: 'jam-pads', role: 'group', 'aria-label': 'Drum pads' })
+  const padRow = h('div', { class: 'jam-pads', role: 'group', 'aria-label': tr('Drum pads') })
   DRUMS.forEach((d, i) => {
-    const pad = h('button', { type: 'button', class: 'jam-pad' }, h('span', {}, d.name), h('small', {}, DRUM_PITCH[i] === 72 ? 'C (high)' : pitchName(DRUM_PITCH[i]).replace(/\d/, '')))
-    bindPress(pad, () => startNote(DRUM_TRACK, DRUM_PITCH[i], 100, `pad${i}`), () => endNote(DRUM_PITCH[i], 64, `pad${i}`))
+    const pad = h('button', { type: 'button', class: 'jam-pad' }, h('span', {}, d.name), h('small', {}, DRUM_PITCH[i] === 72 ? tr('{C} (high)') : pitchName(DRUM_PITCH[i]).replace(/\d/, '')))
+    bindPress(pad, () => startNote(DRUM_TRACK, DRUM_PITCH[i], 100, `pad${i}`), () => endNote(DRUM_PITCH[i], 64, 'pad' + i))
     padRow.appendChild(pad)
     ui.pads.push(pad)
   })
-  ui.drumHelp = h('p', { class: 'jam-help' }, 'On the drum track the white keys from C play the drums: ' +
-    DRUMS.map((d, i) => `${i === 7 ? 'the C above' : ['C', 'D', 'E', 'F', 'G', 'A', 'B'][i]} ${d.name.toLowerCase()}`).join(', ') + '.')
-  page.appendChild(h('section', { class: 'jam-card', 'aria-label': 'Drum pattern' }, ui.gridTitle, ui.gridWrap, padRow, ui.drumHelp))
+  ui.drumHelp = h('p', { class: 'jam-help' }, tr('On the drum track the white keys from {C} play the drums: {0}.', DRUMS.map((d, i) => `${i === 7 ? tr('the {C} above') : noteNames.scale[i]} ${d.name.toLowerCase()}`).join(', ')))
+  page.appendChild(h('section', { class: 'jam-card jam-drum-card', 'aria-label': tr('Drum pattern') }, ui.gridTitle, ui.gridWrap, padRow, ui.drumHelp))
 
   function buildGrid(total) {
     grid.total = total
     grid.cells = DRUMS.map(() => [])
     grid.cols = Array.from({ length: total }, () => [])
-    const g = h('div', { class: 'jam-grid', role: 'group', 'aria-label': 'Drum steps. Arrow keys move, Space or Enter switches a step on or off', style: `--steps:${total}` })
+    const g = h('div', { class: 'jam-grid', role: 'group', 'aria-label': tr('Drum steps. Arrow keys move, Space or Enter switches a step on or off'), style: `--steps:${total}` })
     DRUMS.forEach((d, di) => {
       g.appendChild(h('div', { class: 'jam-grid-name' }, d.name))
       for (let s = 0; s < total; s++) {
@@ -618,11 +618,11 @@ export function mountJam(root, deps) {
   const kbHost = h('div', { class: 'jam-kbscroll' })
   const jamWindow = doc.defaultView
   let centerKeysFrame = 0
-  ui.octDown = btn('Octave down', 'ghost jam-btn', () => shiftOctave(-12))
-  ui.octUp = btn('Octave up', 'ghost jam-btn', () => shiftOctave(12))
+  ui.octDown = btn(tr('Octave down'), 'ghost jam-btn', () => shiftOctave(-12))
+  ui.octUp = btn(tr('Octave up'), 'ghost jam-btn', () => shiftOctave(12))
   ui.kbHelp = h('p', { class: 'jam-help' })
-  page.appendChild(h('section', { class: 'jam-card', 'aria-label': 'Keyboard' },
-    h('div', { class: 'jam-kbhead' }, h('h2', { class: 'jam-h2' }, 'Keyboard'), h('div', { class: 'jam-head-actions' }, ui.octDown, ui.octUp)),
+  page.appendChild(h('section', { class: 'jam-card jam-keyboard-card', 'aria-label': tr('Keyboard') },
+    h('div', { class: 'jam-kbhead' }, h('h2', { class: 'jam-h2' }, tr('Keyboard')), h('div', { class: 'jam-head-actions' }, ui.octDown, ui.octUp)),
     kbHost, ui.kbHelp))
 
   function centerKeyboard() {
@@ -650,7 +650,7 @@ export function mountJam(root, deps) {
     for (let p = keyLo; p <= hi; p++) pitches.push(p)
     const whites = pitches.filter((p) => !BLACK.has(mod12(p)))
     const w = 100 / whites.length
-    const kb = h('div', { class: 'jam-kb', role: 'group', 'aria-label': `Keyboard from ${pitchName(keyLo)} to ${pitchName(hi)}. Arrow keys move, Space or Enter plays`, style: `--whites:${whites.length}` })
+    const kb = h('div', { class: 'jam-kb', role: 'group', 'aria-label': tr('Keyboard from {0} to {1}. Arrow keys move, Space or Enter plays', pitchName(keyLo), pitchName(hi)), style: `--whites:${whites.length}` })
     const order = []
     let whiteIdx = 0
     for (const p of pitches) {
@@ -682,7 +682,7 @@ export function mountJam(root, deps) {
   function shiftOctave(delta) {
     keyLo = clamp(keyLo + delta, 24, 72)
     buildKeyboard()
-    say(`Keyboard from ${pitchName(keyLo)} to ${pitchName(keyLo + 24)}`)
+    say(tr('Keyboard from {0} to {1}', pitchName(keyLo), pitchName(keyLo + 24)))
   }
   function releaseScreenKeys() {
     for (const n of [...live.values()]) if (n.channel === 'screen') endNote(n.pitch, 64, 'screen')
@@ -736,7 +736,7 @@ export function mountJam(root, deps) {
   function recordClick(ti, si) {
     const r = session.get().rec
     if (r.phase === 'idle' && pendingDraft) {
-      say('Keep or discard the unfinished loop before recording another.')
+      say(tr('Keep or discard the unfinished loop before recording another.'))
       ui.draftKeep.focus()
       return
     }
@@ -762,9 +762,9 @@ export function mountJam(root, deps) {
         a.remove()
         later(() => URL.revokeObjectURL(url), 1000)
       }
-      say('MIDI file saved')
+      say(tr('MIDI file saved'))
     } catch (_e) {
-      say('The MIDI file could not be saved')
+      say(tr('The MIDI file could not be saved'))
     }
   }
 
@@ -776,7 +776,7 @@ export function mountJam(root, deps) {
   }
   function closeDraftBanner() {
     if (!keeper.drop()) {
-      say('Could not clear the recovery copy. Try again.')
+      say(tr('Could not clear the recovery copy. Try again.'))
       return false
     }
     pendingDraft = null
@@ -788,14 +788,14 @@ export function mountJam(root, deps) {
   }
   function showDraftRetry() {
     showDraftAsk('')
-    text(ui.draftText, 'Your loop is in the session. The recovery copy is still here until saving finishes.')
-    text(ui.draftKeep, 'Retry save')
+    text(ui.draftText, tr('Your loop is in the session. The recovery copy is still here until saving finishes.'))
+    text(ui.draftKeep, tr('Retry save'))
     ui.draftDiscard.hidden = true
   }
   function showDraftOffer() {
     showDraftAsk('')
-    text(ui.draftText, `An unfinished loop was saved when Keylight closed (${describeDraft(pendingDraft, session.get().tracks)}).`)
-    text(ui.draftKeep, 'Keep it')
+    text(ui.draftText, tr('An unfinished loop was saved when Keylight closed ({0}).', describeDraft(pendingDraft, session.get().tracks)))
+    text(ui.draftKeep, tr('Keep it'))
     ui.draftDiscard.hidden = false
   }
   function checkDraftDestination(tracks) {
@@ -819,13 +819,13 @@ export function mountJam(root, deps) {
     }
     if (r.why === 'full') {
       const t = session.get().tracks[pendingDraft.track]
-      showDraftAsk(`Every slot on ${t.name} has a loop. Replace slot ${pendingDraft.slot + 1}? You can undo this.`)
+      showDraftAsk(tr('Every slot on {0} has a loop. Replace slot {1}? You can undo this.', trackLabel(t), pendingDraft.slot + 1))
       ui.draftReplace.focus()
-    } else if (r.why === 'busy') say('Finish the recording first, then keep the unfinished loop')
-    else say('The unfinished loop could not be used')
+    } else if (r.why === 'busy') say(tr('Finish the recording first, then keep the unfinished loop'))
+    else say(tr('The unfinished loop could not be used'))
   }
   function discardDraft() {
-    if (!insertedDraft && closeDraftBanner()) say('Unfinished loop discarded')
+    if (!insertedDraft && closeDraftBanner()) say(tr('Unfinished loop discarded'))
   }
 
   function askNew() { ui.confirm.hidden = false; ui.keep.focus() }
@@ -843,8 +843,8 @@ export function mountJam(root, deps) {
   const applied = { bpm: null, delay: null, reverb: null, lock: null, tracks: [] }
 
   function renderTransport(st) {
-    text(ui.play, st.playing ? 'Stop' : 'Play')
-    setAttr(ui.play, 'aria-label', st.playing ? 'Stop' : 'Play')
+    text(ui.play, st.playing ? tr('Stop') : tr('Play'))
+    setAttr(ui.play, 'aria-label', st.playing ? tr('Stop') : tr('Play'))
     toggleClass(ui.play, 'playing', st.playing)
     setVal(ui.bpm, st.bpm)
     setVal(ui.swing, Math.round(st.swing * 100))
@@ -869,16 +869,19 @@ export function mountJam(root, deps) {
     const r = st.rec
     const clip = st.tracks[ti].slots[si]
     if (r.track === ti && r.slot === si) {
-      if (r.phase === 'armed') return { state: 'armed', label: r.skip > 0 ? 'armed, count-in' : 'armed' }
-      if (r.phase === 'recording' || r.phase === 'stopping' || r.phase === 'closing') return { state: 'recording', label: r.phase === 'stopping' ? 'recording, stopping' : 'recording' }
+      if (r.phase === 'armed') return { state: 'armed', caption: tr('armed'), label: r.skip > 0 ? tr('armed, count-in') : tr('armed') }
+      if (r.phase === 'recording' || r.phase === 'stopping' || r.phase === 'closing') return { state: 'recording', caption: tr('recording'), label: r.phase === 'stopping' ? tr('recording, stopping') : tr('recording') }
     }
-    if (!clip) return { state: 'empty', label: 'empty' }
-    const bars = plural(barsOf(clip), 'bar')
+    if (!clip) return { state: 'empty', label: tr('empty') }
+    const bars = countText(barsOf(clip), '{0} bar', '{0} bars')
     const active = st.tracks[ti].active[0] === si
-    if (st.queue[ti] === si) return { state: 'queued', label: `starts at the next bar, ${bars}` }
-    if (active && st.queue[ti] === -1) return { state: 'stopping', label: `stops at the next bar, ${bars}` }
-    if (active) return { state: 'playing', label: `${st.playing ? 'playing' : 'will play'}, ${bars}` }
-    return { state: 'has', label: `has a loop, ${bars}` }
+    if (st.queue[ti] === si) return { state: 'queued', caption: tr('Starts next bar'), label: tr('starts at the next bar, {0}', bars) }
+    if (active && st.queue[ti] === -1) return { state: 'stopping', caption: tr('Stops next bar'), label: tr('stops at the next bar, {0}', bars) }
+    if (active) {
+      const caption = st.playing ? tr('playing') : tr('Ready')
+      return { state: 'playing', caption, label: tr('{0}, {1}', caption, bars) }
+    }
+    return { state: 'has', caption: tr('Loop'), label: tr('has a loop, {0}', bars) }
   }
 
   function renderTracks(st) {
@@ -894,24 +897,24 @@ export function mountJam(root, deps) {
       setVal(r.send, Math.round(t.send * 100))
       t.slots.forEach((_c, j) => {
         const s = r.slots[j]
-        const { state, label } = slotStatus(st, i, j)
+        const { state, label, caption } = slotStatus(st, i, j)
         const sel = st.prefs.slots[i] === j
         s.tap.setAttribute('data-state', state)
         toggleClass(s.tap, 'sel', sel)
-        setAttr(s.tap, 'aria-label', `${t.name} loop ${j + 1} ${label}${sel ? ', selected' : ''}`)
-        text(s.status, label.split(',')[0])
+        setAttr(s.tap, 'aria-label', tr('{0} loop {1} {2}{3}', trackLabel(t), j + 1, label, sel ? tr(', selected') : ''))
+        text(s.status, caption || label)
         const recHere = st.rec.phase !== 'idle' && st.rec.track === i && st.rec.slot === j
-        let recText = 'Record'
-        let recLabel = `Record ${t.name} loop ${j + 1}`
-        if (recHere && st.rec.phase === 'armed') { recText = 'Cancel'; recLabel = `Cancel recording ${t.name} loop ${j + 1}` }
-        else if (recHere && st.rec.phase === 'recording') { recText = 'Stop'; recLabel = `Stop recording ${t.name} loop ${j + 1}` }
-        else if (recHere) { recText = 'Stopping'; recLabel = `${t.name} loop ${j + 1} is stopping` }
+        let recText = tr('Record')
+        let recLabel = tr('Record {0} loop {1}', trackLabel(t), j + 1)
+        if (recHere && st.rec.phase === 'armed') { recText = tr('Cancel'); recLabel = tr('Cancel recording {0} loop {1}', trackLabel(t), j + 1) }
+        else if (recHere && st.rec.phase === 'recording') { recText = tr('Stop'); recLabel = tr('Stop recording {0} loop {1}', trackLabel(t), j + 1) }
+        else if (recHere) { recText = tr('Stopping'); recLabel = tr('{0} loop {1} is stopping', trackLabel(t), j + 1) }
         text(s.rec, recText)
         setAttr(s.rec, 'aria-label', recLabel)
         toggleClass(s.rec, 'live', recHere)
         s.rec.disabled = !recHere && st.rec.phase !== 'idle' && st.rec.phase !== 'armed'
         s.clear.disabled = !t.slots[j]
-        setAttr(s.clear, 'aria-label', `Clear ${t.name} loop ${j + 1}`)
+        setAttr(s.clear, 'aria-label', tr('Clear {0} loop {1}', trackLabel(t), j + 1))
       })
     })
   }
@@ -921,7 +924,7 @@ export function mountJam(root, deps) {
     const clip = st.tracks[DRUM_TRACK].slots[slot]
     const total = 16 * (clip ? barsOf(clip) : 1)
     if (grid.total !== total) buildGrid(total)
-    text(ui.gridTitle, `Drum pattern, loop ${slot + 1}${clip ? '' : ' (empty)'}`)
+    text(ui.gridTitle, tr('Drum pattern, loop {0}{1}', slot + 1, clip ? '' : tr(' (empty)')))
     const on = gridFromClip(clip || { lengthBeats: BEATS_PER_BAR, events: [] }, 16)
     DRUMS.forEach((d, di) => {
       for (let s = 0; s < total; s++) {
@@ -929,7 +932,7 @@ export function mountJam(root, deps) {
         const isOn = on[di][s] > 0
         setAttr(c, 'aria-pressed', isOn)
         toggleClass(c, 'on', isOn)
-        setAttr(c, 'aria-label', `${d.name}, step ${s + 1} of ${total}, ${isOn ? 'on' : 'off'}`)
+        setAttr(c, 'aria-label', tr('{0}, step {1} of {2}, {3}', d.name, s + 1, total, isOn ? tr('on') : tr('off')))
       }
     })
   }
@@ -945,22 +948,22 @@ export function mountJam(root, deps) {
       toggleClass(k, 'root', !drumMode && lockOn && mod12(p - st.key) === 0)
       let name = pitchName(p)
       if (drumMode && drum >= 0) name += `, ${DRUMS[drum].name}`
-      else if (dim) name += ', outside the scale'
+      else if (dim) name += tr(', outside the scale')
       setAttr(k, 'aria-label', name)
       const label = k.firstChild
       if (label && label.className === 'jam-key-name') text(label, drumMode ? (drum >= 0 ? DRUMS[drum].name : '') : (mod12(p) === 0 ? pitchName(p) : ''))
     }
     const track = st.tracks[st.prefs.track]
-    text(ui.kbHelp, `Playing on ${track.name}.${lockOn && !drumMode ? ` Keys outside ${KEY_NAMES[st.key]} ${SCALES[st.scale].name.toLowerCase()} are dimmed.` : ''}`)
+    text(ui.kbHelp, tr('Playing on {0}.{1}', trackLabel(track), lockOn && !drumMode ? tr(' Keys outside {0} {1} are dimmed.', KEY_NAMES[st.key], SCALES[st.scale].name.toLowerCase()) : ''))
   }
 
   function renderPlayhead() {
     const st = session.get()
-    let readout = 'Stopped'
+    let readout = tr('Stopped')
     let step = -1
     if (clock.running) {
       const b = currentBeat()
-      readout = st.rec.phase === 'armed' && st.rec.skip > 0 ? 'Count-in' : `Bar ${Math.floor(b / BEATS_PER_BAR) + 1}${dot()}Beat ${Math.floor(b % BEATS_PER_BAR) + 1}`
+      readout = st.rec.phase === 'armed' && st.rec.skip > 0 ? tr('Count-in') : tr('Bar {0}{1}Beat {2}', Math.floor(b / BEATS_PER_BAR) + 1, dot(), Math.floor(b % BEATS_PER_BAR) + 1)
       const slot = st.tracks[DRUM_TRACK].active[0]
       const clip = slot === st.prefs.slots[DRUM_TRACK] ? st.tracks[DRUM_TRACK].slots[slot] : null
       if (clip && grid.total) step = Math.floor(((b % clip.lengthBeats) / clip.lengthBeats) * grid.total)

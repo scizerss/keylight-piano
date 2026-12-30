@@ -1,3 +1,5 @@
+import { tr } from './i18n.js'
+import { holdPage } from './page-hold.js'
 // Files that arrive from outside the page: "Open in Keylight" / the share sheet on iPhone and iPad (ios-host.js hands each one over
 // as a File through window.keylightIncomingFile and the 'keylight-incoming-file' event). Each is sent through the same import
 // as a file picked in the app.
@@ -34,7 +36,7 @@ export function serializeSongImports(handle, onBusy) {
 export async function importIncoming(file, { handle, getContext, onStage, onImported, acknowledge, importId } = {}) {
   if (!incomingKind(file)) {
     await acknowledge?.(file)
-    throw new Error('Keylight can add audio, video, MIDI and MusicXML files. "' + (file && file.name) + '" is not one of those.')
+    throw new Error(tr('Keylight can add audio, video, MIDI and MusicXML files. "{0}" is not one of those.', file && file.name))
   }
   if (handle) {
     // The UI can catch import failures, so resolving alone does not confirm a save.
@@ -68,11 +70,11 @@ export function mountIncomingFile({ target = globalThis, onError = (message) => 
     const files = entry && typeof entry.take === 'function' ? entry.take() : []
     for (const file of files) {
       // one at a time: two imports share the audio context and the progress display
-      chain = chain.then(() => importIncoming(file, {
+      chain = holdPage(() => chain.then(() => importIncoming(file, {
         ...deps,
         importId: entry.importId?.(file),
         acknowledge: (file) => entry.acknowledge?.(file)
-      })).catch((error) => onError(error instanceof Error ? error.message : 'Could not add that file'))
+      })).catch((error) => onError(error instanceof Error ? error.message : tr('Could not add that file'))))
     }
   }
   target.addEventListener('keylight-incoming-file', drain)

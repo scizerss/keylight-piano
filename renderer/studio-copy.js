@@ -3,12 +3,13 @@
 const studio = () => typeof document !== 'undefined' && !!document.documentElement && document.documentElement.classList.contains('studio')
 
 // the joint between two facts in one line: "8 lessons, about 84 min" in the Studio look, "8 lessons · about 84 min" elsewhere
-export const dot = () => (studio() ? ', ' : ' · ')
+export const dot = () => (studio() ? (document.documentElement.lang === 'ar' ? '، ' : ', ') : ' · ')
 
 // a label written in capitals in the source ("LEVEL 1"): sentence case in the Studio look
 export const caps = (text) => {
   const t = String(text)
-  return studio() && t ? t[0] + t.slice(1).toLowerCase() : t
+  // Editors already supply sentence case. Preserve nouns like "Der Kurs".
+  return studio() && t && t === t.toUpperCase() ? t[0] + t.slice(1).toLowerCase() : t
 }
 
 // the same, for a label built with .toUpperCase(): untouched in the Studio look

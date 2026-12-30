@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Generic MIDI key-light output for keyboards and LED strips outside the ROLI and PartyKeys paths.
 // Covers standard Note-On key lighting (single channel, split hands, channel 4), finger-based
 // channels used by Raspberry Pi / WLED strips and light-guide bridges, and Polyphonic Aftertouch
@@ -6,12 +7,12 @@
 // All label strings stay brand-neutral so desktop and iOS share the same copy safely.
 
 export const MIDI_LIGHT_MODES = Object.freeze([
-  { id: 'off', label: 'Off', desc: 'Do not send generic MIDI light messages.' },
-  { id: 'note-ch1', label: 'Note On (Channel 1)', desc: 'Lights each active note with Note On on MIDI channel 1.' },
-  { id: 'split-ch1-2', label: 'Split hands (Ch 1 right, Ch 2 left)', desc: 'Right hand on channel 1, left hand on channel 2.' },
-  { id: 'note-ch4', label: 'Channel 4 (Left Ch 3, Right Ch 4)', desc: 'Right hand on channel 4, left hand on channel 3.' },
-  { id: 'finger-channels', label: 'Finger channels (LED strips)', desc: 'Left hand on channels 2 to 6 (or 12), right hand on channels 7 to 11 (or 13).' },
-  { id: 'aftertouch-ch3-off3', label: 'Poly aftertouch (Ch 3, -3)', desc: 'Polyphonic key pressure on channel 3 shifted down 3 semitones.' }
+  { id: 'off', label: tr('Off'), desc: tr('Do not send generic MIDI light messages.') },
+  { id: 'note-ch1', label: tr('Note On (Channel 1)'), desc: tr('Lights each active note with Note On on MIDI channel 1.') },
+  { id: 'split-ch1-2', label: tr('Split hands (Ch 1 right, Ch 2 left)'), desc: tr('Right hand on channel 1, left hand on channel 2.') },
+  { id: 'note-ch4', label: tr('Channel 4 (Left Ch 3, Right Ch 4)'), desc: tr('Right hand on channel 4, left hand on channel 3.') },
+  { id: 'finger-channels', label: tr('Finger channels (LED strips)'), desc: tr('Left hand on channels 2 to 6 (or 12), right hand on channels 7 to 11 (or 13).') },
+  { id: 'aftertouch-ch3-off3', label: tr('Poly aftertouch (Ch 3, -3)'), desc: tr('Polyphonic key pressure on channel 3 shifted down 3 semitones.') }
 ])
 
 const MODE_IDS = new Set(MIDI_LIGHT_MODES.map((m) => m.id))
@@ -201,11 +202,11 @@ export function createMidiLights({ send = write } = {}) {
 // Ordered safe probes for the "Support my device" wizard so users with unknown lighted keyboards
 // can test common MIDI light protocols in seconds and report which step lit their keys.
 export const LIGHT_PROBES = Object.freeze([
-  { id: 'note-ch1', label: 'Standard Note On (Channel 1)', mode: 'note-ch1', notes: [60, 64, 67] },
-  { id: 'note-ch4', label: 'Channel 4 key lights', mode: 'note-ch4', notes: [48, 60, 64] },
-  { id: 'split-ch1-2', label: 'Split hands (Ch 1 and 2)', mode: 'split-ch1-2', notes: [48, 60, 64] },
-  { id: 'finger-channels', label: 'Finger channels (LED strips)', mode: 'finger-channels', notes: [48, 60, 64] },
-  { id: 'aftertouch-ch3-off3', label: 'Poly aftertouch (Ch 3, -3)', mode: 'aftertouch-ch3-off3', notes: [60, 64, 67] }
+  { id: 'note-ch1', label: tr('Standard Note On (Channel 1)'), mode: 'note-ch1', notes: [60, 64, 67] },
+  { id: 'note-ch4', label: tr('Channel 4 key lights'), mode: 'note-ch4', notes: [48, 60, 64] },
+  { id: 'split-ch1-2', label: tr('Split hands (Ch 1 and 2)'), mode: 'split-ch1-2', notes: [48, 60, 64] },
+  { id: 'finger-channels', label: tr('Finger channels (LED strips)'), mode: 'finger-channels', notes: [48, 60, 64] },
+  { id: 'aftertouch-ch3-off3', label: tr('Poly aftertouch (Ch 3, -3)'), mode: 'aftertouch-ch3-off3', notes: [60, 64, 67] }
 ])
 
 export async function runLightProbeStep(port, probeId, {

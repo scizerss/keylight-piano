@@ -54,6 +54,7 @@ const cut = (from, to) => {
   const statuses = []
   const clock = fakeClock()
   const ctx = vm.createContext({
+    ...require('./renderer-copy.cjs'),
     console: { log() {} }, performance: { now: () => clock.now() }, document: { hidden: false },
     setTimeout: (fn, ms) => clock.clock.set(fn, ms), clearTimeout: (id) => clock.clock.clear(id),
     partyProfileFor: party.partyProfileFor, planParty: party.planParty,

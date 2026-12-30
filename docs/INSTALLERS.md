@@ -56,7 +56,7 @@ filename: plain `Setup.exe` triggers NSIS's insecure compatibility-shim warning.
 
 ## Keyboard lighting
 
-The 1.4.0 distribution sends lighting commands directly over MIDI. No separate daemon or
+The desktop app sends lighting commands directly over MIDI. No separate daemon or
 Terminal setup is needed. The Apple silicon package also carries Keylight Link for direct
 PartyKeys Bluetooth connections and `keylight-leap-helper` for experimental hand tracking.
 Drivers and tracking libraries come from the user's installed software.

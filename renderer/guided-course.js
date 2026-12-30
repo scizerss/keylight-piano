@@ -1,10 +1,11 @@
+import { language, tr } from './i18n.js'
 import { dot } from './studio-copy.js'
 export const RATES = [0.6, 0.8, 1]
 export const PASS = { wait: 0.8, timed: 0.85 }
 const BARS_PER_PHRASE = 4
 export const KEY = 'lumi.guided.'
 export const HANDS = ['both', 'right', 'left']
-export const HAND_NAME = { both: 'Both hands', right: 'Right hand', left: 'Left hand' }
+export const HAND_NAME = { both: tr('Both hands'), right: tr('Right hand'), left: tr('Left hand') }
 
 export function readPrefs(store) {
   const mode = store.get(KEY + 'mode', 'wait')
@@ -28,10 +29,13 @@ export function barAt(starts, t) {
   while (i + 1 < starts.length && starts[i + 1] <= t + 1e-4) i++
   return i
 }
+// A range follows a verb in a drill. Keep German nouns capitalized.
+export const inlineRange = text => language === 'de' ? text : text.charAt(0).toLowerCase() + text.slice(1)
+
 export function spanLabel(song, grid, a, b) {
   if (grid.estimated && song.source === 'audio') return clock(grid.starts[a]) + '–' + clock(grid.starts[b + 1] ?? song.duration)
-  const bars = a === b ? 'bar ' + (a + 1) : 'bars ' + (a + 1) + '–' + (b + 1)
-  return grid.estimated ? 'About ' + bars : bars[0].toUpperCase() + bars.slice(1)
+  const bars = a === b ? tr('bar {0}', a + 1) : tr('bars {0}–{1}', a + 1, b + 1)
+  return grid.estimated ? tr('About {0}', bars) : bars[0].toUpperCase() + bars.slice(1)
 }
 export function buildCourse(song, reach = () => true) {
   const grid = barGrid(song)
@@ -52,7 +56,7 @@ export function buildCourse(song, reach = () => true) {
     a = b + 1
   }
   const phrases = sections.filter((s) => s.counts.left + s.counts.right > 0)
-  if (phrases.length > 1) phrases.push(section('all', 'Whole song', 0, null))
+  if (phrases.length > 1) phrases.push(section('all', tr('Whole song'), 0, null))
   return { grid, sections: phrases }
 }
 export function stepsFor(section, prefs) {
@@ -67,7 +71,7 @@ export function stepsFor(section, prefs) {
   return steps.map((s) => ({ ...s, id: `${s.hand}.${s.mode}.${Math.round(s.rate * 100)}` }))
 }
 export function stepLabel(step) {
-  return HAND_NAME[step.hand] + dot() + (step.mode === 'PRACTISE' ? 'Wait mode' : Math.round(step.rate * 100) + '% speed')
+  return HAND_NAME[step.hand] + dot() + (step.mode === 'PRACTISE' ? tr('Wait mode') : tr('{0}% speed', Math.round(step.rate * 100)))
 }
 export function evaluateRun(step, player, summary) {
   const expected = player.score ? player.score.expected : []

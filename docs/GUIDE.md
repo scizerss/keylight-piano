@@ -10,6 +10,7 @@ Keylight for desktop is free and open source under GPL 3.0 or later. Releases th
   - [What you need](#what-you-need)
   - [First start](#first-start)
   - [The keyboard](#the-keyboard)
+- [Language and notes](#language-and-notes)
 - [Playing a song](#playing-a-song)
   - [Find a song](#find-a-song)
   - [Speed and Wait mode](#speed-and-wait-mode)
@@ -103,6 +104,14 @@ These steps are for the updated desktop build. **Version 1.3.0 sends regular not
 For builders, the test sends `91 30 01`, `97 3C 01`, `98 40 01` and then `81 30 00`, `87 3C 00`, `88 40 00` in hexadecimal. MIDI channels numbered from 1 use 2 to 6 for left fingers, 7 to 11 for right fingers, 12 and 13 for unknown fingers, and 1 when no hand is known.
 
 If anything differs, include the app version, operating system, bridge and firmware version, connection type, which keys lit and whether any sounded or stayed on. Review **Settings > Support my device** before sharing a report. Leave personal information out of public issues.
+
+## Language and notes
+
+On Mac and Windows, open **Settings → Language and notes**. Choose English, French, German, Arabic, Swedish, Spanish or Brazilian Portuguese. **Automatic** follows your computer's language. Existing users keep English until they make a choice.
+
+Select **A B C** or **Do Re Mi** separately. For example, you can have French lessons with letter names. With fixed Do, C is always Do. Changing note names leaves pitches, songs and progress alone.
+
+Choose **Apply** to reopen Keylight. You may need to reconnect your keyboard.
 
 ## Playing a song
 

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // The bars under the player: how the position strip is cut and numbered, and what tapping bars does to the loop. No page, no player.
 import { barSpans, LOOP_MIN, NEAR, rateText, timeText } from './practice-tools.js'
 export { barSpans }
@@ -13,7 +14,7 @@ const nameOf = (s) => (s.no > 0 ? String(s.no) : '')
 // "Bar 3 of 12", "Before bar 1" in a pickup
 export function whereText(spans, i) {
   if (i < 0 || !spans[i]) return ''
-  return spans[i].no > 0 ? `Bar ${spans[i].no} of ${spans[spans.length - 1].no}` : 'Before bar 1'
+  return spans[i].no > 0 ? tr('Bar {0} of {1}', spans[i].no, spans[spans.length - 1].no) : tr('Before bar 1')
 }
 
 // Where the strip is cut and what is written over it: { step, cuts: [0..1], labels: [{ at: 0..1, text, from, to }] }. Every bar has its
@@ -74,23 +75,27 @@ export function loopName(spans, loop, short = false) {
   const at = loopedBars(spans, loop)
   if (!at || !(spans[at[0]].no > 0)) {
     const near = loop.b - loop.a < 10 && !short
-    return (near ? timeText(loop.a) : clock(loop.a)) + ' to ' + (near ? timeText(loop.b) : clock(loop.b))
+    return tr('{0} to {1}', near ? timeText(loop.a) : clock(loop.a), near ? timeText(loop.b) : clock(loop.b))
   }
   const [a, b] = [spans[at[0]].no, spans[at[1]].no]
-  return a === b ? (short ? 'Bar ' : 'bar ') + a : (short ? '' : 'bars ') + `${a} to ${b}`
+  if (a === b) return short ? tr('Bar {0}', a) : tr('bar {0}', a)
+  return short ? tr('{0} to {1}', a, b) : tr('bars {0} to {1}', a, b)
 }
 const upper = (t) => t[0].toUpperCase() + t.slice(1)
 // What the button under the keys says: { long, short }
 export function loopButton(spans, loop, rate) {
   const slow = Math.abs(rate - 1) > 1e-6
-  if (loop) return { long: upper(loopName(spans, loop)) + (slow ? ' at ' + rateText(rate) : ''), short: loopName(spans, loop, true) }
+  if (loop) {
+    const name = upper(loopName(spans, loop))
+    return { long: slow ? tr('{0} at {1}', name, rateText(rate)) : name, short: loopName(spans, loop, true) }
+  }
   const custom = slow && ![0.5, 0.75].some((r) => Math.abs(r - rate) < 1e-6)
-  return custom ? { long: 'Loop and speed, ' + rateText(rate), short: rateText(rate) } : { long: 'Loop and speed', short: 'Loop' }
+  return custom ? { long: tr('Loop and speed, {0}', rateText(rate)), short: rateText(rate) } : { long: tr('Loop and speed'), short: tr('Loop') }
 }
 // The sheet's main button
 export function loopGo(spans, loop, rate) {
-  if (!loop) return spans.length > 1 ? 'Tap a bar first' : 'Set a start first'
-  return 'Loop ' + loopName(spans, loop) + ' at ' + rateText(rate)
+  if (!loop) return spans.length > 1 ? tr('Tap a bar first') : tr('Set a start first')
+  return tr('Loop {0} at {1}', loopName(spans, loop), rateText(rate))
 }
 // How many notes were missed in each bar of `spans`: cells is what result-bars.js counted, by time.
 export function missedIn(spans, cells) {

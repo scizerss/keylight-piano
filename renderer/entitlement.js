@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 import { IS_ANDROID, IS_IOS, IS_IOS_BETA, IOS_PAYWALL_ENABLED } from './platform.js'
 import { nativeRequest, onNativeEvent } from './android-midi.js'
 
@@ -28,7 +29,7 @@ export function createEntitlement({
 }) {
   const available = platform === 'ios' && iosPaywall && !beta
   const included = platform === 'desktop' || (platform === 'android' && ANDROID_PREMIUM_BYPASS) || (platform === 'ios' && !available)
-  const unavailable = platform === 'android' ? 'Subscriptions are not available yet.' : 'Purchases are unavailable.'
+  const unavailable = platform === 'android' ? tr('Subscriptions are not available yet.') : tr('Purchases are unavailable.')
   const listeners = new Set()
   let current = INACTIVE
   let revision = 0

@@ -2,6 +2,7 @@
 import { MAX_BOOKMARKS, isBookmark } from './bookmarks.js'
 import { validSession } from './short-session.js'
 import { CTX_LIMIT } from './practice-bests.js'
+import { validLanguage, validNotation } from './language-options.js'
 export const isNum = (v) => typeof v === 'number' && Number.isFinite(v)
 export const plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const text = (v) => typeof v === 'string'
@@ -47,6 +48,7 @@ const settingChecks = {
   metronome: bool, band: bool, accompany: bool, kbLightsSwap: bool, recordTakes: bool,
   sheet: bool, camMirror: bool, fingerCoaching: bool, tourDone: bool,
   labels: text, view: text, hands: text, waitMode: text, instrument: text, keyboardMode: text,
+  language: validLanguage, notation: validNotation,
   fx: (v) => v === 'full' || v === 'lite',
   fingerSource: (v) => v === 'camera' || v === 'airwave',
   kbMidiSeen: bool, kbPort: text, kbLast: text, kbLightsLeft: text, userColor: text, audioOutput: text, camId: text,

@@ -1,3 +1,4 @@
+import { countText, tr } from './i18n.js'
 // A short practice session: up to three parts chosen from where you are weakest, run one after another with the guided practice
 // player. The plan is built from the song's weak bars (as Wait-mode drills for the hand in use) and the next guided step not yet
 // passed. The unfinished session is kept as lumi.guided.session.<songKey> = { items, index, sig, at } for 24 hours.
@@ -49,9 +50,9 @@ export function estimateMinutes(items, duration) {
   return Math.max(1, Math.round(seconds / 60))
 }
 export function planText(items, duration) {
-  const parts = items.length + (items.length === 1 ? ' part' : ' parts')
+  const parts = countText(items.length, '{0} part', '{0} parts')
   const min = estimateMinutes(items, duration)
-  return parts + ', about ' + min + (min === 1 ? ' minute' : ' minutes')
+  return tr('{0}, about {1}', parts, countText(min, '{0} minute', '{0} minutes'))
 }
 
 const isItem = (it) => !!it && typeof it === 'object' && (it.kind === 'drill' || it.kind === 'step') && typeof it.label === 'string' && it.label.length > 0 && it.label.length <= 120 &&
@@ -91,5 +92,5 @@ export function pruneSession(session, weak, starts) {
   return { ...session, items: session.items.slice(0, session.index).concat(rest) }
 }
 export const sessionState = (items, index, sig, at = Date.now()) => ({ items, index, sig, at })
-export const resumeText = (session) => 'Resume short session, part ' + (session.index + 1) + ' of ' + session.items.length
-export const partText = (session) => 'Part ' + (session.index + 1) + ' of ' + session.items.length
+export const resumeText = (session) => tr('Resume short session, part {0} of {1}', session.index + 1, session.items.length)
+export const partText = (session) => tr('Part {0} of {1}', session.index + 1, session.items.length)

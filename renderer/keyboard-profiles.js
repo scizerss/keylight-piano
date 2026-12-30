@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // The ways to play Keylight, for the first-run picker and Settings > Your keyboard.
 // A PartyKeys card lights its keys through SysEx (party-lights.js); Keylight also finds the keyboard by its port name, so the
 // lights follow whichever card was chosen. One card covers every ROLI and LUMI keyboard: Keylight works out the model (24, 48 or 49 keys) from the keyboard itself
@@ -7,13 +8,13 @@
 // Where a key count is stored and applied is app.js (chooseKeyboard): the same path as the Number of keys control.
 export const KB_CHOICES = Object.freeze([
   { id: 'roli', name: 'ROLI or LUMI', keys: 0, lights: true, glyph: 'roli',
-    sub: 'Piano M, LUMI Keys or ROLI Piano. Snap two together and Keylight sees both.', detail: 'Lights show where to play' },
+    sub: tr('Piano M, LUMI Keys or ROLI Piano. Snap two together and Keylight sees both.'), detail: tr('Lights show where to play') },
   { id: 'partykeys', name: 'PartyKeys', keys: 0, lights: true, glyph: 'partykeys',
-    sub: 'A keyboard with lights in every key. Connect by USB or Bluetooth.', detail: 'Check with Test lights' },
-  { id: 'midi', name: 'Another MIDI keyboard', keys: 0, lights: false, glyph: 'midi',
-    sub: 'Connect by Bluetooth or a USB cable.', detail: 'Any size' },
-  { id: 'screen', name: 'On-screen keys', keys: null, lights: false, glyph: 'screen',
-    sub: 'Play right on the screen. Connect a keyboard any time.', touchSub: 'Play right on your iPhone or iPad.', detail: 'No keyboard needed' }
+    sub: tr('A keyboard with lights in every key. Connect by USB or Bluetooth.'), detail: tr('Check with Test lights') },
+  { id: 'midi', name: tr('Another MIDI keyboard'), keys: 0, lights: false, glyph: 'midi',
+    sub: tr('Connect by Bluetooth or a USB cable.'), detail: tr('Any size') },
+  { id: 'screen', name: tr('On-screen keys'), keys: null, lights: false, glyph: 'screen',
+    sub: tr('Play right on the screen. Connect a keyboard any time.'), touchSub: tr('Play right on your iPhone or iPad.'), detail: tr('No keyboard needed') }
 ])
 
 // Ids saved by earlier versions: the three ROLI/LUMI sizes are one choice now, "other" is "midi".

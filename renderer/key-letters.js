@@ -14,19 +14,23 @@ export const plateSize = (keyW) => clamp(15, keyW * 0.36, 26)
 
 // widthOf(text, size, weight): how wide the text is in the font it is drawn with.
 // white keys: { text, size, weight } or null for none. full: the name with its octave ("C4"), given for the Cs only.
-export function restLetter({ letter, full = '', keyW, widthOf }) {
-  const size = restSize(keyW), isC = letter === 'C', weight = isC ? 700 : 600
+export function restLetter({ letter, full = '', keyW, widthOf, isC = letter === 'C', syllables }) {
+  const size = restSize(keyW), weight = isC ? 700 : 600
   const fits = (text) => widthOf(text, size, weight) + SIDE <= keyW
-  if (isC) return full && fits(full) ? { text: full, size, weight } : widthOf('C', size, weight) <= keyW ? { text: 'C', size, weight } : null
+  if (isC) return full && fits(full) ? { text: full, size, weight } : widthOf(letter, size, weight) <= keyW ? { text: letter, size, weight } : null
   // one width for all of them (the widest letter's), so a keyboard never shows some letters and not others
-  return fits('G') ? { text: letter, size, weight } : null
+  return (syllables ? syllables.every(fits) : fits('G')) ? { text: letter, size, weight } : null
 }
 
 // The big letter. room: the free height of the key's face, in px. plate: it does not go on the key itself.
-export function nextLetter({ letter, black, keyW, room, widthOf }) {
+export function nextLetter({ letter, black, keyW, room, widthOf, syllables }) {
   if (!black) {
     let size = Math.min(nextSize(keyW), room * 0.82)
-    const w = widthOf(letter, 100, 700) / 100
+    // If a wide syllable needs a plate on this keyboard, its neighbours
+    // must use the same collision handling. Otherwise Mi can hide part of Fa.
+    let width = widthOf(letter, 100, 700)
+    if (syllables) for (const name of syllables) width = Math.max(width, widthOf(name, 100, 700))
+    const w = width / 100
     size = Math.min(size, (keyW - SIDE) / w)
     if (size >= NEXT_MIN) return { text: letter, size, weight: 700, plate: false }
   }

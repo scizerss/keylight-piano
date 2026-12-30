@@ -7,6 +7,8 @@ async function storageFailures() {
   const failures = [], messages = [], notices = new Map()
   let readError = true, saves = 0
   const context = vm.createContext({
+    holdPage: require('../renderer/page-hold.js').holdPage,
+    tr: (await import('../renderer/i18n.js')).tr,
     BackupError: (await import('../renderer/backup.js')).BackupError,
     validStoredValue: (await import('../renderer/storage-validation.js')).validStoredValue,
     recordDiagnosticFailure: (...args) => failures.push(args), status: (message) => messages.push(message),

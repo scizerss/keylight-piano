@@ -510,6 +510,9 @@ export function createTVLink(opts) {
         break
       case 'ready':
         connected = true; ready = true; resetTV()
+        // The secondary WebView has its own storage. Send two display preferences
+        // before any content, including the Premium screen on a locked phone.
+        if (o.locale) tvSend({ t: 'locale', language: o.locale.language, notation: o.locale.notation })
         showCurrentAccess()
         break
       case 'notReady':

@@ -8,6 +8,11 @@
 - First start: a short setup checks sound, keys and lights. It can be run again from Settings.
 - No keyboard? You can still look around.
 
+## Language and notes
+- Mac and Windows 1.5 and later include English, French, German, Arabic, Swedish, Spanish and Brazilian Portuguese. The six translations cover the interface and lessons.
+- Choose a language or Automatic in Settings > Language and notes. New players follow their system preferences. Existing players keep English until they choose.
+- A B C or fixed Do Re Mi is a separate choice. C is always Do. Apply reopens Keylight, keeping songs and progress. A keyboard may need reconnecting.
+
 ## Playing a song
 - Open Search, pick a song. 76 built-in songs: 19 easy arrangements and 57 classical pieces.
 - Speed track at the top: Wait, 0.5x, 0.75x, Full speed. In Wait the song stops until you play the right note.

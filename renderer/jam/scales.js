@@ -1,13 +1,14 @@
+import { tr } from '../i18n.js'
 // Scales for the Jam scale lock. Keys are pitch classes 0..11 (0 = C).
 
 export const SCALES = {
-  major: { id: 'major', name: 'Major', intervals: [0, 2, 4, 5, 7, 9, 11] },
-  minor: { id: 'minor', name: 'Minor', intervals: [0, 2, 3, 5, 7, 8, 10] },
-  majorPentatonic: { id: 'majorPentatonic', name: 'Major pentatonic', intervals: [0, 2, 4, 7, 9] },
-  minorPentatonic: { id: 'minorPentatonic', name: 'Minor pentatonic', intervals: [0, 3, 5, 7, 10] },
-  blues: { id: 'blues', name: 'Blues', intervals: [0, 3, 5, 6, 7, 10] },
-  dorian: { id: 'dorian', name: 'Dorian', intervals: [0, 2, 3, 5, 7, 9, 10] },
-  chromatic: { id: 'chromatic', name: 'Chromatic', intervals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
+  major: { id: 'major', name: tr('Major scale'), intervals: [0, 2, 4, 5, 7, 9, 11] },
+  minor: { id: 'minor', name: tr('Minor scale'), intervals: [0, 2, 3, 5, 7, 8, 10] },
+  majorPentatonic: { id: 'majorPentatonic', name: tr('Major pentatonic'), intervals: [0, 2, 4, 7, 9] },
+  minorPentatonic: { id: 'minorPentatonic', name: tr('Minor pentatonic'), intervals: [0, 3, 5, 7, 10] },
+  blues: { id: 'blues', name: tr('Blues'), intervals: [0, 3, 5, 6, 7, 10] },
+  dorian: { id: 'dorian', name: tr('Dorian'), intervals: [0, 2, 3, 5, 7, 9, 10] },
+  chromatic: { id: 'chromatic', name: tr('Chromatic'), intervals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
 }
 
 const mod12 = (n) => ((n % 12) + 12) % 12

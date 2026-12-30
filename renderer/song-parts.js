@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Which part of an added song each hand plays. A MIDI or MusicXML file with several parts (tracks, instruments) is stored with
 // every note as it was read; the choice sits beside it as `partRoles`, one role per part, or null for "as the file has it".
 // Applying a choice makes new notes for the player and leaves the stored ones alone, so it can always be changed back.
@@ -9,8 +10,8 @@ const MIDDLE_C = 60
 const plays = (role) => role === 'right' || role === 'left' || role === 'both'
 
 // General MIDI instruments, eight programs to a family
-const FAMILIES = ['Piano', 'Bells and mallets', 'Organ or accordion', 'Guitar', 'Bass', 'Strings', 'Ensemble or choir', 'Brass', 'Reed', 'Flute or pipe', 'Synth lead', 'Synth pad',
-  'Synth effect', 'Folk instrument', 'Percussion', 'Sound effect']
+const FAMILIES = [tr('Piano'), tr('Bells and mallets'), tr('Organ or accordion'), tr('Guitar'), tr('Bass'), tr('Strings'), tr('Ensemble or choir'), tr('Brass'), tr('Reed'), tr('Flute or pipe'), tr('Synth lead'), tr('Synth pad'),
+  tr('Synth effect'), tr('Folk instrument'), tr('Percussion'), tr('Sound effect')]
 
 // The parts of a stored song, counted from its notes: [{ index, name, instrument, count, low, high, role }], where role is what
 // the file itself says. Empty when the song has no parts to choose between (one part, or added by a version that did not keep

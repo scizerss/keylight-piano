@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Expressive MPE instrument engine.
 // Each note is a voice with three continuous dimensions, matching the ROLI
 // expression model:
@@ -16,21 +17,21 @@ import { SampleVoice, loadPiano } from './sampler.js'
 // since building a wave runs FFTs and takes about half a millisecond.
 
 export const INSTRUMENTS = [
-  { id: 'grand', name: 'Grand Piano', short: 'Piano' },
-  { id: 'sampled-piano', name: 'Salamander Piano (sampled)', short: 'Sampled', sampled: true },
-  { id: 'epiano', name: 'Electric Piano', short: 'E.Piano' },
-  { id: 'tine', name: 'Tine Electric Piano', short: 'Tine' },
-  { id: 'organ', name: 'Drawbar Organ', short: 'Organ' },
-  { id: 'harpsichord', name: 'Harpsichord', short: 'Harpsi' },
-  { id: 'marimba', name: 'Marimba', short: 'Marimba' },
-  { id: 'nylon', name: 'Nylon Guitar', short: 'Nylon' },
-  { id: 'warm-pad', name: 'Warm Analogue Pad', short: 'Warm Pad' },
-  { id: 'flute', name: 'Flute', short: 'Flute' },
-  { id: 'cello', name: 'Cello', short: 'Cello' },
-  { id: 'strings', name: 'String Ensemble', short: 'Strings' },
-  { id: 'bass', name: 'Bass', short: 'Bass' },
-  { id: 'lead', name: 'Synth Lead', short: 'Lead' },
-  { id: 'pad', name: 'Synth Pad', short: 'Pad' }
+  { id: 'grand', name: tr('Grand Piano'), short: tr('Piano') },
+  { id: 'sampled-piano', name: tr('Salamander Piano (sampled)'), short: tr('Sampled'), sampled: true },
+  { id: 'epiano', name: tr('Electric Piano'), short: tr('E.Piano') },
+  { id: 'tine', name: tr('Tine Electric Piano'), short: tr('Tine') },
+  { id: 'organ', name: tr('Drawbar Organ'), short: tr('Organ') },
+  { id: 'harpsichord', name: tr('Harpsichord'), short: tr('Harpsi') },
+  { id: 'marimba', name: tr('Marimba'), short: tr('Marimba') },
+  { id: 'nylon', name: tr('Nylon Guitar'), short: tr('Nylon') },
+  { id: 'warm-pad', name: tr('Warm Analogue Pad'), short: tr('Warm Pad') },
+  { id: 'flute', name: tr('Flute'), short: tr('Flute') },
+  { id: 'cello', name: tr('Cello'), short: tr('Cello') },
+  { id: 'strings', name: tr('String Ensemble'), short: tr('Strings') },
+  { id: 'bass', name: tr('Bass'), short: tr('Bass') },
+  { id: 'lead', name: tr('Synth Lead'), short: tr('Lead') },
+  { id: 'pad', name: tr('Synth Pad'), short: tr('Pad') }
 ]
 
 // How each instrument's level moves over time.

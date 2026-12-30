@@ -91,6 +91,10 @@ async function main() {
   assert.deepEqual(matchUnits(units, 'metronome'), [true, false, false], 'a keyword finds the row')
   assert.deepEqual(matchUnits(units, ' VOL '), [false, true, false], 'case and spaces are ignored')
   assert.deepEqual(matchUnits(units, ''), [true, true, true])
+  const multilingual = [{ text: 'Métronome' }, { text: 'Größe' }, { text: 'النَّغَمات' }]
+  assert.deepEqual(matchUnits(multilingual, 'metronome'), [true, false, false])
+  assert.deepEqual(matchUnits(multilingual, 'grosse'), [false, true, false])
+  assert.deepEqual(matchUnits(multilingual, 'النغمات'), [false, false, true])
   testTVSearch(mountSettingsSearch)
   testStatusInSearch(mountSettingsSearch)
 

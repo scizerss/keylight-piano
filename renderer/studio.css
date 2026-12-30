@@ -973,13 +973,13 @@ html.studio .cr-hero:not(.rv), html.studio .cr-level:not(.rv), html.studio .cr-p
 /* LOOK: the course light path, drawn */
 html.studio #screen-course .cr-place:not(.result, .inline) .cr-place-acts > .primary { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
 html.studio #screen-course { --cr-x: calc(var(--cr-pad) + 22px); --cr-lit: rgba(255, 138, 61, .72); --cr-dim: rgba(242, 239, 232, .14); }
-html.studio #screen-course .cr-level:not(:last-child)::after { left: calc(var(--cr-x) - 1px); top: 100%; height: calc(var(--s3) + var(--cr-pad)); border-radius: 0; background: var(--cr-dim); z-index: 1; }
+html.studio #screen-course .cr-level:not(:last-child)::after { inset-inline-start: calc(var(--cr-x) - 1px); top: 100%; height: calc(var(--s3) + var(--cr-pad)); border-radius: 0; background: var(--cr-dim); z-index: 1; }
 html.studio #screen-course .cr-level.st-done:not(:last-child)::after { background: var(--cr-lit); }
 html.studio #screen-course .cr-level:is(.st-ahead, .st-soon):not(:last-child)::after { background: var(--cr-dim); }
 html.studio #screen-course .cr-top { position: relative; }
 html.studio #screen-course .cr-level:not(:last-child) .cr-top::after,
 html.studio #screen-course .cr-level:has(.cr-expand.open) .cr-top::after {
-  content: ""; position: absolute; left: calc(var(--cr-x) - 1px); top: calc(var(--cr-pad) + 44px); bottom: 0; width: 2px; background: var(--cr-dim); pointer-events: none;
+  content: ""; position: absolute; inset-inline-start: calc(var(--cr-x) - 1px); top: calc(var(--cr-pad) + 44px); bottom: 0; width: 2px; background: var(--cr-dim); pointer-events: none;
 }
 html.studio #screen-course .cr-level:is(.st-done, .cur:has(.cr-expand.open)) .cr-top::after { background: var(--cr-lit); }
 html.studio #screen-course .cr-level:last-child:not(:has(.cr-expand.open)) .cr-top::after { content: none; }
@@ -987,7 +987,7 @@ html.studio #screen-course .cr-lessons { padding: 0 var(--s2) var(--s2); border-
 html.studio #screen-course .cr-lessons li { position: relative; }
 html.studio #screen-course .cr-lessons li + li { border-top: 0; }
 html.studio #screen-course .cr-lessons li::before, html.studio #screen-course .cr-lessons li::after {
-  content: ""; position: absolute; left: calc(var(--cr-x) - var(--s2) - 1px); width: 2px; background: var(--cr-dim); pointer-events: none;
+  content: ""; position: absolute; inset-inline-start: calc(var(--cr-x) - var(--s2) - 1px); width: 2px; background: var(--cr-dim); pointer-events: none;
 }
 html.studio #screen-course .cr-lessons li::before { top: 0; height: 50%; }
 html.studio #screen-course .cr-lessons li::after { top: 50%; bottom: calc(-1 * var(--s2)); }
@@ -996,7 +996,7 @@ html.studio #screen-course .cr-level:is(.st-done, .cur) .cr-lessons li:first-chi
 html.studio #screen-course .cr-lessons li:has(> .cr-lrow.done)::after,
 html.studio #screen-course .cr-lessons li:has(> .cr-lrow.done) + li::before { background: var(--cr-lit); }
 html.studio #screen-course .cr-level:last-child .cr-lessons li:last-child::after { content: none; }
-html.studio #screen-course .cr-lrow { padding-left: calc(var(--cr-x) - 16px - var(--s2)); }
+html.studio #screen-course .cr-lrow { padding-inline-start: calc(var(--cr-x) - 16px - var(--s2)); }
 html.studio #screen-course .cr-si { position: relative; z-index: 1; border: 1.5px solid rgba(242, 239, 232, .22); border-style: solid; background: var(--chassis); color: var(--faint); }
 html.studio #screen-course .cr-lrow:not(.exam) .cr-si.ahead { border: 0; background: transparent; }
 html.studio #screen-course .cr-lrow:not(.exam) .cr-si.ahead::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #55565a; box-shadow: 0 0 0 3px var(--chassis); }
@@ -1013,7 +1013,7 @@ html.studio.reduce-motion #screen-course .cr-lrow.cur .cr-si.open::after, html.s
 @container course-path (min-width: 640px) {
   html.studio #screen-course .cr-lessons li::before, html.studio #screen-course .cr-lessons li::after { content: none; }
   html.studio #screen-course .cr-level:has(.cr-expand.open) .cr-top::after { content: none; }
-  html.studio #screen-course .cr-lrow { padding-left: var(--s2); }
+  html.studio #screen-course .cr-lrow { padding-inline-start: var(--s2); }
 }
 /* a passed level's card is transparent (course.css): its nodes sit on ebony, not the chassis */
 html.studio #screen-course .cr-level.st-done .cr-si:not(.done) { background: var(--ebony); }

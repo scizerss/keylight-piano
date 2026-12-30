@@ -1,3 +1,4 @@
+import { countText, tr, writtenPitch } from '../i18n.js'
 // Pure logic behind the course's four exercise types (echo, rhythm, ear, sight): patterns,
 // questions, timing windows and grading. No DOM, storage, audio or clock, so it runs under node
 // (scripts/test-course-exercises.js). exercise-ui.js does the showing and playing.
@@ -162,23 +163,23 @@ export function judgeRhythm(plan, taps) {
 export const EAR_KINDS = ['higher-lower', 'same-different', 'step-skip', 'direction', 'interval', 'chord']
 export const EAR_DEFAULT_ROUNDS = 8
 export const INTERVAL_NAMES = {
-  1: 'Minor 2nd', 2: 'Major 2nd', 3: 'Minor 3rd', 4: 'Major 3rd', 5: 'Perfect 4th', 6: 'Tritone', 7: 'Perfect 5th',
-  8: 'Minor 6th', 9: 'Major 6th', 10: 'Minor 7th', 11: 'Major 7th', 12: 'Octave'
+  1: tr('Minor 2nd'), 2: tr('Major 2nd'), 3: tr('Minor 3rd'), 4: tr('Major 3rd'), 5: tr('Perfect 4th'), 6: tr('Tritone'), 7: tr('Perfect 5th'),
+  8: tr('Minor 6th'), 9: tr('Major 6th'), 10: tr('Minor 7th'), 11: tr('Major 7th'), 12: tr('Octave')
 }
 export const CHORD_QUALITIES = {
-  major: { label: 'Major', notes: [0, 4, 7], why: 'A major chord is a root, a major third (4 semitones) and a perfect fifth (7). That wide third makes it sound bright.' },
-  minor: { label: 'Minor', notes: [0, 3, 7], why: 'A minor chord has a minor third (3 semitones) above the root, one step narrower than major. That is what makes it sound darker.' },
-  diminished: { label: 'Diminished', notes: [0, 3, 6], why: 'A diminished chord stacks two minor thirds (0, 3, 6), so the fifth is squeezed and the chord sounds tense.' },
-  augmented: { label: 'Augmented', notes: [0, 4, 8], why: 'An augmented chord stacks two major thirds (0, 4, 8), so the fifth is stretched and the chord sounds unsettled.' },
-  dominant7: { label: 'Dominant 7th', notes: [0, 4, 7, 10], why: 'A dominant seventh is a major chord with a minor seventh (10 semitones) added on top. It sounds like it wants to move on.' }
+  major: { label: tr('Major'), notes: [0, 4, 7], why: tr('A major chord is a root, a major third (4 semitones) and a perfect fifth (7). That wide third makes it sound bright.') },
+  minor: { label: tr('Minor'), notes: [0, 3, 7], why: tr('A minor chord has a minor third (3 semitones) above the root, one step narrower than major. That is what makes it sound darker.') },
+  diminished: { label: tr('Diminished'), notes: [0, 3, 6], why: tr('A diminished chord stacks two minor thirds (0, 3, 6), so the fifth is squeezed and the chord sounds tense.') },
+  augmented: { label: tr('Augmented'), notes: [0, 4, 8], why: tr('An augmented chord stacks two major thirds (0, 4, 8), so the fifth is stretched and the chord sounds unsettled.') },
+  dominant7: { label: tr('Dominant 7th'), notes: [0, 4, 7, 10], why: tr('A dominant seventh is a major chord with a minor seventh (10 semitones) added on top. It sounds like it wants to move on.') }
 }
 const MAJOR = [0, 2, 4, 5, 7, 9, 11]
 const INTERVAL_WHY = {
-  1: 'A minor 2nd is the smallest step on the keyboard: 1 semitone.', 2: 'A major 2nd is a whole tone: 2 semitones.',
-  3: 'A minor 3rd is 3 semitones: it sounds sad or soft.', 4: 'A major 3rd is 4 semitones: it sounds bright and settled.',
-  5: 'A perfect 4th is 5 semitones: open and steady, like the start of a wedding march.', 6: 'A tritone is 6 semitones, half an octave: tense and unsettled.',
-  7: 'A perfect 5th is 7 semitones: hollow and strong.', 8: 'A minor 6th is 8 semitones: wistful.', 9: 'A major 6th is 9 semitones: warm and open.',
-  10: 'A minor 7th is 10 semitones: bluesy.', 11: 'A major 7th is 11 semitones: dreamy, almost an octave.', 12: 'An octave is 12 semitones: the same note name, higher.'
+  1: tr('A minor 2nd is the smallest step on the keyboard: 1 semitone.'), 2: tr('A major 2nd is a whole tone: 2 semitones.'),
+  3: tr('A minor 3rd is 3 semitones: it sounds sad or soft.'), 4: tr('A major 3rd is 4 semitones: it sounds bright and settled.'),
+  5: tr('A perfect 4th is 5 semitones: open and steady, like the start of a wedding march.'), 6: tr('A tritone is 6 semitones, half an octave: tense and unsettled.'),
+  7: tr('A perfect 5th is 7 semitones: hollow and strong.'), 8: tr('A minor 6th is 8 semitones: wistful.'), 9: tr('A major 6th is 9 semitones: warm and open.'),
+  10: tr('A minor 7th is 10 semitones: bluesy.'), 11: tr('A major 7th is 11 semitones: dreamy, almost an octave.'), 12: tr('An octave is 12 semitones: the same note name, higher.')
 }
 const opt = (id, label) => ({ id, label })
 
@@ -190,15 +191,15 @@ export function earQuestion(kind, want, rand, params = {}) {
     case 'higher-lower': {
       const a = 55 + Math.floor(rand() * 13), d = 1 + Math.floor(rand() * 7)
       const b = want === 'higher' ? a + d : a - d
-      return { kind, prompt: 'Is the second note higher or lower than the first?', options: [opt('higher', 'Higher'), opt('lower', 'Lower')], answer: want,
-        notes: melodic([a, b]), why: want === 'higher' ? `The second note is ${d} semitone${d > 1 ? 's' : ''} up the keyboard, to the right of the first. Higher notes are to the right.` : `The second note is ${d} semitone${d > 1 ? 's' : ''} down the keyboard, to the left of the first. Lower notes are to the left.` }
+      return { kind, prompt: tr('Is the second note higher or lower than the first?'), options: [opt('higher', tr('Higher')), opt('lower', tr('Lower'))], answer: want,
+        notes: melodic([a, b]), why: want === 'higher' ? countText(d, 'The second note is {0} semitone up the keyboard, to the right of the first. Higher notes are to the right.', 'The second note is {0} semitones up the keyboard, to the right of the first. Higher notes are to the right.') : countText(d, 'The second note is {0} semitone down the keyboard, to the left of the first. Lower notes are to the left.', 'The second note is {0} semitones down the keyboard, to the left of the first. Lower notes are to the left.') }
     }
     case 'same-different': {
       const a = 55 + Math.floor(rand() * 13)
       const d = 1 + Math.floor(rand() * 4)
       const b = want === 'same' ? a : a + (rand() < 0.5 ? d : -d)
-      return { kind, prompt: 'Are the two notes the same or different?', options: [opt('same', 'The same'), opt('different', 'Different')], answer: want,
-        notes: melodic([a, b]), why: want === 'same' ? 'Both notes are the same key played twice.' : `The notes are ${d} semitone${d > 1 ? 's' : ''} apart, so they are different notes.` }
+      return { kind, prompt: tr('Are the two notes the same or different?'), options: [opt('same', tr('The same')), opt('different', tr('Different'))], answer: want,
+        notes: melodic([a, b]), why: want === 'same' ? tr('Both notes are the same key played twice.') : countText(d, 'The notes are {0} semitone apart, so they are different notes.', 'The notes are {0} semitones apart, so they are different notes.') }
     }
     case 'step-skip': {
       const root = 55 + Math.floor(rand() * 8)
@@ -207,18 +208,18 @@ export function earQuestion(kind, want, rand, params = {}) {
       const scale = (d) => root + 12 * Math.floor(d / 7) + MAJOR[((d % 7) + 7) % 7]
       const from = degree + 2, to = from + (up ? 1 : -1) * (want === 'step' ? 1 : 2)
       const a = scale(from), b = scale(to)
-      return { kind, prompt: 'Does the melody move by a step or a skip?', options: [opt('step', 'A step'), opt('skip', 'A skip')], answer: want,
-        notes: melodic([a, b]), why: want === 'step' ? 'A step goes to the very next note of the scale (1 or 2 semitones). Next-door keys.' : 'A skip jumps over one note of the scale (3 or 4 semitones), landing two notes away.' }
+      return { kind, prompt: tr('Does the melody move by a step or a skip?'), options: [opt('step', tr('A step')), opt('skip', tr('A skip'))], answer: want,
+        notes: melodic([a, b]), why: want === 'step' ? tr('A step goes to the very next note of the scale (1 or 2 semitones). Next-door keys.') : tr('A skip jumps over one note of the scale (3 or 4 semitones), landing two notes away.') }
     }
     case 'direction': {
       const root = 58 + Math.floor(rand() * 7)
       const s = (d) => root + 12 * Math.floor(d / 7) + MAJOR[((d % 7) + 7) % 7]
       const base = Math.floor(rand() * 3) + 1
       const shapes = { up: [0, 1, 2, 3], down: [3, 2, 1, 0], arch: [0, 2, 3, 1] }
-      const label = { up: 'Going up', down: 'Going down', arch: 'Up, then down' }
+      const label = { up: tr('Going up'), down: tr('Going down'), arch: tr('Up, then down') }
       const pitches = shapes[want].map((d) => s(base + d))
-      return { kind, prompt: 'Which way does the melody go?', options: ['up', 'down', 'arch'].map((id) => opt(id, label[id])), answer: want, notes: melodic(pitches, 0.7),
-        why: want === 'up' ? 'Each note is higher than the one before, so the melody climbs.' : want === 'down' ? 'Each note is lower than the one before, so the melody falls.' : 'The melody climbs to its highest note and then drops back.' }
+      return { kind, prompt: tr('Which way does the melody go?'), options: ['up', 'down', 'arch'].map((id) => opt(id, label[id])), answer: want, notes: melodic(pitches, 0.7),
+        why: want === 'up' ? tr('Each note is higher than the one before, so the melody climbs.') : want === 'down' ? tr('Each note is lower than the one before, so the melody falls.') : tr('The melody climbs to its highest note and then drops back.') }
     }
     case 'interval': {
       const semis = Number(want)
@@ -226,13 +227,13 @@ export function earQuestion(kind, want, rand, params = {}) {
       const a = (up ? 52 : 52 + semis + 2) + Math.floor(rand() * 9)
       const b = up ? a + semis : a - semis
       const pool = (params.intervals && params.intervals.length ? params.intervals : DEFAULT_INTERVALS).slice().sort((x, y) => x - y)
-      return { kind, prompt: 'Which interval do you hear?', options: pool.map((n) => opt(String(n), INTERVAL_NAMES[n])), answer: String(semis),
-        notes: melodic([a, b], 0.95, 1.8), why: `${INTERVAL_WHY[semis]} The two notes are ${semis} semitones apart${up ? ', the second one higher' : ', the second one lower'}.` }
+      return { kind, prompt: tr('Which interval do you hear?'), options: pool.map((n) => opt(String(n), INTERVAL_NAMES[n])), answer: String(semis),
+        notes: melodic([a, b], 0.95, 1.8), why: tr('{0} The two notes are {1} semitones apart{2}.', INTERVAL_WHY[semis], semis, up ? tr(', the second one higher') : tr(', the second one lower')) }
     }
     case 'chord': {
       const q = CHORD_QUALITIES[want]
       const root = 48 + Math.floor(rand() * 13)
-      return { kind, prompt: 'What kind of chord is this?', options: chordPool(params).map((id) => opt(id, CHORD_QUALITIES[id].label)), answer: want,
+      return { kind, prompt: tr('What kind of chord is this?'), options: chordPool(params).map((id) => opt(id, CHORD_QUALITIES[id].label)), answer: want,
         notes: q.notes.map((n) => ({ p: root + n, at: 0, dur: 2.2 })), why: q.why }
     }
     default: throw new Error('unknown ear kind ' + kind)
@@ -250,7 +251,7 @@ export function earAnswers(kind, params = {}) {
     case 'direction': return ['up', 'down', 'arch']
     case 'interval': return (params.intervals && params.intervals.length ? params.intervals : DEFAULT_INTERVALS).map(String)
     case 'chord': return chordPool(params)
-    default: throw new Error('unknown ear kind ' + kind)
+    default: throw new Error(tr('unknown ear kind {0}', kind))
   }
 }
 
@@ -324,12 +325,38 @@ export function parseKey(name) {
   return { name: known ? name : 'C', known, tonic, minor, fifths, sig, steps, spell }
 }
 
+// Use a single root spelling for each of the 12 buttons in Scales & chords.
+// These choices let all seven degrees use distinct letters with at most one
+// accidental, including the raised seventh in harmonic minor.
+export const EXERCISE_ROOTS = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B']
+
+export function exercisePitchLabels(tonic, steps, minor) {
+  const key = parseKey(EXERCISE_ROOTS[tonic] + (minor ? 'm' : ''))
+  return steps.map(step => {
+    const raised = minor && pc(step) === 11 ? 1 : 0
+    const { letter, off } = key.spell[pc(key.tonic + step - raised)]
+    return LETTERS[letter] + ['♭', '', '♯'][off + 1 + raised]
+  })
+}
+
 /** The staff position of a pitch spelled in a key: { step (diatonic, C4 = 35), accidental (-1, 0, 1 as written in the key signature) }. */
 export function spellPitch(p, key) {
   const s = key.spell[pc(p)]
   if (!s) { const li = LETTER_PC.findIndex((x) => x === pc(p)); return { step: Math.floor(p / 12) * 7 + (li >= 0 ? li : LETTER_PC.findIndex((x) => x === pc(p - 1))), off: li >= 0 ? 0 : 1 } }
   const natural = p - s.off
   return { step: Math.floor(natural / 12) * 7 + s.letter, off: s.off }
+}
+
+// Spoken feedback and hints must agree with the staff, including enharmonic
+// spellings such as B flat in F major. Read the accidental aloud when requested.
+export function sightNoteName(pitch, key, spoken = false) {
+  const { step, off } = spellPitch(pitch, key)
+  const letter = LETTERS[((step % 7) + 7) % 7]
+  if (spoken && off) {
+    const name = writtenPitch(letter, '')
+    return off < 0 ? tr('{0} flat', name) : tr('{0} sharp', name)
+  }
+  return writtenPitch(letter, off < 0 ? '♭' : off > 0 ? '♯' : '')
 }
 
 /** Which clef a line is written in. */
@@ -344,7 +371,7 @@ export function generateSight(params, seed) {
   const [lo, hi] = params.range
   const scale = []
   for (let p = lo; p <= hi; p++) if (key.steps.includes(pc(p - key.tonic))) scale.push(p)
-  if (scale.length < 2) throw new Error('the range holds fewer than two notes of the key')
+  if (scale.length < 2) throw new Error(tr('the range holds fewer than two notes of the key'))
   const rand = mulberry32(seed)
   const count = Math.max(1, Math.floor(params.length)) * SIGHT_BEATS_PER_BAR
   const tonics = scale.map((p, i) => ({ p, i })).filter((x) => pc(x.p) === key.tonic)

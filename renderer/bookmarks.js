@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Named practice bookmarks: a saved practice setup (bars, loop, hand, speed, mode) for one song, kept on this device only.
 // lumi.bookmarks.<songKey> = up to MAX_BOOKMARKS of { id, name, from, to, loop: {a,b,on}, hand, rate, mode, sig, at }.
 // sig describes the song's notes and which part each hand plays, so a bookmark made before either changed is not applied. Pure functions;
@@ -34,18 +35,21 @@ export function suggestName(setup, song, grid, barAt) {
   const from = looped ? setup.loop.a : setup.from
   const to = looped ? setup.loop.b : setup.to
   const whole = !looped && from <= 1e-3 && (to == null || to >= (song.duration || 0) - 1e-3)
-  let where = 'Whole song'
+  let where = tr('Whole song')
   if (!whole) {
     const a = barAt(grid.starts, from)
     const b = Math.min(n - 1, Math.max(a, barAt(grid.starts, (to == null ? song.duration : to) - 1e-3)))
-    where = grid.estimated && song.source === 'audio' ? 'This stretch' : (grid.estimated ? 'About ' : '') + (a === b ? (grid.estimated ? 'bar ' : 'Bar ') + (a + 1) : (grid.estimated ? 'bars ' : 'Bars ') + (a + 1) + ' to ' + (b + 1))
+    if (grid.estimated) {
+      const bars = a === b ? tr('bar {0}', a + 1) : tr('bars {0} to {1}', a + 1, b + 1)
+      where = song.source === 'audio' ? tr('This stretch') : tr('About {0}', bars)
+    } else where = a === b ? tr('Bar {0}', a + 1) : tr('Bars {0} to {1}', a + 1, b + 1)
   }
-  const hand = setup.hand === 'both' ? 'both hands' : setup.hand + ' hand'
+  const hand = setup.hand === 'both' ? tr('both hands') : setup.hand === 'left' ? tr('left hand') : tr('right hand')
   const wait = setup.mode === 'PRACTISE', slow = setup.rate < 1 - 1e-3, pct = Math.round(setup.rate * 100)
   // the longest wording that fits the name limit
   const tries = [
-    where + ', ' + hand + (wait ? ', Wait mode' : '') + (slow ? ', ' + pct + '% speed' : ''),
-    where + ', ' + hand + (wait ? ', Wait mode' : '') + (slow ? ', ' + pct + '%' : ''),
+    where + ', ' + hand + (wait ? tr(', Wait mode') : '') + (slow ? tr(', {0}% speed', pct) : ''),
+    where + ', ' + hand + (wait ? tr(', Wait mode') : '') + (slow ? ', ' + pct + '%' : ''),
     where + ', ' + hand + (slow ? ', ' + pct + '%' : ''),
     where + ', ' + hand
   ]
@@ -56,7 +60,7 @@ let counter = 0
 const newId = (now) => 'b' + now.toString(36) + (counter++ % 1296).toString(36)
 
 export function makeBookmark(name, setup, song, now = Date.now(), id = newId(now)) {
-  return { id, name: cleanName(name) || 'Practice setup', from: setup.from, to: setup.to, loop: { ...setup.loop }, hand: setup.hand, rate: setup.rate, mode: setup.mode, sig: songSig(song), at: now }
+  return { id, name: cleanName(name) || tr('Practice setup'), from: setup.from, to: setup.to, loop: { ...setup.loop }, hand: setup.hand, rate: setup.rate, mode: setup.mode, sig: songSig(song), at: now }
 }
 
 // One stored bookmark is well formed (it may still be out of date for the song: see usable).

@@ -1,11 +1,12 @@
+import { countText, tr } from './i18n.js'
 // The Parts dialog: who plays each part of an added song (song-parts.js holds the rules). It opens from the result of adding a
 // song and from More in the player, and saves nothing until "Use these parts".
 import { PART_ROLES, cleanPartRoles, songParts } from './song-parts.js'
 import { pitchName } from './editor-model.js'
 
-const ROLE_TEXT = { right: 'Right hand', left: 'Left hand', both: 'Both hands', app: 'App plays it', off: 'Off' }
+const ROLE_TEXT = { right: tr('Right hand'), left: tr('Left hand'), both: tr('Both hands'), app: tr('App plays it'), off: tr('Off') }
 const plays = (role) => role === 'right' || role === 'left' || role === 'both'
-const notesText = (n) => n + (n === 1 ? ' note' : ' notes')
+const notesText = (n) => countText(n, '{0} note', '{0} notes')
 
 // "2 of 5 parts for your hands, the app plays 3": the choice in a line, for the import result
 export function partsSummary(rec) {
@@ -14,7 +15,7 @@ export function partsSummary(rec) {
   const roles = cleanPartRoles(rec.partRoles, rec)
   const role = (p) => (roles ? roles[p.index] : p.role)
   const yours = parts.filter((p) => plays(role(p))).length, app = parts.filter((p) => role(p) === 'app').length
-  return `${yours === parts.length ? 'All ' + yours : yours + ' of ' + parts.length} parts for your hands${app ? ', the app plays ' + app : ''}`
+  return tr('{0} parts for your hands{1}', yours === parts.length ? tr('All {0}', yours) : tr('{0} of {1}', yours, parts.length), app ? tr(', the app plays {0}', app) : '')
 }
 
 // save(id, change, from) stores the choice: change(record) gets the song as it is stored now and returns it with the choice, or throws
@@ -33,9 +34,9 @@ export function mountPartsDialog({ $, save, notice, appIsSilent = () => false })
   }
   function row(p, role) {
     const li = document.createElement('li'), text = document.createElement('div'), name = document.createElement('b'), detail = document.createElement('span'), select = document.createElement('select')
-    name.textContent = p.name || 'Part ' + (p.index + 1)
+    name.textContent = p.name || tr('Part {0}', p.index + 1)
     name.id = 'partName' + p.index; detail.id = 'partDetail' + p.index
-    detail.textContent = [p.instrument, notesText(p.count), p.low === p.high ? pitchName(p.low) : pitchName(p.low) + ' to ' + pitchName(p.high)].filter(Boolean).join(', ')
+    detail.textContent = [p.instrument, notesText(p.count), p.low === p.high ? pitchName(p.low) : tr('{0} to {1}', pitchName(p.low), pitchName(p.high))].filter(Boolean).join(', ')
     select.className = 'imp-input'
     select.dataset.part = p.index
     select.setAttribute('aria-labelledby', name.id)
@@ -82,19 +83,19 @@ export function mountPartsDialog({ $, save, notice, appIsSilent = () => false })
   $('partsSave').onclick = async () => {
     if (saving || !rec) return
     const roles = chosen()
-    if (!parts.some((p, i) => p.count && plays(roles[i]))) { say('Give at least one part to a hand.'); return }
+    if (!parts.some((p, i) => p.count && plays(roles[i]))) { say(tr('Give at least one part to a hand.')); return }
     const next = cleanPartRoles(roles, rec), before = cleanPartRoles(rec.partRoles, rec)
     if (JSON.stringify(next) === JSON.stringify(before)) { dlg.close(); return }
     const seen = layout(rec)
     busy(true)
     try {
       await save(rec.id, (stored) => {
-        if (layout(stored) !== seen) throw new Error('The song changed in the meantime. Close this and open Parts again.')
+        if (layout(stored) !== seen) throw new Error(tr('The song changed in the meantime. Close this and open Parts again.'))
         return { ...stored, partRoles: next }
       }, from)
       busy(false)
       dlg.close()
-    } catch (e) { say('Could not save the parts: ' + e.message); notice('Could not save the parts: ' + e.message) } finally { busy(false) }
+    } catch (e) { say(tr('Could not save the parts: {0}', e.message)); notice(tr('Could not save the parts: {0}', e.message)) } finally { busy(false) }
   }
   return { open }
 }

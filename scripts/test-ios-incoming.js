@@ -295,6 +295,7 @@ test('the app handles shared ids, commit failures, explicit discard and saved ly
   let importing = Promise.resolve()
   let song = { title: 'New tune', notes: [], lyrics: { plain: 'Words from the file' } }
   const context = vm.createContext({
+    ...require('./renderer-copy.cjs'),
     $(id) {
       if (!elements.has(id)) {
         const classes = new Set(['hidden'])

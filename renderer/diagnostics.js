@@ -1,8 +1,9 @@
+import { tr } from './i18n.js'
 import { downloadFile } from './download.js'
 
 import { sanitizeText } from './sanitize-text.js'
 const text = (value) => sanitizeText(String(value ?? ''), 160)
-const ports = (list) => (list || []).map((port) => `${text(port.name) || 'Unnamed port'} (${text(port.state) || 'unknown'})`).join(', ') || 'None'
+const ports = (list) => (list || []).map((port) => `${text(port.name) || tr('Unnamed port')} (${text(port.state) || 'unknown'})`).join(', ') || 'None'
 const milliseconds = (seconds) => Number.isFinite(seconds) && seconds > 0 ? (seconds * 1000).toFixed(1) + ' ms' : 'Not reported'
 
 function nativeLogLines(entries) {
@@ -79,10 +80,10 @@ export function mountDiagnostics(getSnapshot, { share = false, getNativeLog } = 
     if (!dialog.open) dialog.showModal()
   }
   refreshButton.onclick = refresh
-  if (share) saveButton.textContent = 'Share report'
+  if (share) saveButton.textContent = tr('Share report')
   saveButton.onclick = () => {
     save()
-    if (!share) status.textContent = 'Download requested. Review the report before sharing it.'
+    if (!share) status.textContent = tr('Download requested. Review the report before sharing it.')
   }
   dialog.addEventListener('keydown', (event) => event.stopPropagation())
 }

@@ -1,3 +1,4 @@
+import { countText, tr, trHtml } from './i18n.js'
 import { LyricsTapper, groupLyricLines, lyricFields, lyricsOfSong, MAX_LYRIC_ITEMS, MAX_LYRIC_SECONDS, validSyncedLine } from './lyrics-model.js'
 
 export function lyricsFingerprint(record) {
@@ -46,7 +47,7 @@ export function createLyricsSession({ transport, tapper, record, offset = 0.15, 
   const synced = record?.lyrics?.synced
   if (!record?.lyricWords?.length && Array.isArray(synced) &&
       (synced.length > MAX_LYRIC_ITEMS || synced.some(l => !validSyncedLine(l) || l.t > MAX_LYRIC_SECONDS))) {
-    throw new Error('These lyrics exceed the editing limits of 20,000 lines and 4 hours. The original lyrics are unchanged.')
+    throw new Error(tr('These lyrics exceed the editing limits of 20,000 lines and 4 hours. The original lyrics are unchanged.'))
   }
   const existing = lyricsOfSong(record)
   tapper ??= existing.length ? LyricsTapper.fromLyrics(existing) : null
@@ -174,7 +175,7 @@ export function createLyricsSession({ transport, tapper, record, offset = 0.15, 
 }
 
 const timeLabel = (t) => {
-  if (t == null) return 'Untimed'
+  if (t == null) return tr('Untimed')
   const tenths = Math.round(t * 10)
   return Math.floor(tenths / 600) + ':' + (tenths % 600 / 10).toFixed(1).padStart(4, '0')
 }
@@ -186,22 +187,22 @@ export function mountLyricsEditor({ load, begin, save, notice }) {
   dialog.innerHTML = `
     <section data-step="paste" hidden>
       <header class="le-header">
-        <button type="button" class="ghost" data-cancel>Cancel</button>
-        <h2 id="lyricsEditorTitle" tabindex="-1">Add lyrics</h2>
-        <button type="button" class="primary" id="lyricsStart">Start timing</button>
+        <button type="button" class="ghost" data-cancel>${trHtml('Cancel')}</button>
+        <h2 id="lyricsEditorTitle" tabindex="-1">${trHtml('Add lyrics')}</h2>
+        <button type="button" class="primary" id="lyricsStart">${trHtml('Start timing')}</button>
       </header>
-      <textarea id="lyricsText" aria-label="Lyrics" aria-describedby="lyricsTextHint lyricsTextTimingHint" spellcheck="false"></textarea>
-      <p id="lyricsTextHint" class="le-note">One line of the song per line.</p>
-      <p id="lyricsTextTimingHint" class="le-note le-warning" hidden>Changing the text clears the times of changed lines</p>
+      <textarea id="lyricsText" aria-label="${trHtml('Lyrics')}" aria-describedby="lyricsTextHint lyricsTextTimingHint" spellcheck="false"></textarea>
+      <p id="lyricsTextHint" class="le-note">${trHtml('One line of the song per line.')}</p>
+      <p id="lyricsTextTimingHint" class="le-note le-warning" hidden>${trHtml('Changing the text clears the times of changed lines')}</p>
     </section>
     <section data-step="tap" hidden>
       <header class="le-header">
-        <button type="button" class="ghost" data-cancel>Cancel</button>
+        <button type="button" class="ghost" data-cancel>${trHtml('Cancel')}</button>
         <h2 id="lyricsCounter" tabindex="-1"></h2>
         <div class="le-actions">
-          <button type="button" class="ghost" id="lyricsUndo">Undo</button>
-          <button type="button" class="ghost" id="lyricsRestart">Restart</button>
-          <button type="button" class="primary" id="lyricsDone">Done</button>
+          <button type="button" class="ghost" id="lyricsUndo">${trHtml('Undo')}</button>
+          <button type="button" class="ghost" id="lyricsRestart">${trHtml('Restart')}</button>
+          <button type="button" class="primary" id="lyricsDone">${trHtml('Done')}</button>
         </div>
       </header>
       <div class="le-timing">
@@ -209,25 +210,25 @@ export function mountLyricsEditor({ load, begin, save, notice }) {
           <div class="le-line-context" id="lyricsPrevious"></div>
           <div id="lyricsCurrent" aria-live="polite"></div>
           <div class="le-line-context" id="lyricsNext"></div>
-          <button type="button" class="ghost" id="lyricsPause">Pause</button>
+          <button type="button" class="ghost" id="lyricsPause">${trHtml('Pause')}</button>
         </div>
-        <button type="button" class="primary" id="lyricsTap">Tap</button>
+        <button type="button" class="primary" id="lyricsTap">${trHtml('Tap')}</button>
       </div>
     </section>
     <section data-step="review" hidden>
       <header class="le-header">
-        <button type="button" class="ghost" data-cancel>Cancel</button>
-        <h2 id="lyricsReviewTitle" tabindex="-1">Lyric timing</h2>
-        <button type="button" class="primary" id="lyricsSave">Save</button>
+        <button type="button" class="ghost" data-cancel>${trHtml('Cancel')}</button>
+        <h2 id="lyricsReviewTitle" tabindex="-1">${trHtml('Lyric timing')}</h2>
+        <button type="button" class="primary" id="lyricsSave">${trHtml('Save')}</button>
       </header>
       <div class="le-review-tools">
-        <button type="button" class="ghost" id="lyricsEditText">Edit text</button>
-        <button type="button" class="ghost" id="lyricsBack" hidden disabled>Back to tapping</button>
+        <button type="button" class="ghost" id="lyricsEditText">${trHtml('Edit text')}</button>
+        <button type="button" class="ghost" id="lyricsBack" hidden disabled>${trHtml('Back to tapping')}</button>
       </div>
-      <p class="le-note le-warning" id="lyricsConversion" hidden>Saving changes word timing to line timing.</p>
+      <p class="le-note le-warning" id="lyricsConversion" hidden>${trHtml('Saving changes word timing to line timing.')}</p>
       <p class="le-note le-warning" id="lyricsWarning" role="status" hidden></p>
-      <p class="le-note" id="lyricsSaveHint" hidden>Tap at least one line</p>
-      <ul id="lyricsReview" aria-label="Lyric lines"></ul>
+      <p class="le-note" id="lyricsSaveHint" hidden>${trHtml('Tap at least one line')}</p>
+      <ul id="lyricsReview" aria-label="${trHtml('Lyric lines')}"></ul>
     </section>
     <p class="le-note le-error" id="lyricsError" role="alert" hidden></p>`
   document.body.append(dialog)
@@ -253,11 +254,11 @@ export function mountLyricsEditor({ load, begin, save, notice }) {
     const { session } = draft
     const { tapper, isPlaying } = session
     const i = session.next ?? tapper.count
-    $('lyricsCounter').textContent = `${tapper.timedCount} of ${tapper.count} timed`
+    $('lyricsCounter').textContent = tr('{0} of {1} timed', tapper.timedCount, tapper.count)
     $('lyricsPrevious').textContent = tapper.lines[i - 1]?.text || ''
-    $('lyricsCurrent').textContent = tapper.lines[i]?.text || 'All lines timed'
+    $('lyricsCurrent').textContent = tapper.lines[i]?.text || tr('All lines timed')
     $('lyricsNext').textContent = tapper.lines[i + 1]?.text || ''
-    $('lyricsPause').textContent = isPlaying ? 'Pause' : 'Resume'
+    $('lyricsPause').textContent = isPlaying ? tr('Pause') : tr('Resume')
     $('lyricsUndo').disabled = !tapper.lines.slice(0, tapper.next ?? tapper.count).some((line) => line.t != null)
     tapPad.disabled = session.next == null
   }
@@ -268,11 +269,11 @@ export function mountLyricsEditor({ load, begin, save, notice }) {
     const warning = $('lyricsWarning')
     $('lyricsBack').hidden = $('lyricsBack').disabled = untimed === 0
     warning.hidden = untimed === 0
-    if (session.removesLyrics) warning.textContent = 'Saving removes the lyrics from this song'
-    else warning.textContent = untimed === 1 ? "1 line has no time and won't show" : `${untimed} lines have no time and won't show`
+    if (session.removesLyrics) warning.textContent = tr('Saving removes the lyrics from this song')
+    else warning.textContent = countText(untimed, "{0} line has no time and won't show", "{0} lines have no time and won't show")
     const saveButton = $('lyricsSave')
     saveButton.disabled = !session.canSave
-    saveButton.textContent = session.removesLyrics ? 'Remove lyrics' : 'Save'
+    saveButton.textContent = session.removesLyrics ? tr('Remove lyrics') : tr('Save')
     $('lyricsSaveHint').hidden = session.canSave || session.tapper.timedCount > 0
     $('lyricsConversion').hidden = !session.syllableTiming || session.removesLyrics
   }
@@ -290,12 +291,12 @@ export function mountLyricsEditor({ load, begin, save, notice }) {
       b.type = 'button'
       b.className = 'ghost'
       b.textContent = label
-      b.setAttribute('aria-label', `${meaning}, line ${i + 1}`)
+      b.setAttribute('aria-label', tr('{0}, line {1}', meaning, i + 1))
       b.onclick = action
       row.append(b)
       return b
     }
-    const preview = button('', () => draft.session.preview(i), 'Preview')
+    const preview = button('', () => draft.session.preview(i), tr('Preview'))
     preview.className = 'le-preview'
     const time = document.createElement('span')
     time.className = 'le-time'
@@ -304,15 +305,15 @@ export function mountLyricsEditor({ load, begin, save, notice }) {
     words.textContent = line.text
     words.title = line.text
     preview.replaceChildren(time, ' ', words)
-    const earlier = button('−0.1', () => nudge(-0.1), 'Move 0.1 seconds earlier')
-    const later = button('+0.1', () => nudge(0.1), 'Move 0.1 seconds later')
-    const clear = button('Clear', () => {
+    const earlier = button('−0.1', () => nudge(-0.1), tr('Move 0.1 seconds earlier'))
+    const later = button('+0.1', () => nudge(0.1), tr('Move 0.1 seconds later'))
+    const clear = button(tr('Clear'), () => {
       draft.session.clear(i)
       update()
       from.focus()
       refreshReview()
     })
-    const from = button('Tap from here', () => {
+    const from = button(tr('Tap from here'), () => {
       draft.session.tapFrom(i)
       render()
     })
@@ -323,7 +324,7 @@ export function mountLyricsEditor({ load, begin, save, notice }) {
     }
     function update() {
       time.textContent = timeLabel(line.t)
-      preview.setAttribute('aria-label', `Preview line ${i + 1}, ${preview.textContent}`)
+      preview.setAttribute('aria-label', tr('Preview line {0}, {1}', i + 1, preview.textContent))
       for (const b of [preview, earlier, later, clear]) b.disabled = line.t == null
     }
     update()
@@ -428,9 +429,9 @@ export function mountLyricsEditor({ load, begin, save, notice }) {
       if (draft !== current) return
       if (result?.keepOpen) showError(result.message)
       else close()
-      notice(result?.message || (removesLyrics ? 'Lyrics removed' : 'Lyrics saved'))
+      notice(result?.message || (removesLyrics ? tr('Lyrics removed') : tr('Lyrics saved')))
     } catch (e) {
-      if (draft === current) showError(e.message || 'Could not save lyrics')
+      if (draft === current) showError(e.message || tr('Could not save lyrics'))
     } finally {
       saving = false
       review.inert = false
@@ -463,7 +464,7 @@ export function mountLyricsEditor({ load, begin, save, notice }) {
       opening = true
       try {
         const record = await load(target)
-        if (!record) { notice('Could not find the saved song'); return false }
+        if (!record) { notice(tr('Could not find the saved song')); return false }
         // The target can change while storage is being read.
         const playback = begin(target)
         if (!playback) return false
@@ -480,7 +481,7 @@ export function mountLyricsEditor({ load, begin, save, notice }) {
         return true
       } catch (e) {
         close()
-        notice(e.message || 'Could not open lyrics')
+        notice(e.message || tr('Could not open lyrics'))
         return false
       } finally {
         opening = false

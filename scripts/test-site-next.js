@@ -29,6 +29,53 @@ const html = read('index.html')
   let queue = Promise.resolve()
   const check = (name, fn) => { queue = queue.then(async () => { await fn(); checks++; console.log('ok  ' + name) }) }
 
+  check('desktop downloads are pinned and only move together to a newer, complete GitHub release', async () => {
+    const vm = require('node:vm')
+    const { version } = require('../package.json')
+    const repository = 'scizerss/keylight-piano'
+    const base = 'https://github.com/' + repository + '/releases/download/'
+    const paths = v => ['mac.dmg', 'win-x64-Setup.exe'].map(file => base + 'v' + v + '/Keylight-' + v + '-' + file)
+    const pinned = ['mac', 'win'].map(os => html.match(new RegExp('href="([^"]+)" data-dl="' + os + '"'))?.[1])
+    assert.deepEqual(pinned, paths(version))
+    assert.ok(html.includes('id="dlVersion" data-version="' + version + '">Version ' + version + '<'))
+    assert.ok(html.includes('"softwareVersion": "' + version + '"'))
+    const newer = version.split('.').map((n, i) => Number(n) + (i === 1 ? 1 : 0)).join('.')
+    const release = v => ({
+      tag_name: 'v' + v,
+      assets: paths(v).map(url => ({ name: url.split('/').pop(), browser_download_url: url, state: 'uploaded' }))
+    })
+    const run = async (data, expected = version) => {
+      const label = { dataset: { version }, textContent: 'Version ' + version }
+      const links = { mac: { href: pinned[0] }, win: { href: pinned[1] } }
+      const document = {
+        getElementById: id => id === 'dlVersion' ? label : null,
+        querySelector: selector => links[selector.match(/^\[data-dl="(mac|win)"\]$/)?.[1]]
+      }
+      let requested
+      const fetch = async url => {
+        requested = url
+        if (data instanceof Error) throw data
+        return { ok: data !== 403, json: async () => data }
+      }
+      await vm.runInNewContext(read('main.js'), { document, AbortSignal, fetch })
+      assert.equal(requested, 'https://api.github.com/repos/' + repository + '/releases/latest')
+      assert.deepEqual([links.mac.href, links.win.href], paths(expected))
+      assert.equal(label.textContent, 'Version ' + expected)
+    }
+    await run(release(newer), newer)
+    await run(release('1.10.0'), Number(version.split('.')[1]) < 10 && version.startsWith('1.') ? '1.10.0' : version)
+    for (const data of [new Error('offline'), 403, null, release('0.9.9'), release(version),
+      { ...release(newer), draft: true }, { ...release(newer), prerelease: true },
+      { ...release(newer), tag_name: 'v' + newer + '-beta' },
+      { ...release(newer), assets: release(newer).assets.slice(0, 1) }]) await run(data)
+    for (const change of [{ state: 'new' }, { name: 'Keylight-wrong-mac.dmg' },
+      { browser_download_url: pinned[0] }, { browser_download_url: paths(newer)[0].replace('github.com', 'github.com.example') }]) {
+      const data = release(newer)
+      Object.assign(data.assets[0], change)
+      await run(data)
+    }
+  })
+
   check('the course path and lesson count are the course\'s (static HTML, no build step)', () => {
     const clean = (t) => t.replaceAll('&amp;', '&')
     const coursePath = html.match(/<ol class="course-path"[^>]*>([\s\S]*?)<\/ol>/)?.[1] ?? ''

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // First-lesson spotlight tour: a few coach marks over the live player (not a carousel). Each stop dims the page, cuts a rounded
 // hole around one control and shows a small card beside it. Skippable at any time; shown once (settings.tourDone), and replayable
 // from Help. app.js supplies the few things this file must not reach for itself (settings, save, the player hold, lights).
@@ -20,15 +21,15 @@ const stageBox = (part) => () => {
 
 export function defaultStops(d = deps) {
   return [
-    { id: 'lane', target: stageBox('lane'), title: 'Notes fall toward the keys', body: 'Play each note as it reaches the keyboard. Blue is your left hand, orange is your right.' },
-    { id: 'speed', target: '#speedTrack', title: 'Wait or play along', body: 'Wait pauses until you play the right key. The speeds keep time and score you.' },
-    { id: 'play', target: '#btnPlay', title: 'Start and pause', body: 'In Wait mode you can also just play the first key.' },
+    { id: 'lane', target: stageBox('lane'), title: tr('Notes fall toward the keys'), body: tr('Play each note as it reaches the keyboard. Blue is your left hand, orange is your right.') },
+    { id: 'speed', target: '#speedTrack', title: tr('Wait or play along'), body: tr('Wait pauses until you play the right key. The speeds keep time and score you.') },
+    { id: 'play', target: '#btnPlay', title: tr('Start and pause'), body: tr('In Wait mode you can also just play the first key.') },
     {
       id: 'lights',
       // the chip itself is hidden while a song plays, so the lit keyboard strip is what we point at
       target: () => { const chip = document.getElementById('kbStatus'); return boxOf(chip) ? chip : stageBox('keys')() },
       when: () => !!(d && d.hasLights && d.hasLights()),
-      title: 'Your keys light up', body: 'Lit keys show what to play next. Change the light style in Settings.'
+      title: tr('Your keys light up'), body: tr('Lit keys show what to play next. Change the light style in Settings.')
     }
   ]
 }
@@ -130,7 +131,7 @@ async function run(opts = {}) {
   const dots = el('span', 'tour-dots'); dots.setAttribute('aria-hidden', 'true')
   for (let i = 0; i < stops.length; i++) dots.append(el('i'))
   const prog = el('div', 'tour-prog'); prog.append(dots, count)
-  const skipBtn = el('button', 'tour-skip', 'Skip'); skipBtn.type = 'button'
+  const skipBtn = el('button', 'tour-skip', tr('Skip')); skipBtn.type = 'button'
   const nextBtn = el('button', 'tour-next'); nextBtn.type = 'button'
   const acts = el('div', 'tour-acts'); acts.append(skipBtn, nextBtn)
   foot.append(prog, acts)
@@ -161,9 +162,9 @@ async function run(opts = {}) {
     const stop = stops[ctl.index], last = ctl.index === stops.length - 1
     title.textContent = stop.title
     body.textContent = stop.body
-    count.textContent = (ctl.index + 1) + ' of ' + stops.length
+    count.textContent = tr('{0} of {1}', ctl.index + 1, stops.length)
     ;[...dots.children].forEach((d, i) => d.classList.toggle('on', i === ctl.index))
-    nextBtn.textContent = last ? 'Start' : 'Next'
+    nextBtn.textContent = last ? tr('Start') : tr('Next')
     place()
     nextBtn.focus({ preventScroll: true })
   }

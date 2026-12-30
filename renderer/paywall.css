@@ -36,10 +36,13 @@
 .premium-dialog label span, .premium-billing { color: var(--muted); font-size: var(--fs-sm, 14px); }
 .premium-billing p { margin: 0 0 8px; }
 .premium-message:empty { margin: 0; }
-.premium-dialog > button { width: 100%; min-height: 44px; justify-content: center; }
+.premium-dialog > button {
+  width: 100%; height: auto; min-height: 44px; padding: 10px 16px;
+  justify-content: center; line-height: 1.3; white-space: normal; text-wrap: balance;
+}
 .premium-dialog footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-top: 8px; }
 .premium-dialog footer > * { display: inline-flex; align-items: center; min-height: 44px; }
-.premium-dialog #premiumBuy, .premium-dialog footer > * { white-space: normal; }
+.premium-dialog footer > * { white-space: normal; }
 .premium-dialog #premiumSheetMessage:empty { display: none; }
 /* Short phones have room beside the choices for the selected plan's terms.
    The dialog itself stays scrollable for long prices and larger text. */

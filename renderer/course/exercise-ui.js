@@ -1,3 +1,4 @@
+import { countText, noteNames, tr, trHtml } from '../i18n.js'
 // The four course exercises that are not a toolbox run, a piece or a quiz card: echo, rhythm, ear
 // and sight. This file is the showing and the timing; what is right or wrong lives in
 // exercise-logic.js (pure, tested under node). app.js hands in `deps` (sound, the shared note
@@ -14,7 +15,7 @@ import {
   echoRounds, echoTry, echoRoundScore, echoAccuracy, ECHO_TRIES, ECHO_RETRY_COST,
   rhythmPlan, judgeRhythm, RHYTHM_EXTRA_COST,
   earSet, hashSeed, EAR_DEFAULT_ROUNDS,
-  generateSight, spellPitch, gradeSight, starsFor, pc
+  generateSight, sightNoteName, spellPitch, gradeSight, starsFor, pc
 } from './exercise-logic.js'
 import { passText } from './runners.js'
 import { TOUCH } from '../platform.js'
@@ -26,7 +27,7 @@ const skipShortcut = (e) => e.repeat || e.isComposing || e.defaultPrevented || e
   e.target?.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+const NAMES = noteNames.bars
 const WHITE_PC = [0, 2, 4, 5, 7, 9, 11]
 const isWhite = (p) => WHITE_PC.includes(pc(p))
 const noteName = (p) => NAMES[pc(p)]
@@ -75,7 +76,7 @@ export function padSvg([lo, hi], { names = true } = {}) {
     out += `<rect class="dk-bface" x="${bx + 2.5}" y="2.5" width="${BW - 5}" height="${BH - 9}" rx="2.5" pointer-events="none"/>`   // the bevelled face of an ebony key
     out += `<rect class="dk-glow dk-gb" x="${bx}" y="1" width="${BW}" height="${BH}" rx="4" pointer-events="none"/>`
   }
-  return `<svg class="ex-padsvg" viewBox="0 0 ${whites.length * W} ${H}" style="--wk:${whites.length};max-width:${Math.max(300, whites.length * 62)}px" role="group" aria-label="Keyboard from ${NAMES[pc(lo)]} to ${NAMES[pc(hi)]}">${out}</svg>`
+  return `<svg class="ex-padsvg" viewBox="0 0 ${whites.length * W} ${H}" style="--wk:${whites.length};max-width:${Math.max(300, whites.length * 62)}px" role="group" aria-label="${trHtml('Keyboard from {0} to {1}', NAMES[pc(lo)], NAMES[pc(hi)])}">${out}</svg>`
 }
 
 /* ============================== the mount ============================== */
@@ -108,16 +109,16 @@ export function mountExercise(root, { item, deps, host }) {
   const releaseAll = () => { for (const p of [...sounding]) releaseKey(p) }
   const tapNote = (p) => { pressKey(p); rawLater(() => releaseKey(p), 120) }
 
-  const KIND = { echo: ['ECHO', 'Listen, then play it back'], rhythm: ['RHYTHM', 'Tap the rhythm'], ear: ['EAR TRAINING', 'Listen, then choose'], sight: ['SIGHT READING', 'Read it and play it'] }[type] || ['EXERCISE', '']
+  const KIND = { echo: [tr('ECHO'), tr('Listen, then play it back')], rhythm: [tr('RHYTHM'), tr('Tap the rhythm')], ear: [tr('EAR TRAINING'), tr('Listen, then choose')], sight: [tr('SIGHT READING'), tr('Read it and play it')] }[type] || [tr('EXERCISE'), '']
   const shell = (stage, extra = '') => {
     root.innerHTML = `<div class="cr-page ex-page ex-${type}" data-focus-root>
-      <button class="cr-back" data-ex="back">${ic('back', 'cr-back-ic')}<span>${esc(host.title || 'Back')}</span></button>
+      <button class="cr-back" data-ex="back">${ic('back', 'cr-back-ic')}<span>${esc(host.title || tr('Back'))}</span></button>
       <section class="ex-card" aria-labelledby="ex-title">
         <header class="ex-head">
-          <div><div class="kicker">${caps(KIND[0])}<span class="cr-dot"></span>${up('aim for ')}${esc(up(passText(item)))}</div>
+          <div><div class="kicker">${caps(KIND[0])}<span class="cr-dot"></span>${up(tr('aim for '))}${esc(up(passText(item)))}</div>
           <h2 class="ex-title" id="ex-title" tabindex="-1">${esc(item.title)}</h2></div>
           <div class="ex-chips" data-ex="chips"></div>
-          <progress class="ex-prog hidden" aria-label="Exercise progress" max="1" value="0"></progress>
+          <progress class="ex-prog hidden" aria-label="${trHtml('Exercise progress')}" max="1" value="0"></progress>
         </header>
         <div class="ex-stage" data-ex="stage">${stage}</div>
         ${extra}
@@ -162,8 +163,6 @@ export function mountExercise(root, { item, deps, host }) {
     const pad = q('.ex-pad')
     if (!pad) return
     if (root.ownerDocument?.documentElement.classList.contains('studio')) {
-      const hint = q('.ex-hint')
-      if (hint) hint.textContent = hint.textContent.replace('keys above', 'keys below')
       pad.parentElement.append(q('[data-ex="acts"]'), pad)
     }
     showNotes(targets)
@@ -217,27 +216,27 @@ export function mountExercise(root, { item, deps, host }) {
     const starRow = Array.from({ length: starSlots() }, (_, i) => `<svg class="ex-star${i < starsShown(st) ? ' on' : ''}" viewBox="0 0 24 24" aria-hidden="true">${SVG.star}</svg>`).join('')
     const need = item.passAt || {}
     const runOk = accuracy >= (need.accuracy ?? (need.stars ? 0 : 0.8)) && (!need.stars || st >= need.stars)
-    const verdict = runOk ? 'Item passed' : result.passed ? 'Not this time: your earlier pass still counts' : `Not there yet: aim for ${passText(item)}`
+    const verdict = runOk ? tr('Item passed') : result.passed ? tr('Not this time: your earlier pass still counts') : tr('Not there yet: aim for {0}', passText(item))
     q('.ex-prog')?.classList.add('hidden')
     const stage = q('[data-ex="stage"]')
     stage.innerHTML = `<div class="ex-result ${runOk ? 'ok' : 'miss'}" tabindex="-1" data-ex="result">
       <div class="ex-rscore"><b>${pct(accuracy)}</b><i>%</i></div>
       <div class="ex-rbody">
         <div class="ex-rhead">${esc(headline || verdict)}</div>
-        <div class="ex-stars" role="img" aria-label="${starsShown(st)} of ${starSlots()} stars">${starRow}</div>
-        <div class="ex-rverdict">${esc(headline ? verdict : '')}${result.lessonDone ? `${headline ? dot() : ''}Lesson complete` : ''}${result.exam ? `${dot()}Exam ${Math.round(result.exam.percent)}%` : ''}</div>
+        <div class="ex-stars" role="img" aria-label="${trHtml('{0} of {1} stars', starsShown(st), starSlots())}">${starRow}</div>
+        <div class="ex-rverdict">${esc(headline ? verdict : '')}${result.lessonDone ? tr('{0}Lesson complete', headline ? dot() : '') : ''}${result.exam ? tr('{0}Exam {1}%', dot(), Math.round(result.exam.percent)) : ''}</div>
         ${lines.length ? `<ul class="ex-rlines">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
       </div></div>
       <div class="ex-acts">
         <button class="${next.primary ? 'primary' : 'ghost'}" data-ex="next">${esc(next.label)}</button>
-        <button class="${next.primary ? 'ghost' : 'primary'}" data-ex="again">${esc(host.againLabel || (result.passed ? 'Play again' : 'Try again'))}</button>
+        <button class="${next.primary ? 'ghost' : 'primary'}" data-ex="again">${esc(host.againLabel || (result.passed ? tr('Play again') : tr('Try again')))}</button>
       </div>`
     const nb = stage.querySelector('[data-ex="next"]')
     nb.onclick = () => { api.destroy(); next.go() }
     stage.querySelector('[data-ex="again"]').onclick = () => start()
     run = { input() {}, key(e) { if (e.key === 'Enter' && !e.repeat && document.activeElement && document.activeElement.tagName !== 'BUTTON') { e.preventDefault(); (next.primary ? nb : stage.querySelector('[data-ex="again"]')).click() } }, stop() {} }
     chips([`${pct(accuracy)}%`])
-    say(`${pct(accuracy)} percent. ${verdict}.${result.lessonDone ? ' Lesson complete.' : ''}`)
+    say(tr('{0} percent. {1}.{2}', pct(accuracy), verdict, result.lessonDone ? tr(' Lesson complete.') : ''))
     const r = q('[data-ex="result"]'); if (r) r.focus({ preventScroll: true })
   }
 
@@ -252,7 +251,7 @@ export function mountExercise(root, { item, deps, host }) {
     shell(`<div class="ex-status" data-ex="msg" aria-hidden="true"></div>
       <div class="ex-slots" data-ex="slots" aria-hidden="true"></div>
       <div class="ex-pad" data-ex="pad">${padSvg(range)}</div>
-      <p class="ex-hint">${TOUCH ? 'Play it on your keyboard or tap the keys above.' : 'Play it on your keyboard, the keys above, or the computer keys A S D F G H J.'}</p>
+      <p class="ex-hint">${TOUCH ? tr('Play it on your keyboard or tap the on-screen keys.') : tr('Play it on your keyboard, the on-screen keys, or the computer keys A S D F G H J.')}</p>
       <div class="ex-acts" data-ex="acts"></div>`)
     wirePad(range, full.map((n) => n.p))
     const msg = (t, cls = '') => { const m = q('[data-ex="msg"]'); if (m) { m.textContent = t; m.className = 'ex-status ' + cls } }
@@ -266,16 +265,16 @@ export function mountExercise(root, { item, deps, host }) {
       }).join('')
     }
     const head = () => {
-      chips([`Round ${st.round + 1} of ${rounds.length}`, `Try ${st.attempts.length + 1} of ${ECHO_TRIES}`])
+      chips([tr('Round {0} of {1}', st.round + 1, rounds.length), tr('Try {0} of {1}', st.attempts.length + 1, ECHO_TRIES)])
       progress(st.round + 1, rounds.length)
     }
     const acts = (html) => { q('[data-ex="acts"]').innerHTML = html }
-    const hearBtn = `<button class="ghost" data-ex="hear">${ic('replay', 'ex-bic')}Hear again</button>`
+    const hearBtn = `<button class="ghost" data-ex="hear">${trHtml('{0}Hear again', ic('replay', 'ex-bic'))}</button>`
 
     function playPhrase(then) {
       st.phase = 'listen'; clearKeys(); stopSound(); token++
       const my = token
-      msg('Listen…', 'listen'); acts(`<button class="ghost" disabled>${ic('speaker', 'ex-bic')}Listening</button>`)
+      msg(tr('Listen…'), 'listen'); acts(`<button class="ghost" disabled>${trHtml('{0}Listening', ic('speaker', 'ex-bic'))}</button>`)
       slots()
       const ph = phrase()
       const first = ph[0].beat
@@ -302,10 +301,10 @@ export function mountExercise(root, { item, deps, host }) {
     function yourTurn() {
       st.roundOver = false
       st.phase = 'play'; st.played = []; clearKeys(); head()
-      msg('Your turn: play it back', 'turn')
+      msg(tr('Your turn: play it back'), 'turn')
       acts(hearBtn)
       slots()
-      say(`Your turn. Play back ${phrase().length} notes.`)
+      say(countText(phrase().length, 'Your turn. Play back {0} note.', 'Your turn. Play back {0} notes.'))
       st.t0 = now()
     }
     function tryEnded() {
@@ -319,24 +318,24 @@ export function mountExercise(root, { item, deps, host }) {
       ph.forEach((n) => setKey(n.p, exact ? 'ok' : 'lit', true))
       const last = st.round === rounds.length - 1
       if (exact) {
-        const cost = st.attempts.length > 1 ? ` (try ${st.attempts.length}: ${pct(echoRoundScore(st.attempts))}%)` : ''
-        msg('Exactly right' + cost, 'ok'); say('Exactly right.')
+        const cost = st.attempts.length > 1 ? tr(' (try {0}: {1}%)', st.attempts.length, pct(echoRoundScore(st.attempts))) : ''
+        msg(tr('Exactly right{0}', cost), 'ok'); say(tr('Exactly right.'))
       } else {
-        msg(roundOver ? `Not this time. It was ${ph.map((n) => noteName(n.p)).join(' ')}` : `Not quite: ${pct(t.accuracy)}% in order. Listen again`, 'no')
-        say(roundOver ? 'It was ' + ph.map((n) => noteName(n.p)).join(', ') : 'Not quite. Try again.')
+        msg(roundOver ? tr('Not this time. It was {0}', ph.map((n) => noteName(n.p)).join(' ')) : tr('Not quite: {0}% in order. Listen again', pct(t.accuracy)), 'no')
+        say(roundOver ? tr('It was {0}', ph.map((n) => noteName(n.p)).join(', ')) : tr('Not quite. Try again.'))
       }
       st.roundOver = roundOver
       if (roundOver) {
         scores.push(echoRoundScore(st.attempts))
-        acts(`<button class="primary" data-ex="advance">${last ? 'See your result' : 'Next round'}</button>${hearBtn}`)
-      } else acts(`<button class="primary" data-ex="retry">Try again</button>${hearBtn}`)
+        acts(`<button class="primary" data-ex="advance">${last ? tr('See your result') : tr('Next round')}</button>${hearBtn}`)
+      } else acts(`<button class="primary" data-ex="retry">${trHtml('Try again')}</button>${hearBtn}`)
       const b = q('[data-ex="advance"], [data-ex="retry"]'); if (b) b.focus({ preventScroll: true })
     }
     function nextRound() {
       if (st.round >= rounds.length - 1) {
         const accuracy = echoAccuracy(scores)
-        const tried = scores.map((s, i) => `Round ${i + 1}: ${pct(s)}%`)
-        return finish({ accuracy, seconds: Math.round((now() - st.start) / 1000), lines: [...tried, `A second or third try on a round costs ${pct(ECHO_RETRY_COST)}% each.`] })
+        const tried = scores.map((s, i) => tr('Round {0}: {1}%', i + 1, pct(s)))
+        return finish({ accuracy, seconds: Math.round((now() - st.start) / 1000), lines: [...tried, tr('A second or third try on a round costs {0}% each.', pct(ECHO_RETRY_COST))] })
       }
       st.round++; st.attempts = []; st.played = []; st.roundOver = false; head()
       playPhrase(yourTurn)
@@ -379,11 +378,11 @@ export function mountExercise(root, { item, deps, host }) {
     const label = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2)))
     const x = (ms) => `${(ms / plan.totalMs) * 100}%`
     const grid = Array.from({ length: Math.ceil(totalBeats) }, (_, b) => `<i class="rx-beat${b % bar === 0 ? ' bar' : ''}" style="left:${x(b * beatMs)}"><em>${(b % bar) + 1}</em></i>`).join('')
-    const cells = plan.cells.map((c, i) => `<span class="rx-cell${c.rest ? ' rest' : ''}" data-i="${i}" style="left:${x(c.ms)};width:calc(${(c.durMs / plan.totalMs) * 100}% - 4px)">${c.rest ? '<b>rest</b>' : '<b></b>'}</span>`).join('')
+    const cells = plan.cells.map((c, i) => `<span class="rx-cell${c.rest ? ' rest' : ''}" data-i="${i}" style="left:${x(c.ms)};width:calc(${(c.durMs / plan.totalMs) * 100}% - 4px)">${c.rest ? `<b>${trHtml('rest')}</b>` : '<b></b>'}</span>`).join('')
     const pulses = Array.from({ length: bar }, (_, i) => `<i class="rx-dot${i === 0 ? ' acc' : ''}" data-d="${i}">${i + 1}</i>`).join('')
     shell(`<div class="rx-top">
         <div class="rx-pulse" data-ex="pulse" aria-hidden="true">${pulses}</div>
-        <div class="ex-status" data-ex="msg">Look at the rhythm, then tap it on any key</div>
+        <div class="ex-status" data-ex="msg">${trHtml('Look at the rhythm, then tap it on any key')}</div>
       </div>
       <div class="rx-track" data-ex="track" aria-hidden="true">
         <div class="rx-grid">${grid}</div>
@@ -391,15 +390,15 @@ export function mountExercise(root, { item, deps, host }) {
         <div class="rx-play" data-ex="head"></div>
         <div class="rx-marks" data-ex="marks"></div>
       </div>
-      <div class="rx-sr sr-only">Rhythm: ${params.pattern.map((b) => (b < 0 ? 'rest ' : '') + label(Math.abs(b))).join(', ')} beats, at ${params.tempo} beats a minute in ${esc(params.timeSignature || '4/4')}.</div>
-      <button class="rx-pad" data-ex="tap" aria-label="Tap here, or press the space bar or any key">
-        <span class="rx-pad-t">Tap</span><span class="rx-pad-s">${TOUCH ? 'on this pad, or play on your keyboard' : 'on your keyboard, here, or press Space'}</span>
+      <div class="rx-sr sr-only">${trHtml('Rhythm: {0} beats, at {1} beats a minute in {2}.', params.pattern.map((b) => (b < 0 ? tr('rest ') : '') + label(Math.abs(b))).join(', '), params.tempo, esc(params.timeSignature || '4/4'))}</div>
+      <button class="rx-pad" data-ex="tap" aria-label="${trHtml('Tap here, or press the space bar or any key')}">
+        <span class="rx-pad-t">${trHtml('Tap')}</span><span class="rx-pad-s">${TOUCH ? tr('on this pad, or play on your keyboard') : tr('on your keyboard, here, or press Space')}</span>
       </button>
       <div class="ex-acts" data-ex="acts"></div>`)
-    chips([`${params.tempo} BPM`, esc(params.timeSignature || '4/4')])
+    chips([tr('{0} BPM', params.tempo), esc(params.timeSignature || '4/4')])
     const acts = (html) => { q('[data-ex="acts"]').innerHTML = html }
     const msg = (t, cls = '') => { const m = q('[data-ex="msg"]'); if (m) { m.textContent = t; m.className = 'ex-status ' + cls } }
-    acts(`<button class="primary" data-ex="go">${ic('play', 'ex-bic')}Start with a count-in</button><button class="ghost" data-ex="demo">${ic('speaker', 'ex-bic')}Hear it first</button>`)
+    acts(`<button class="primary" data-ex="go">${trHtml('{0}Start with a count-in', ic('play', 'ex-bic'))}</button><button class="ghost" data-ex="demo">${trHtml('{0}Hear it first', ic('speaker', 'ex-bic'))}</button>`)
     const goBtn = q('[data-ex="go"]'); if (goBtn) goBtn.focus({ preventScroll: true })
     const head = q('[data-ex="head"]'), marks = q('[data-ex="marks"]'), pulse = q('[data-ex="pulse"]')
     const tapPad = q('[data-ex="tap"]')
@@ -426,9 +425,9 @@ export function mountExercise(root, { item, deps, host }) {
         head.style.left = x(Math.min(plan.totalMs, Math.max(0, t)))
         head.classList.toggle('show', t >= -30 && t <= plan.totalMs + 30)
         pulse.classList.toggle('counting', t < 0 && !st.demo)
-        if (t < 0 && !st.demo) msg(`Count in: ${Math.floor((t + plan.countInBeats * beatMs) / beatMs) + 1} of ${bar}`, 'listen')
-        else if (st.phase === 'tap') msg('Tap it', 'turn')
-        else if (st.phase === 'demo') msg('Listen to the rhythm', 'listen')
+        if (t < 0 && !st.demo) msg(tr('Count in: {0} of {1}', Math.floor((t + plan.countInBeats * beatMs) / beatMs) + 1, bar), 'listen')
+        else if (st.phase === 'tap') msg(tr('Tap it'), 'turn')
+        else if (st.phase === 'demo') msg(tr('Listen to the rhythm'), 'listen')
         if (t >= endMs) return onDone()
         raf = requestAnimationFrame(tick)
       }
@@ -444,7 +443,7 @@ export function mountExercise(root, { item, deps, host }) {
       st.p0 = now() + 250 + (demo ? 0 : plan.countInBeats * beatMs)     // the first beat of the pattern
       nextN = demo ? 0 : -plan.countInBeats; endN = Math.ceil(totalBeats)
       if (demo) plan.onsets.forEach((o) => deps.schedule(72, 80, (st.p0 - now() + o.ms) / 1000, Math.max(0.12, (o.durMs / 1000) * 0.9)))
-      acts(`<button class="ghost" data-ex="stop">Stop</button>`)
+      acts(`<button class="ghost" data-ex="stop">${trHtml('Stop')}</button>`)
       tapPad.disabled = false
       if (!demo) tapPad.focus({ preventScroll: true })
       // the whole pattern is judged, trailing rests included: taps stay open until its full length (plus a tolerance)
@@ -452,16 +451,16 @@ export function mountExercise(root, { item, deps, host }) {
       if (!demo) later(() => { st.phase = 'tap' }, st.p0 - now())
       st.endMs = endMs
       runClock(my, demo ? ready : judge, endMs)
-      say(demo ? 'Listening to the rhythm.' : `Count-in of ${bar} beats, then tap.`)
+      say(demo ? tr('Listening to the rhythm.') : countText(bar, 'Count-in of {0} beat, then tap.', 'Count-in of {0} beats, then tap.'))
     }
     function ready() {
       token++; clearTimers(); stopSound(); st.phase = 'ready'
       head.classList.remove('show'); pulse.querySelectorAll('.rx-dot').forEach((d) => d.classList.remove('now'))
-      msg('Look at the rhythm, then tap it on any key')
-      acts(`<button class="primary" data-ex="go">${ic('play', 'ex-bic')}Start with a count-in</button><button class="ghost" data-ex="demo">${ic('speaker', 'ex-bic')}Hear it first</button>`)
+      msg(tr('Look at the rhythm, then tap it on any key'))
+      acts(`<button class="primary" data-ex="go">${trHtml('{0}Start with a count-in', ic('play', 'ex-bic'))}</button><button class="ghost" data-ex="demo">${trHtml('{0}Hear it first', ic('speaker', 'ex-bic'))}</button>`)
       const g = q('[data-ex="go"]'); if (g) g.focus({ preventScroll: true })
     }
-    const KIND_TEXT = { perfect: 'Spot on', good: 'Good', early: 'Early', late: 'Late', missed: 'Missed' }
+    const KIND_TEXT = { perfect: tr('Spot on'), good: tr('Good'), early: tr('Early'), late: tr('Late'), missed: tr('Missed') }
     function paint(taps) {
       const j = judgeRhythm(plan, taps)
       root.querySelectorAll('.rx-cell:not(.rest)').forEach((c, i) => {
@@ -470,8 +469,8 @@ export function mountExercise(root, { item, deps, host }) {
         if (r.tap !== null) c.classList.add('hit', r.kind)
       })
       const items = []
-      j.results.forEach((r) => { if (r.tap !== null) items.push(`<i class="rx-mark ${r.kind}" style="left:${x(r.tap)}" title="${KIND_TEXT[r.kind]} ${Math.round(r.dt)} ms"><u>${r.kind === 'early' ? '◂' : r.kind === 'late' ? '▸' : '●'}</u></i>`) })
-      j.extras.forEach((t) => items.push(`<i class="rx-mark extra" style="left:${x(Math.min(Math.max(t, 0), plan.totalMs))}" title="Extra tap"><u>×</u></i>`))
+      j.results.forEach((r) => { if (r.tap !== null) items.push(`<i class="rx-mark ${r.kind}" style="left:${x(r.tap)}" title="${trHtml('{0} {1} ms', KIND_TEXT[r.kind], Math.round(r.dt))}"><u>${r.kind === 'early' ? '◂' : r.kind === 'late' ? '▸' : '●'}</u></i>`) })
+      j.extras.forEach((t) => items.push(`<i class="rx-mark extra" style="left:${x(Math.min(Math.max(t, 0), plan.totalMs))}" title="${trHtml('Extra tap')}"><u>×</u></i>`))
       marks.innerHTML = items.join('')
       return j
     }
@@ -487,9 +486,9 @@ export function mountExercise(root, { item, deps, host }) {
       const avg = timed.length ? timed.reduce((a, r) => a + r.dt, 0) / timed.length : 0
       const c = j.counts
       const lines = [
-        `${c.perfect} spot on, ${c.good} good, ${c.early} early, ${c.late} late, ${c.missed} missed`,
-        ...(j.extras.length ? [`${j.extras.length} extra tap${j.extras.length > 1 ? 's' : ''} (each costs ${pct(RHYTHM_EXTRA_COST)}% of a note)`] : []),
-        timed.length >= 2 && Math.abs(avg) >= 25 ? `You tapped ${Math.abs(Math.round(avg))} ms ${avg < 0 ? 'ahead of' : 'behind'} the beat on average.` : 'Your taps sat close to the beat.'
+        tr('{0} spot on, {1} good, {2} early, {3} late, {4} missed', c.perfect, c.good, c.early, c.late, c.missed),
+        ...(j.extras.length ? [countText(j.extras.length, '{0} extra tap (each costs {1}% of a note)', '{0} extra taps (each costs {1}% of a note)', pct(RHYTHM_EXTRA_COST))] : []),
+        timed.length >= 2 && Math.abs(avg) >= 25 ? tr('You tapped {0} ms {1} the beat on average.', Math.abs(Math.round(avg)), avg < 0 ? tr('ahead of') : tr('behind')) : tr('Your taps sat close to the beat.')
       ]
       const stage = q('[data-ex="stage"]')
       const keep = stage.querySelector('.rx-track'), sr = stage.querySelector('.rx-sr')
@@ -503,11 +502,11 @@ export function mountExercise(root, { item, deps, host }) {
           const count = c[kind]
           if (!count) return `${label} 0`
           const total = timed.reduce((ms, tap) => ms + (tap.kind === kind ? Math.abs(tap.dt) : 0), 0)
-          return `${label} ${count} (avg ${Math.round(total / count)} ms)`
+          return tr('{0} {1} (avg {2} ms)', label, count, Math.round(total / count))
         }
         const summary = root.ownerDocument.createElement('p')
         summary.className = 'rx-summary'
-        summary.textContent = [`On time ${c.perfect + c.good}`, timing('early', 'Early'), timing('late', 'Late')].join(dot())
+        summary.textContent = [tr('On time {0}', c.perfect + c.good), timing('early', tr('Early')), timing('late', tr('Late'))].join(dot())
         keep.after(summary)
       }
     }
@@ -554,9 +553,9 @@ export function mountExercise(root, { item, deps, host }) {
     const st = { i: 0, right: 0, answered: false, picks: [], start: now() }
     const letters = 'ABCDEF'
     shell(`<div class="er-card">
-        <div class="er-listen"><button class="er-speaker" data-ex="replay" aria-label="Play the sound again">${ic('speaker', 'er-sp-ic')}<span class="er-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
-        <div class="er-ptxt"><div class="er-prompt" data-ex="prompt"></div><div class="er-sub">${TOUCH ? 'Tap the speaker to hear it again, then tap your answer.' : 'Press R to hear it again. Choose with 1 to 4.'}</div></div></div>
-        <div class="cr-opts er-opts" data-ex="opts" role="group" aria-label="Answers"></div>
+        <div class="er-listen"><button class="er-speaker" data-ex="replay" aria-label="${trHtml('Play the sound again')}">${ic('speaker', 'er-sp-ic')}<span class="er-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
+        <div class="er-ptxt"><div class="er-prompt" data-ex="prompt"></div><div class="er-sub">${TOUCH ? tr('Tap the speaker to hear it again, then tap your answer.') : tr('Press R to hear it again. Choose with 1 to 4.')}</div></div></div>
+        <div class="cr-opts er-opts" data-ex="opts" role="group" aria-label="${trHtml('Answers')}"></div>
         <div data-ex="fb"></div>
       </div>
       <div class="ex-acts" data-ex="acts"></div>`)
@@ -572,13 +571,13 @@ export function mountExercise(root, { item, deps, host }) {
     function show() {
       const qn = set[st.i]
       st.answered = false
-      chips([`Question ${st.i + 1} of ${set.length}`, dots()])
+      chips([tr('Question {0} of {1}', st.i + 1, set.length), dots()])
       progress(st.i + 1, set.length)
       q('[data-ex="prompt"]').textContent = qn.prompt
       q('[data-ex="opts"]').innerHTML = qn.options.map((o, k) => `<button class="cr-opt" data-ex="pick" data-id="${esc(o.id)}"><span class="cr-opt-l">${letters[k]}</span><span class="cr-opt-t">${esc(o.label)}</span></button>`).join('')
       q('[data-ex="fb"]').innerHTML = ''
       q('[data-ex="acts"]').innerHTML = ''
-      say(`Question ${st.i + 1} of ${set.length}. ${qn.prompt}`)
+      say(tr('Question {0} of {1}. {2}', st.i + 1, set.length, qn.prompt))
       later(play, 350)
     }
     function pick(id) {
@@ -593,15 +592,15 @@ export function mountExercise(root, { item, deps, host }) {
         const mine = b.dataset.id === id, correct = b.dataset.id === qn.answer
         b.setAttribute('aria-disabled', 'true')
         b.classList.toggle('right', correct); b.classList.toggle('wrong', mine && !correct)
-        const tag = correct ? '<span class="cr-opt-tag">Correct answer</span>' : mine ? '<span class="cr-opt-tag">Your answer</span>' : ''
+        const tag = correct ? `<span class="cr-opt-tag">${trHtml('Correct answer')}</span>` : mine ? `<span class="cr-opt-tag">${trHtml('Your answer')}</span>` : ''
         b.insertAdjacentHTML('beforeend', tag + (correct ? ic('check', 'cr-opt-ic') : ''))
       })
       const answerLabel = qn.options.find((o) => o.id === qn.answer).label
-      q('[data-ex="fb"]').innerHTML = `<div class="cr-fb ${right ? 'ok' : 'no'}" role="status" tabindex="-1"><div class="cr-fb-t">${ic(right ? 'check' : 'tip', 'cr-fb-ic')}${right ? 'Correct' : 'Not quite: it was ' + esc(answerLabel)}</div><p>${esc(qn.why)}</p></div>`
-      chips([`Question ${st.i + 1} of ${set.length}`, dots()])
+      q('[data-ex="fb"]').innerHTML = `<div class="cr-fb ${right ? 'ok' : 'no'}" role="status" tabindex="-1"><div class="cr-fb-t">${ic(right ? 'check' : 'tip', 'cr-fb-ic')}${right ? tr('Correct') : tr('Not quite: it was ') + esc(answerLabel)}</div><p>${esc(qn.why)}</p></div>`
+      chips([tr('Question {0} of {1}', st.i + 1, set.length), dots()])
       const last = st.i === set.length - 1
-      q('[data-ex="acts"]').innerHTML = `<button class="primary" data-ex="nxt">${last ? 'See your result' : 'Next question'}</button><button class="ghost" data-ex="replay">${ic('replay', 'ex-bic')}Hear it again</button>`
-      say((right ? 'Correct. ' : 'Not quite, it was ' + answerLabel + '. ') + qn.why)
+      q('[data-ex="acts"]').innerHTML = `<button class="primary" data-ex="nxt">${last ? tr('See your result') : tr('Next question')}</button><button class="ghost" data-ex="replay">${trHtml('{0}Hear it again', ic('replay', 'ex-bic'))}</button>`
+      say((right ? tr('Correct. ') : tr('Not quite, it was {0}. ', answerLabel)) + qn.why)
       const n = q('[data-ex="nxt"]'); if (n) n.focus({ preventScroll: true })
     }
     function next() {
@@ -609,7 +608,7 @@ export function mountExercise(root, { item, deps, host }) {
       if (st.i >= set.length - 1) {
         stopSound()
         const accuracy = st.right / set.length
-        return finish({ accuracy, seconds: Math.round((now() - st.start) / 1000), lines: [`${st.right} of ${set.length} right`] })
+        return finish({ accuracy, seconds: Math.round((now() - st.start) / 1000), lines: [tr('{0} of {1} right', st.right, set.length)] })
       }
       st.i++; show()
     }
@@ -643,9 +642,9 @@ export function mountExercise(root, { item, deps, host }) {
     const st = { i: 0, wrong: 0, firstTry: 0, mistakes: new Array(line.notes.length).fill(0), t0: 0, done: false, startedAt: 0 }
     const staff = sightStaffSvg(line)
     shell(`<div class="sg-staff" data-ex="staff">${staff.svg}</div>
-      <div class="ex-status" data-ex="msg">Play the highlighted note: the line waits for you</div>
+      <div class="ex-status" data-ex="msg">${trHtml('Play the highlighted note: the line waits for you')}</div>
       <div class="ex-pad" data-ex="pad">${padSvg(range)}</div>
-      <p class="ex-hint">Any octave counts. ${TOUCH ? 'Play on your keyboard or tap the keys above.' : 'Play on your keyboard, the keys above, or the computer keys A S D F G H J.'}</p>
+      <p class="ex-hint">${trHtml('Any octave counts. {0}', TOUCH ? tr('Play on your keyboard or tap the on-screen keys.') : tr('Play on your keyboard, the on-screen keys, or the computer keys A S D F G H J.'))}</p>
       <div class="ex-acts" data-ex="acts"></div>`)
     wirePad(range, [...line.notes])
     const msg = (t, cls = '') => { const m = q('[data-ex="msg"]'); if (m) { m.textContent = t; m.className = 'ex-status ' + cls } }
@@ -656,11 +655,11 @@ export function mountExercise(root, { item, deps, host }) {
         g.classList.toggle('ok', k < st.i && st.mistakes[k] === 0)
         g.classList.toggle('retry', k < st.i && st.mistakes[k] > 0)
       })
-      chips([`Note ${Math.min(st.i + 1, total)} of ${total}`, `${line.key.known ? esc(params.key) : 'C'}${dot()}${params.hand}`])
+      chips([tr('Note {0} of {1}', Math.min(st.i + 1, total), total), `${esc(noteNames.symbol(line.key.name))}${dot()}${params.hand === 'left' ? tr('left hand') : params.hand === 'right' ? tr('right hand') : tr('both hands')}`])
       progress(Math.min(st.i + 1, total), total)
     }
     mark()
-    say(`A line of ${total} notes in ${params.key}. Play note 1.`)
+    say(countText(total, 'A line of {0} note in {1}. Play note 1.', 'A line of {0} notes in {1}. Play note 1.', noteNames.symbol(line.key.name)))
     run = {
       input(pitch, t) {
         if (st.done) return
@@ -673,16 +672,19 @@ export function mountExercise(root, { item, deps, host }) {
           if (st.mistakes[st.i] === 0) st.firstTry++
           st.i++
           if (st.i >= total) return end(t)
-          mark(); msg('Good: the next note', 'ok')
+          mark(); msg(tr('Good: the next note'), 'ok')
         } else {
           st.mistakes[st.i]++; st.wrong++
           setKey(pitch, 'bad')
           haptic('warning')
           const el = root.querySelectorAll('.sg-n')[st.i]
           if (el) { el.classList.remove('shake'); void el.getBoundingClientRect(); el.classList.add('shake') }
-          msg(st.mistakes[st.i] >= 2 ? `That was ${noteName(pitch)}. Look for ${noteName(need)}` : `That was ${noteName(pitch)}: try again`, 'no')
+          const offerHint = st.mistakes[st.i] >= 2
+          const played = sightNoteName(pitch, line.key)
+          msg(offerHint ? tr('That was {0}. Look for {1}', played, sightNoteName(need, line.key)) : tr('That was {0}: try again', played), 'no')
           if (st.mistakes[st.i] >= 3) setKey(need, 'lit')
-          say(`${noteName(pitch)} is not it. Try again.`)
+          const heard = sightNoteName(pitch, line.key, true)
+          say(offerHint ? tr('That was {0}. Look for {1}', heard, sightNoteName(need, line.key, true)) : tr('{0} is not it. Try again.', heard))
         }
       },
       key(e) { if (e.key === 'Enter' && !e.repeat && st.done) { const b = q('[data-ex="next"]'); if (b) b.click() } },
@@ -694,7 +696,7 @@ export function mountExercise(root, { item, deps, host }) {
       const seconds = Math.max(1, (t - st.startedAt) / 1000)
       const g = gradeSight(total, st.firstTry, seconds)
       const keep = root.querySelector('.sg-staff')
-      finish({ accuracy: g.accuracy, stars: g.stars, seconds: Math.round(seconds), lines: [`${st.firstTry} of ${total} notes right first time`, `Pace: ${Math.round(g.pace)} notes a minute`, ...(g.accuracy >= 0.95 && g.stars < 5 ? ['A fifth star needs 30 notes a minute or more.'] : [])] })
+      finish({ accuracy: g.accuracy, stars: g.stars, seconds: Math.round(seconds), lines: [tr('{0} of {1} notes right first time', st.firstTry, total), tr('Pace: {0} notes a minute', Math.round(g.pace)), ...(g.accuracy >= 0.95 && g.stars < 5 ? [tr('A fifth star needs 30 notes a minute or more.')] : [])] })
       if (keep) { const s2 = q('[data-ex="stage"]'); s2.insertBefore(keep, s2.firstChild) }
     }
   }
@@ -795,7 +797,7 @@ export function sightStaffSvg(line) {
       if (k < line.notes.length) out += note(k, top, c)
     }
   }
-  const names = line.notes.map((p) => NAMES[pc(p)]).join(' ')
-  const svg = `<svg viewBox="0 0 ${W} ${rows * rowH + 26}" role="img" aria-label="A line of ${line.notes.length} quarter notes on the ${line.clef} staff in ${esc(line.key.name)}${line.key.minor ? ' minor' : ''}: ${names}">${out}</svg>`
+  const names = line.notes.map(p => sightNoteName(p, line.key, true)).join(', ')
+  const svg = `<svg viewBox="0 0 ${W} ${rows * rowH + 26}" role="img" aria-label="${trHtml('A line of {0} quarter notes on the {1} staff in {2}: {3}', line.notes.length, line.clef === 'treble' ? tr('treble') : tr('bass'), esc(noteNames.symbol(line.key.name)), esc(names))}">${out}</svg>`
   return { svg }
 }

@@ -1,3 +1,4 @@
+import { countText, handSide, tr } from './i18n.js'
 // Experimental Airwave (Ultraleap-compatible) fingertip source: settings card, connection
 // readiness, key calibration and the tester report. Hardware support is UNVERIFIED:
 // this only shows what a tracking service on this computer really delivers.
@@ -10,9 +11,9 @@ import { dot } from './studio-copy.js'
 const place = (value) => String(value ?? '').slice(0, 240).replace(/[\r\n\t]/g, ' ')
 const text = (value) => String(value ?? '').slice(0, 120).replace(/[\r\n\t]/g, ' ')
 
-const DRIVER_NAME = 'Ultraleap camera driver (UltraleapUVCDriver)'
-const START_ROLI = 'Start the ROLI tracking service (com.roli.airwave.service). Opening ROLI Airwave Control alone may leave the service stopped.'
-const COMPETITION = 'Ultraleap Hand Tracking (libtrack_server) is running and may be using the camera. Stop that service, then reopen ROLI Airwave Control and reconnect in Keylight.'
+const DRIVER_NAME = tr('Ultraleap camera driver (UltraleapUVCDriver)')
+const START_ROLI = tr('Start the ROLI tracking service (com.roli.airwave.service). Opening ROLI Airwave Control alone may leave the service stopped.')
+const COMPETITION = tr('Ultraleap Hand Tracking (libtrack_server) is running and may be using the camera. Stop that service, then reopen ROLI Airwave Control and reconnect in Keylight.')
 const SHORT_ROLI = '(com.roli.airwave)'   // ambiguous kernel name when ps cannot read the full command
 
 // The driver is installed but not allowed to run yet, or was switched off again. One working
@@ -29,25 +30,25 @@ function airwaveGuidance(desc, diag) {
     : names.includes('com.roli.airwave.service') ? true : names.includes(SHORT_ROLI) ? null : false
   const waiting = diag?.os === 'mac' && driverOff(diag.extensions)
   if (roli && waiting) {
-    if (Number(diag.macos) >= 26) return 'In System Settings, open General > Login Items & Extensions > ROLI Airwave Control Extensions. Enable the driver extension and reconnect.'
-    if (!diag.macos) return 'Check the driver in System Settings > General > Login Items & Extensions. Look under ROLI Airwave Control Extensions or Driver Extensions. On macOS 14 or earlier, check Privacy & Security.'
+    if (Number(diag.macos) >= 26) return tr('In System Settings, open General > Login Items & Extensions > ROLI Airwave Control Extensions. Enable the driver extension and reconnect.')
+    if (!diag.macos) return tr('Check the driver in System Settings > General > Login Items & Extensions. Look under ROLI Airwave Control Extensions or Driver Extensions. On macOS 14 or earlier, check Privacy & Security.')
     return noDeviceGuidance(diag)
   }
   // The Control app can be present even if its own framework could not load.
   // A working connection to a different LeapC is not evidence that Airwave is using it.
   if (!roli && runtime && running) {
     const mismatch = runtime === 'override'
-      ? 'Check that your custom LeapC matches the active ROLI service, or clear the override and reconnect.'
-      : 'Keylight loaded Ultraleap’s LeapC. Airwave needs the framework in ROLI Airwave Control. Check its installation in Applications and reconnect.'
-    return (other ? 'Ultraleap Hand Tracking (libtrack_server) may be using the camera. Stop that service first. ' : '') + mismatch
+      ? tr('Check that your custom LeapC matches the active ROLI service, or clear the override and reconnect.')
+      : tr('Keylight loaded Ultraleap’s LeapC. Airwave needs the framework in ROLI Airwave Control. Check its installation in Applications and reconnect.')
+    return (other ? tr('Ultraleap Hand Tracking (libtrack_server) may be using the camera. Stop that service first. ') : '') + mismatch
   }
   if (other) return roli && running === false
-    ? 'Ultraleap Hand Tracking (libtrack_server) may be using the camera. Stop that service and start the ROLI tracking service (com.roli.airwave.service). Then press Check again.'
+    ? tr('Ultraleap Hand Tracking (libtrack_server) may be using the camera. Stop that service and start the ROLI tracking service (com.roli.airwave.service). Then press Check again.')
     : COMPETITION
   if (roli) {
-    if (running && desc.state === 'service-down') return 'The ROLI tracking service is running but did not respond. Reopen ROLI Airwave Control, check that it sees your hands, then reconnect in Keylight.'
-    if (running === false || desc.state === 'service-down') return START_ROLI + ' Then reconnect in Keylight.'
-    return 'ROLI’s service is responding. Plug Airwave directly into USB, check the driver in ROLI Airwave Control, then reconnect. Export a report if no camera appears.'
+    if (running && desc.state === 'service-down') return tr('The ROLI tracking service is running but did not respond. Reopen ROLI Airwave Control, check that it sees your hands, then reconnect in Keylight.')
+    if (running === false || desc.state === 'service-down') return tr('{0} Then reconnect in Keylight.', START_ROLI)
+    return tr('ROLI’s service is responding. Plug Airwave directly into USB, check the driver in ROLI Airwave Control, then reconnect. Export a report if no camera appears.')
   }
   return null
 }
@@ -59,20 +60,20 @@ export function noDeviceGuidance(diag) {
   if (diag.os === 'mac' && exts) {
     const major = Number(diag.macos)
     if (driverOff(exts)) {
-      const where = !diag.macos ? 'On macOS 15 or later: System Settings > General > Login Items & Extensions > Driver Extensions. On macOS 14 or earlier: System Settings > Privacy & Security, then press Allow.'
-        : major >= 15 ? 'Open System Settings > General > Login Items & Extensions > Driver Extensions and switch it on.'
-          : 'Open System Settings > Privacy & Security and press Allow next to the message about the driver.'
-      return 'The ' + DRIVER_NAME + ' is likely installed but not switched on, so the service cannot see the camera. ' + where + ' Then wait about 10 seconds.'
+      const where = !diag.macos ? tr('On macOS 15 or later: System Settings > General > Login Items & Extensions > Driver Extensions. On macOS 14 or earlier: System Settings > Privacy & Security, then press Allow.')
+        : major >= 15 ? tr('Open System Settings > General > Login Items & Extensions > Driver Extensions and switch it on.')
+          : tr('Open System Settings > Privacy & Security and press Allow next to the message about the driver.')
+      return tr('The {0} is likely installed but not switched on, so the service cannot see the camera. {1} Then wait about 10 seconds.', DRIVER_NAME, where)
     }
-    if (!exts.length) return 'The tracking software\'s camera driver does not seem to be installed, which is a likely reason no camera is listed. Reinstall the tracking software, approve its driver when macOS asks, then press Connect again.'
+    if (!exts.length) return tr('The tracking software\'s camera driver does not seem to be installed, which is a likely reason no camera is listed. Reinstall the tracking software, approve its driver when macOS asks, then press Connect again.')
   }
   const enabled = diag.os !== 'mac' || (exts || []).some((e) => /activated enabled/.test(e.state))
   if (diag.os === 'mac' && Array.isArray(diag.processes) && diag.processes.includes('com.roli.airwave.service')) {
     return diag.processes.includes('libtrack_server') ? COMPETITION
-      : 'ROLI’s tracking service is running. Check hand tracking in ROLI Airwave Control, then reconnect in Keylight.'
+      : tr('ROLI’s tracking service is running. Check hand tracking in ROLI Airwave Control, then reconnect in Keylight.')
   }
   const other = enabled && Array.isArray(diag.processes) ? diag.processes.find((n) => n !== SHORT_ROLI && /roli|luminary|airwave/i.test(n) && !/ultraleap/i.test(n)) : null
-  if (other) return 'The camera driver is on, but another tracking program (' + other + ') is running. Only one tracking program can use the sensor at a time, so quit ' + other + ', then wait about 10 seconds.'
+  if (other) return tr('The camera driver is on, but another tracking program ({0}) is running. Only one tracking program can use the sensor at a time, so quit {1}, then wait about 10 seconds.', other, other)
   return null
 }
 
@@ -82,45 +83,44 @@ export function readiness(desc, os = 'Mac', diag = null) {
   const rt = desc.native?.runtime
   const foundRuntime = !!rt && rt !== 'missing' && rt !== 'incompatible'   // a runtime was found and the service answered
   switch (desc.state) {
-    case 'off': return { code: 'off', title: 'Off', action: os === 'Mac'
-      ? 'Open ROLI Airwave Control, then press Connect to use Airwave for finger tracking.'
-      : 'Press Connect to look for Ultraleap tracking on this computer.' }
-    case 'connecting': return { code: 'connecting', title: 'Connecting…', action: 'Checking the tracking library and service.' }
-    case 'no-helper': return { code: 'no-helper', title: 'No tracking helper in this build',
-      action: os === 'Mac' ? 'This test build carries its helper for Apple-silicon Macs only.'
-        : 'This test build has no helper for ' + os + ', so the Airwave source cannot run here yet.' }
+    case 'off': return { code: 'off', title: tr('Off'), action: os === 'Mac'
+      ? tr('Open ROLI Airwave Control, then press Connect to use Airwave for finger tracking.')
+      : tr('Press Connect to look for Ultraleap tracking on this computer.') }
+    case 'connecting': return { code: 'connecting', title: tr('Connecting…'), action: tr('Checking the tracking library and service.') }
+    case 'no-helper': return { code: 'no-helper', title: tr('No tracking helper in this build'),
+      action: os === 'Mac' ? tr('This test build carries its helper for Apple-silicon Macs only.')
+        : tr('This test build has no helper for {0}, so the Airwave source cannot run here yet.', os) }
     case 'runtime-missing': {
-      if (rt === 'incompatible') return { code: 'runtime-missing', title: 'Incompatible tracking library',
-        action: 'Update the tracking software and reconnect. Export a report if the problem continues.' }
+      if (rt === 'incompatible') return { code: 'runtime-missing', title: tr('Incompatible tracking library'),
+        action: tr('Update the tracking software and reconnect. Export a report if the problem continues.') }
       const problem = desc.native?.search?.seen?.find((item) => /^(?:untrusted|unloadable):LeapC$/.test(item))
-      if (problem) return { code: 'runtime-missing', title: 'ROLI tracking library could not load',
-        action: (problem.startsWith('untrusted') ? 'The library or its folder failed a permissions check.' : 'The installed library could not be opened.') +
-          ' Reinstall ROLI Airwave Control from ROLI Connect and reconnect.' }
-      return { code: 'runtime-missing', title: 'Tracking software not found',
+      if (problem) return { code: 'runtime-missing', title: tr('ROLI tracking library could not load'),
+        action: tr('{0} Reinstall ROLI Airwave Control from ROLI Connect and reconnect.', problem.startsWith('untrusted') ? tr('The library or its folder failed a permissions check.') : tr('The installed library could not be opened.')) }
+      return { code: 'runtime-missing', title: tr('Tracking software not found'),
       action: os === 'Windows'
-        ? 'Install Ultraleap\'s hand tracking software for Windows (it provides LeapC.dll), start it, then press Connect again. Keylight retries every 5 seconds.'
-        : 'For Airwave, install ROLI Airwave Control in Applications and open it once. Keylight retries every 5 seconds. Other sensors can use Ultraleap Gemini V5 or newer.' }
+        ? tr('Install Ultraleap\'s hand tracking software for Windows (it provides LeapC.dll), start it, then press Connect again. Keylight retries every 5 seconds.')
+        : tr('For Airwave, install ROLI Airwave Control in Applications and open it once. Keylight retries every 5 seconds. Other sensors can use Ultraleap Gemini V5 or newer.') }
     }
-    case 'service-down': return { code: 'service-down', title: 'Tracking service did not respond',
-      action: airwaveGuidance(desc, diag) || 'Start the service that came with your tracking software, then reconnect. For Airwave on Mac, use ROLI Airwave Control.' }
-    case 'unreachable': return { code: 'unreachable', title: desc.route === 'websocket' ? 'No tracking service found' : 'Tracking helper stopped',
+    case 'service-down': return { code: 'service-down', title: tr('Tracking service did not respond'),
+      action: airwaveGuidance(desc, diag) || tr('Start the service that came with your tracking software, then reconnect. For Airwave on Mac, use ROLI Airwave Control.') }
+    case 'unreachable': return { code: 'unreachable', title: desc.route === 'websocket' ? tr('No tracking service found') : tr('Tracking helper stopped'),
       action: desc.route === 'websocket'
-        ? 'Start Ultraleap\'s tracking service and its WebSocket bridge (127.0.0.1:6437). Keylight retries every 2 seconds.'
-        : 'The helper ended unexpectedly. Keylight restarts it every 2 seconds; export the test report if this keeps happening.' }
+        ? tr('Start Ultraleap\'s tracking service and its WebSocket bridge (127.0.0.1:6437). Keylight retries every 2 seconds.')
+        : tr('The helper ended unexpectedly. Keylight restarts it every 2 seconds; export the test report if this keeps happening.') }
     case 'connected':
       return device
-        ? { code: 'no-hands', title: 'Device found, no tracking data yet',
-          action: 'A ' + (device.class === 'unknown' ? 'tracking' : device.class) + ' device is reported. Hold your hands above the Airwave.' }
-        : { code: 'no-device', title: desc.native?.deviceFailed ? 'Tracking device failed to start' : 'Service running, no tracking device reported',
+        ? { code: 'no-hands', title: tr('Device found, no tracking data yet'),
+          action: tr('A {0} device is reported. Hold your hands above the Airwave.', device.class === 'unknown' ? tr('tracking') : device.class) }
+        : { code: 'no-device', title: desc.native?.deviceFailed ? tr('Tracking device failed to start') : tr('Service running, no tracking device reported'),
           action: airwaveGuidance(desc, diag) || noDeviceGuidance(diag) || (foundRuntime && !(desc.native.devicesAttached > 0)
-            ? 'Ultraleap has not listed a camera. On Mac, use ROLI Airwave Control for Airwave and reconnect. Export a report if the camera is still missing.'
-            : 'Plug Airwave directly into USB and wait about 10 seconds. If it still does not appear, export a test report.') }
+            ? tr('Ultraleap has not listed a camera. On Mac, use ROLI Airwave Control for Airwave and reconnect. Export a report if the camera is still missing.')
+            : tr('Plug Airwave directly into USB and wait about 10 seconds. If it still does not appear, export a test report.')) }
     default:
-      if (!Number.isFinite(desc.lastFrameAgeMs) || desc.lastFrameAgeMs < 0 || desc.lastFrameAgeMs > 2000) return { code: 'quiet', title: 'Streaming stopped',
-        action: 'No frames for over 2 seconds. Hold your hands above the sensor, or check the service is still running.' }
-      if (!(desc.currentFingers ?? desc.framesWithHands)) return { code: 'no-hands', title: 'Receiving frames, no hands visible',
-        action: 'Hold both hands above the Airwave.' }
-      return { code: 'tracking', title: 'Receiving fingertips', action: '' }
+      if (!Number.isFinite(desc.lastFrameAgeMs) || desc.lastFrameAgeMs < 0 || desc.lastFrameAgeMs > 2000) return { code: 'quiet', title: tr('Streaming stopped'),
+        action: tr('No frames for over 2 seconds. Hold your hands above the sensor, or check the service is still running.') }
+      if (!(desc.currentFingers ?? desc.framesWithHands)) return { code: 'no-hands', title: tr('Receiving frames, no hands visible'),
+        action: tr('Hold both hands above the Airwave.') }
+      return { code: 'tracking', title: tr('Receiving fingertips'), action: '' }
   }
 }
 
@@ -256,36 +256,37 @@ export function airwaveReport(snapshot) {
 // identify it and no height guess is needed.
 const CAL_SIDE = 'right', CAL_FINGER = 2
 const REASONS = {
-  'not-streaming': 'The tracking service is not sending frames yet.',
-  stale: 'No fresh hand data at the moment of the press.',
-  'low-confidence': 'The sensor is not confident which hand this is.',
-  ambiguous: 'More than one right hand is visible. Keep just your right hand over the keys.',
-  'no-finger': 'The sensor does not see your right index finger. Hold your right hand above the Airwave.'
+  'not-streaming': tr('The tracking service is not sending frames yet.'),
+  stale: tr('No fresh hand data at the moment of the press.'),
+  'low-confidence': tr('The sensor is not confident which hand this is.'),
+  ambiguous: tr('More than one right hand is visible. Keep just your right hand over the keys.'),
+  'no-finger': tr('The sensor does not see your right index finger. Hold your right hand above the Airwave.')
 }
 const LIFT_TIMEOUT_MS = 20000
 const DRIVER_LOOK_MS = 4000
 const WALK_REASONS = {
-  short: 'Hold the key a little longer.',
-  moving: 'Your finger was still moving. Press and hold still for a moment.',
-  depth: 'Play at the same depth as the two calibration keys.',
-  height: 'Your right index finger was not on the key.',
-  far: 'Your right index finger was over a different key.'
+  short: tr('Hold the key a little longer.'),
+  moving: tr('Your finger was still moving. Press and hold still for a moment.'),
+  depth: tr('Play at the same depth as the two calibration keys.'),
+  height: tr('Your right index finger was not on the key.'),
+  far: tr('Your right index finger was over a different key.')
 }
 // What the player reads after a walk. Every line that changes nothing says so.
-function walkOutcome(r, again) {
-  const kept = 'Your calibration is unchanged. '
-  const next = again ? 'You can walk the keys once more.' : 'To walk again, start with Calibrate keys.'
+function walkOutcome(r, again, saved = true) {
+  const kept = tr('Your calibration is unchanged. ')
+  const next = again ? tr('You can walk the keys once more.') : tr('To walk again, start with Calibrate keys.')
   switch (r.verdict) {
-    case 'better': return `Saved. ${r.proposed} of ${r.notes} new notes lined up, compared with ${r.current} before. ` +
-      'This checks where your finger is along the keys. Finger advice uses its own stricter check and is still experimental.'
-    case 'straight': return `No correction needed. ${kept}The walk found no bend it could clearly improve.`
-    case 'misses': return `${kept}Only ${r.proposed} of ${r.notes} new notes lined up with the walk, and it needs ${WALK.need}. ${next}`
-    case 'lost': return `${kept}The walk helped some keys, but one that lined up before no longer did. ${next}`
-    case 'worse': return `${kept}The walk helped some keys, but part of the keyboard lined up less well. ${next}`
-    case 'unclear': return `${kept}The walk was not clearly better on the new notes. ${next}`
-    case 'uneven': return `${kept}The readings were too uneven to use. Check that the sensor sits firmly and the piano is still. ${next}`
-    case 'tracking': return `${kept}The sensor lost your finger too often on one of the check notes. ${next}`
-    default: return `${kept}Too many keys were skipped to measure the row. ${next}`
+    case 'better': return (saved ? tr('Saved. ') : tr('Not saved. The walk works until Keylight closes. ')) +
+      tr('{0} of {1} new notes lined up, compared with {2} before. ', r.proposed, r.notes, r.current) +
+      tr('This checks where your finger is along the keys. Finger advice uses its own stricter check and is still experimental.')
+    case 'straight': return tr('No correction needed. {0}The walk found no bend it could clearly improve.', kept)
+    case 'misses': return tr('{0}Only {1} of {2} new notes lined up with the walk, and it needs {3}. {4}', kept, r.proposed, r.notes, WALK.need, next)
+    case 'lost': return tr('{0}The walk helped some keys, but one that lined up before no longer did. {1}', kept, next)
+    case 'worse': return tr('{0}The walk helped some keys, but part of the keyboard lined up less well. {1}', kept, next)
+    case 'unclear': return tr('{0}The walk was not clearly better on the new notes. {1}', kept, next)
+    case 'uneven': return tr('{0}The readings were too uneven to use. Check that the sensor sits firmly and the piano is still. {1}', kept, next)
+    case 'tracking': return tr('{0}The sensor lost your finger too often on one of the check notes. {1}', kept, next)
+    default: return tr('{0}Too many keys were skipped to measure the row. {1}', kept, next)
   }
 }
 // The piano row while walking. Decoration for the eye: the count, the next key and the
@@ -313,7 +314,7 @@ function newChecks() {
     reasons: { match: 0, mismatch: 0, 'missing-finger': 0, 'off-row': 0, ambiguous: 0, stale: 0, 'low-confidence': 0, 'missing-key': 0, other: 0 }
   }
 }
-const checkTotals = c => `${c.matched} matched, ${c.missed} missed, ${c.unclear} unclear`
+const checkTotals = c => tr('{0} matched, {1} missed, {2} unclear', c.matched, c.missed, c.unclear)
 const fraction = (k, keys) => (k.cx - keys[0].cx) / (keys.at(-1).cx - keys[0].cx)
 
 // This is the middle of the *measured interval*, even if the calibration
@@ -342,21 +343,21 @@ function recordKeyCheck(checks, calib, keys, observation, pitch, at, name) {
       Math.abs(index[0].off) > airwaveMaxOff(keys.length)) reason = 'off-row'
   const drift = ['match', 'missing-finger', 'ambiguous'].includes(reason)
     ? keyDriftMm(calib, observation.fingertips, keys, pitch) : null
-  const estimate = drift == null ? '' : drift === 0 ? 'Near centre' :
-    `About ${Math.abs(drift)} mm towards ${drift > 0 ? 'higher' : 'lower'} keys`
+  const estimate = drift == null ? '' : drift === 0 ? tr('Near centre') :
+    tr('About {0} mm towards {1} keys', Math.abs(drift), drift > 0 ? tr('higher') : tr('lower'))
   let result, message
   if (reason === 'match') {
     result = 'matched'
-    message = 'Right index matched ' + name
+    message = tr('Right index matched {0}', name)
   } else if (reason === 'mismatch' || (reason === 'missing-finger' && drift != null)) {
     result = 'missed'
-    message = 'Missed. You played ' + name
-    if (check.observed) message += '. Saw ' + check.observed.side + ' finger ' + check.observed.finger
+    message = tr('Missed. You played {0}', name)
+    if (check.observed) message += tr('. Saw {0} finger {1}', handSide(check.observed.side), check.observed.finger)
   } else {
     result = 'unclear'
-    const why = reason === 'off-row' ? 'Right index too far forward or back. Play at the same depth as during calibration.'
-      : reason === 'missing-finger' ? 'No clear right index reading near this key.' : check.statusText
-    message = 'Unclear. You played ' + name + '. ' + why
+    const why = reason === 'off-row' ? tr('Right index too far forward or back. Play at the same depth as during calibration.')
+      : reason === 'missing-finger' ? tr('No clear right index reading near this key.') : check.statusText
+    message = tr('Unclear. You played {0}. {1}', name, why)
   }
   checks[result]++
   checks.reasons[Object.hasOwn(checks.reasons, reason) ? reason : 'other']++
@@ -449,8 +450,8 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
         ((walk || target) && saved !== loaded))) {
       const walking = step === 'walk'
       cancelCalibration()
-      notice(walking ? 'Walk stopped. Your calibration is unchanged. Check the keyboard and tracking connection, then try again.'
-        : 'Calibration stopped. Check the keyboard and tracking connection, then try again.')
+      notice(walking ? tr('Walk stopped. Your calibration is unchanged. Check the keyboard and tracking connection, then try again.')
+        : tr('Calibration stopped. Check the keyboard and tracking connection, then try again.'))
     }
     // Keep the last measurement while unplugged. A different keyboard can
     // have the same model name and key count, but a different physical pose.
@@ -502,11 +503,11 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
     el('airWalkLive').hidden = !view
     if (!view) { walkSkip.hidden = true; if (outcome) say(walked.text); else if (!step) say(''); return }
     const walking = view.phase === 'walk'
-    el('airWalkCount').textContent = walking ? `${view.count} of ${view.total} white keys` : `${view.note - 1} of ${view.notes} check notes`
-    el('airWalkLeft').textContent = !walking ? 'Results appear after the last note.'
-      : view.left.length > 6 ? `Next: ${noteName(view.next)}. Any order works.` : `Still to play: ${view.left.map((p) => noteName(p)).join(', ')}`
+    el('airWalkCount').textContent = walking ? tr('{0} of {1} white keys', view.count, view.total) : tr('{0} of {1} check notes', view.note - 1, view.notes)
+    el('airWalkLeft').textContent = !walking ? tr('Results appear after the last note.')
+      : view.left.length > 6 ? tr('Next: {0}. Any order works.', noteName(view.next)) : tr('Still to play: {0}', view.left.map((p) => noteName(p)).join(', '))
     walkSkip.hidden = !walking
-    walkSkip.textContent = `Skip ${noteName(view.next)}`
+    walkSkip.textContent = tr('Skip {0}', noteName(view.next))
     const picture = walkPicture(keys, view)
     if (picture !== renderWalk.last) el('airWalkKeys').innerHTML = renderWalk.last = picture
   }
@@ -526,46 +527,46 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
     }
     recovery.hidden = !lastProblem
     retry.ariaDisabled = String(r.code === 'connecting')
-    retry.textContent = r.code === 'connecting' ? 'Checking…' : 'Check again'
+    retry.textContent = r.code === 'connecting' ? tr('Checking…') : tr('Check again')
     el('airMacSteps').hidden = platform !== 'Mac' || !lastProblem || lastProblem.code === 'quiet'
     const view = walk?.view()
     const directions = {
-      a: 'Calibration 1 of 3: press the centre of a low white key with your right index finger.',
-      b: 'Calibration 2 of 3: press a high white key at the same depth, at least a third of the keyboard away.',
-      lift: 'Calibration 3 of 3: lift that same finger about 5 cm straight up and hold still for a moment.',
-      middle: target && `Press the centre of ${noteName(target.pitch)} with your right index finger, at the same depth as the end keys.`,
-      raise: 'Lift your right index finger about 5 cm straight up. Wait for the next prompt.',
-      repeat: target && `Press ${noteName(target.pitch)} again with your right index finger to confirm.`,
+      a: tr('Calibration 1 of 3: press the centre of a low white key with your right index finger.'),
+      b: tr('Calibration 2 of 3: press a high white key at the same depth, at least a third of the keyboard away.'),
+      lift: tr('Calibration 3 of 3: lift that same finger about 5 cm straight up and hold still for a moment.'),
+      middle: target && tr('Press the centre of {0} with your right index finger, at the same depth as the end keys.', noteName(target.pitch)),
+      raise: tr('Lift your right index finger about 5 cm straight up. Wait for the next prompt.'),
+      repeat: target && tr('Press {0} again with your right index finger to confirm.', noteName(target.pitch)),
       walk: view && (view.phase === 'walk'
-        ? `Play each white key once with your right index finger, ${noteName(view.first)} up to ${noteName(view.last)}. Aim for the middle and hold until the count goes up.`
-        : `Check note ${view.note} of ${view.notes}. Play ${noteName(view.next)} with your right index finger.`)
+        ? tr('Play each white key once with your right index finger, {0} up to {1}. Aim for the middle and hold until the count goes up.', noteName(view.first), noteName(view.last))
+        : tr('Check note {0} of {1}. Play {2} with your right index finger.', view.note, view.notes, noteName(view.next)))
     }
-    const help = directions[step] || lastProblem?.action || r.action || (!keys ? 'Connect a MIDI keyboard to calibrate the keys.'
-      : leap.calib ? 'Play one key with your right index finger to check alignment. Press at the same depth as during calibration.'
-        : 'Press Calibrate keys. Use your right index finger for all three steps.')
+    const help = directions[step] || lastProblem?.action || r.action || (!keys ? tr('Connect a MIDI keyboard to calibrate the keys.')
+      : leap.calib ? tr('Play one key with your right index finger to check alignment. Press at the same depth as during calibration.')
+        : tr('Press Calibrate keys. Use your right index finger for all three steps.'))
     if (helpEl.textContent !== help) helpEl.textContent = help
     const row = !!leap.calib?.w
-    calEl.textContent = row ? 'Set, full row' : leap.calib?.c ? 'Set, 3 keys' : leap.calib ? 'Set' : 'Not set'
+    calEl.textContent = row ? tr('Set, full row') : leap.calib?.c ? tr('Set, 3 keys') : leap.calib ? tr('Set') : tr('Not set')
     const plan = !step && !!keys && walkPlan(leap.calib, keys)
     walkBtn.hidden = !plan || row || belongs(removed) || !canWalkAgain()
     walkBtn.disabled = r.code !== 'tracking'
-    walkBtn.textContent = attempts() ? 'Walk again' : 'Walk the keys'
+    walkBtn.textContent = attempts() ? tr('Walk again') : tr('Walk the keys')
     walkUndo.hidden = !!step || !keys || !(row || (belongs(removed) && plan))
-    walkUndo.textContent = row ? 'Undo walk' : 'Restore walk'
+    walkUndo.textContent = row ? tr('Undo walk') : tr('Restore walk')
     // Say what the walk is before it starts, or what stands in its way on a long keyboard.
     const about = step || !leap.calib || !keys || row || belongs(removed) ? ''
-      : !walkBtn.hidden ? 'Walk the keys is experimental. It measures each white key, asks for 12 new notes and saves only if they line up better.'
+      : !walkBtn.hidden ? tr('Walk the keys is experimental. It measures each white key, asks for 12 new notes and saves only if they line up better.')
         : !plan && keys.filter((k) => !k.black).length >= WALK.minWhites
-          ? 'To walk the keys, calibrate again with white keys nearer both ends of the keyboard.' : ''
+          ? tr('To walk the keys, calibrate again with white keys nearer both ends of the keyboard.') : ''
     if (el('airWalkAbout').textContent !== about) el('airWalkAbout').textContent = about
     el('airWalkAbout').hidden = !about
     renderWalk(view, keys)
     middle.hidden = !!step || row || !middleKey(leap.calib, keys)
     middle.disabled = r.code !== 'tracking' || !keys
-    middle.textContent = leap.calib?.c ? 'Redo middle key' : 'Add middle key'
+    middle.textContent = leap.calib?.c ? tr('Redo middle key') : tr('Add middle key')
     undo.hidden = !!step || row || !leap.calib?.c
     runtimeEl.parentElement.hidden = !d.native?.runtime || ['off', 'runtime-missing'].includes(d.state)
-    runtimeEl.textContent = d.native?.runtime === 'roli-airwave' ? 'ROLI Airwave Control' : d.native?.runtime === 'override' ? 'Custom LeapC library' : 'Ultraleap'
+    runtimeEl.textContent = d.native?.runtime === 'roli-airwave' ? 'ROLI Airwave Control' : d.native?.runtime === 'override' ? tr('Custom LeapC library') : 'Ultraleap'
     const current = d.state === 'streaming' && leap.fresh(2000)
     if (!current || !keys) checkEl.textContent = ''
     // Keep a live region in the accessibility tree before the first note.
@@ -579,13 +580,13 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
     el('airCheckTotals').hidden = !!step || !leap.calib || !hasChecks
     el('airTotals').textContent = checkTotals(checks)
     handsEl.parentElement.hidden = !current
-    handsEl.textContent = `Left ${d.leftFingers}${dot()}right ${d.rightFingers}`
+    handsEl.textContent = tr('Left {0}{1}right {2}', d.leftFingers, dot(), d.rightFingers)
     framesEl.textContent = current
-      ? `${d.frames} ${d.frames === 1 ? 'frame' : 'frames'}${dot()}${d.framesPerSecond || '…'} fps`
-      : d.frames ? `${d.frames} frames received` : 'None yet'
-    toggle.textContent = d.state === 'off' ? 'Connect' : 'Disconnect'
+      ? tr('{0}{1}{2} fps', countText(d.frames, '{0} frame', '{0} frames'), dot(), d.framesPerSecond || '…')
+      : d.frames ? tr('{0} frames received', d.frames) : tr('None yet')
+    toggle.textContent = d.state === 'off' ? tr('Connect') : tr('Disconnect')
     calibrate.disabled = !step && (r.code !== 'tracking' || !keys)
-    calibrate.textContent = step === 'walk' ? 'Cancel walk' : step ? 'Cancel calibration' : 'Calibrate keys'
+    calibrate.textContent = step === 'walk' ? tr('Cancel walk') : step ? tr('Cancel calibration') : tr('Calibrate keys')
     if ((focused === retry && recovery.hidden) || (focused === middle && middle.hidden) ||
         (focused === undo && undo.hidden) || (focused === reset && el('airCheckTotals').hidden) ||
         (focused === walkBtn && walkBtn.hidden) || (focused === walkUndo && walkUndo.hidden) ||
@@ -634,22 +635,24 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
     leap.reconnect()
   }
   reset.onclick = () => { resetChecks(); render() }
-  const applyCalibration = (calib, success) => {
+  const applyCalibration = (calib, success, walkResult = null) => {
     leap.calib = calib
     settings.airCalib = loaded = { ...calib, n: calibKeys, keyboardId: firstKeyboard }
     cancelCalibration()
     resetChecks()
     const stored = save() !== false
-    notice(stored ? success : 'Calibration is active for this session. It could not be saved.')
-    if (!stored && belongs(walked)) walked.text = !calib.w ? 'Not saved. Your earlier calibration is back for now.'
-      : 'Not saved. The walk works until Keylight closes.' + (walked.text.startsWith('Saved.') ? walked.text.slice(6) : '')
+    notice(stored ? success : tr('Calibration is active for this session. It could not be saved.'))
+    if (!stored && belongs(walked)) {
+      walked.text = !calib.w ? tr('Not saved. Your earlier calibration is back for now.')
+        : walkResult ? walkOutcome(walkResult, false, false) : tr('Not saved. The walk works until Keylight closes.')
+    }
     render()
   }
   middle.onclick = () => {
     const keys = getKeys()
     dropStaleCalibration(keys)
     if (step || !inSettings() || !selected() || !keys) return
-    if (!leap.fresh(2000)) { render(); notice('Wait for live tracking, then try the middle key again.'); return }
+    if (!leap.fresh(2000)) { render(); notice(tr('Wait for live tracking, then try the middle key again.')); return }
     target = middleKey(leap.calib, keys)
     if (!target) return
     rememberKeyboard(keys)
@@ -663,7 +666,7 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
     if (step || !leap.calib?.c || !keys) return
     rememberKeyboard(keys)
     const { a, b, lift } = leap.calib
-    applyCalibration(makeCalibration(a, b, lift), 'Original two-key calibration restored')
+    applyCalibration(makeCalibration(a, b, lift), tr('Original two-key calibration restored'))
   }
   // The correction lives beside the measured keys, so taking it off is just leaving it out.
   walkUndo.onclick = () => {
@@ -677,15 +680,15 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
     if (!calib) return
     const base = baseOf(calib)
     removed = w ? { base, w } : null
-    if (belongs(walked)) walked.text = w ? 'The walk is off and your earlier calibration is back.' : 'The walk is on again.'
+    if (belongs(walked)) walked.text = w ? tr('The walk is off and your earlier calibration is back.') : tr('The walk is on again.')
     rememberKeyboard(keys)
-    applyCalibration(calib, w ? 'Earlier calibration restored' : 'Walk restored')
+    applyCalibration(calib, w ? tr('Earlier calibration restored') : tr('Walk restored'))
   }
   walkBtn.onclick = () => {
     const keys = getKeys()
     dropStaleCalibration(keys)
     if (step || !inSettings() || !selected() || !keys || leap.calib?.w || !canWalkAgain()) return
-    if (!leap.fresh(2000)) { render(); notice('Wait for live tracking, then walk the keys.'); return }
+    if (!leap.fresh(2000)) { render(); notice(tr('Wait for live tracking, then walk the keys.')); return }
     walk = createWalk({ calib: leap.calib, keys })
     if (!walk) return
     rememberKeyboard(keys)
@@ -720,23 +723,23 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
         rejected++
         told = true
         walkProblem = e.pitch
-        say(`${name} was not counted. ${why} Play ${name} again, try ${e.attempt + 1} of ${WALK.tries}.`)
+        say(tr('{0} was not counted. {1} Play {2} again, try {3} of {4}.', name, why, name, e.attempt + 1, WALK.tries))
       } else if (e.type === 'skipped') {
         if (told && !e.reason) continue
         if (e.reason) rejected++
         told = true
         walkProblem = true
-        say(e.reason ? `${name} skipped after ${WALK.tries} tries. ${why}` : `${name} skipped.`)
+        say(e.reason ? tr('{0} skipped after {1} tries. {2}', name, WALK.tries, why) : tr('{0} skipped.', name))
       } else if (e.type === 'wrong') {
         rejected++
         if (told) continue
         walkProblem = true
-        say(e.wanted != null ? `That was ${name}. Play ${noteName(e.wanted)}.` : `${name} is not part of the walk. Only the white keys count for now.`)
+        say(e.wanted != null ? tr('That was {0}. Play {1}.', name, noteName(e.wanted)) : tr('{0} is not part of the walk. Only the white keys count for now.', name))
       } else if (e.type === 'milestone' && walkProblem === null) {
-        say(`${view.count} of ${view.total} white keys done.`)
+        say(tr('{0} of {1} white keys done.', view.count, view.total))
       } else if (e.type === 'check') {
         walkProblem = null
-        say('White keys done. Now play 12 notes to check them.')
+        say(tr('White keys done. Now play 12 notes to check them.'))
       } else if (e.type === 'done') {
         finishWalk(e)
         return
@@ -751,7 +754,7 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
     if (final) walksJudged++
     walked = { base, result: { ...result, verdict }, text: '' }
     walked.text = walkOutcome(walked.result, canWalkAgain())
-    if (calib) { removed = null; applyCalibration(calib, 'Full-row calibration saved'); return }
+    if (calib) { removed = null; applyCalibration(calib, tr('Full-row calibration saved'), walked.result); return }
     cancelCalibration()
     render()
   }
@@ -763,10 +766,10 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
     exportBtn.disabled = true
     try { const run = probes(); result = run ? await run({ full: true }) : null } catch (_e) { /* unavailable */ }
     exportBtn.disabled = false
-    if (mine !== generation) { notice('Tracking changed during the check. Export the report again.'); return }
+    if (mine !== generation) { notice(tr('Tracking changed during the check. Export the report again.')); return }
     if (started === attempt) { diagnostics = result; render() }
     downloadFile(new Blob([airwaveReport({ ...observed, diagnostics: result })], { type: 'text/plain;charset=utf-8' }), 'keylight-airwave-report.txt')
-    notice('Airwave report download requested. Review it before sharing.')
+    notice(tr('Airwave report download requested. Review it before sharing.'))
   }
   // Step 3: wait for the same finger to be lifted and held steady, then fix which way "up" is.
   const watchLift = () => {
@@ -775,7 +778,7 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
     liftSamples = []
     liftTimer = setInterval(() => {
       if (!stillGoing() || step !== 'lift') return
-      if (performance.now() > liftDeadline) { cancelCalibration(); rejected++; notice('Could not see the finger lifted. Start the calibration again.'); render(); return }
+      if (performance.now() > liftDeadline) { cancelCalibration(); rejected++; notice(tr('Could not see the finger lifted. Start the calibration again.')); render(); return }
       const got = leap.sampleFinger(CAL_SIDE, CAL_FINGER)
       // On a tilted keyboard, sliding along the key row can change Y more
       // than a lift. All four samples must stay near the second key in X/Z.
@@ -786,8 +789,8 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
       if (liftSamples.length < 4 || Math.max(...liftSamples) - Math.min(...liftSamples) > 10) return
       const raised = liftSamples.reduce((sum, y) => sum + y, 0) / liftSamples.length
       const calib = makeCalibration(first, second, liftDirection(rest, raised))
-      if (!calib) { cancelCalibration(); rejected++; notice('The lift was unclear. Start the calibration again.'); render(); return }
-      applyCalibration(calib, 'Airwave key calibration saved')
+      if (!calib) { cancelCalibration(); rejected++; notice(tr('The lift was unclear. Start the calibration again.')); render(); return }
+      applyCalibration(calib, tr('Airwave key calibration saved'))
     }, 150)
   }
   // Wait for a real lift between taps. Two MIDI messages from one press
@@ -799,7 +802,7 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
       if (performance.now() > liftDeadline) {
         cancelCalibration()
         rejected++
-        notice('Could not see a lift. Your previous calibration is unchanged.')
+        notice(tr('Could not see a lift. Your previous calibration is unchanged.'))
         render()
         return
       }
@@ -816,7 +819,7 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
     const { a, b, lift } = leap.calib
     if (!makeCalibration(a, b, lift, { c: point })) {
       rejected++
-      notice('That press was too far from the calibrated row. Check the key and press at the same depth as the end keys.')
+      notice(tr('That press was too far from the calibrated row. Check the key and press at the same depth as the end keys.'))
       return
     }
     if (step === 'middle') {
@@ -835,15 +838,15 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
       rejected++
       sample = null
       step = 'middle'
-      notice('The two readings differed. Try both presses again. Your calibration is unchanged.')
+      notice(tr('The two readings differed. Try both presses again. Your calibration is unchanged.'))
       render()
       return
     }
     const c = { f: point.f, x: (sample.x + point.x) / 2, y: (sample.y + point.y) / 2, z: (sample.z + point.z) / 2 }
     const calib = makeCalibration(a, b, lift, { c })
-    if (!calib) { rejected++; cancelCalibration(); notice('Middle key not saved. Try again.'); render(); return }
+    if (!calib) { rejected++; cancelCalibration(); notice(tr('Middle key not saved. Try again.')); render(); return }
     accepted++
-    applyCalibration(calib, 'Middle key saved. Check the keys on both sides.')
+    applyCalibration(calib, tr('Middle key saved. Check the keys on both sides.'))
   }
   const timer = setInterval(render, 1000)   // frame counters and "stopped streaming" are time based
   render()
@@ -878,15 +881,15 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
         return true
       }
       const index = keys ? keys.findIndex((key) => key.pitch === pitch) : -1
-      if (index < 0 || keys.length < 2) { notice('Check the connected keyboard and its range, then press the key again.'); return true }
+      if (index < 0 || keys.length < 2) { notice(tr('Check the connected keyboard and its range, then press the key again.')); return true }
       if (target && pitch !== target.pitch) {
         rejected++
-        notice(`Press the white key ${noteName(target.pitch)} with your right index finger.`)
+        notice(tr('Press the white key {0} with your right index finger.', noteName(target.pitch)))
         return true
       }
       const f = fraction(keys[index], keys)
       const got = leap.sampleFinger(CAL_SIDE, CAL_FINGER, { at })
-      if (!got.ok) { rejected++; notice(REASONS[got.reason] || 'Press again'); return true }
+      if (!got.ok) { rejected++; notice(REASONS[got.reason] || tr('Press again')); return true }
       const point = { ...got.point, f }
       if (target) { takeMiddle(point); return true }
       if (step === 'a') {
@@ -895,7 +898,7 @@ export function mountAirwaveSource({ settings, save, getKeys, keyboard = () => n
         render()
         return true
       }
-      if (!makeCalibration(first, point, 1)) { rejected++; notice('Those presses were too close together. Try a key further away.'); return true }
+      if (!makeCalibration(first, point, 1)) { rejected++; notice(tr('Those presses were too close together. Try a key further away.')); return true }
       accepted++
       second = point
       step = 'lift'

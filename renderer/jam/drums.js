@@ -1,15 +1,16 @@
+import { tr } from '../i18n.js'
 // Jam drums: eight synthesised sounds (sine sweeps and filtered noise), no samples.
 // playDrum takes the context and destination, so it also renders into an OfflineAudioContext.
 
 export const DRUMS = [
-  { id: 'kick', name: 'Kick' },
-  { id: 'snare', name: 'Snare' },
-  { id: 'hat-closed', name: 'Closed hat' },
-  { id: 'hat-open', name: 'Open hat' },
-  { id: 'clap', name: 'Clap' },
-  { id: 'tom-low', name: 'Low tom' },
-  { id: 'tom-high', name: 'High tom' },
-  { id: 'rim', name: 'Rim' }
+  { id: 'kick', name: tr('Kick') },
+  { id: 'snare', name: tr('Snare') },
+  { id: 'hat-closed', name: tr('Closed hat') },
+  { id: 'hat-open', name: tr('Open hat') },
+  { id: 'clap', name: tr('Clap') },
+  { id: 'tom-low', name: tr('Low tom') },
+  { id: 'tom-high', name: tr('High tom') },
+  { id: 'rim', name: tr('Rim') }
 ]
 
 // Levels sit where the band's sounds do (see audio.js): the kick near the bass, the hats

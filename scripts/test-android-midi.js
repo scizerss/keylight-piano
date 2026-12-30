@@ -162,7 +162,8 @@ async function testExport(adapterSource) {
 }
 
 async function testBle(adapterSource) {
-  const bleSource = await fs.readFile(new URL('../renderer/android-ble.js', pathToFileURL(__filename)), 'utf8')
+  const moduleUrl = new URL('../renderer/android-ble.js', pathToFileURL(__filename))
+  const bleSource = (await fs.readFile(moduleUrl, 'utf8')).replace("'./i18n.js'", JSON.stringify(new URL('./i18n.js', moduleUrl).href))
   const { createBle, phaseOf, validAddress, signal, readLast, LAST_KEY } = await import(`data:text/javascript;base64,${Buffer.from(bleSource).toString('base64')}`)
   const A = 'AA:BB:CC:00:11:22', B = '01:23:45:67:89:AB'
   assert.ok(validAddress(A) && !validAddress('aa:bb:cc:00:11:22') && !validAddress('AA:BB:CC:00:11') && !validAddress('AA:BB:CC:00:11:22;rm') && !validAddress(null))

@@ -1,3 +1,4 @@
+import { hostNotice, tr } from './i18n.js'
 import { nativeRequest, onNativeEvent } from './ios-midi.js'
 
 // A host that has hung never answers coverCancel, so waiting for the reply has a limit. When it runs out the staged file may
@@ -29,7 +30,7 @@ export async function generatePianoCover(token, {
     if (page?.hidden) return
     timer = setTimeout(() => {
       timedOut = true
-      const message = 'The piano cover stopped responding. Try again.'
+      const message = tr('The piano cover stopped responding. Try again.')
       finish({ kind: 'coverError', message })
       onTimeout?.(message)
     }, inactivityMs)
@@ -59,7 +60,7 @@ export async function generatePianoCover(token, {
       if (error?.name === 'OperationError' || error?.name === 'NotSupportedError' || ['busy', 'File not found'].includes(error?.message)) startUnconfirmed = false
       throw error
     }
-    if (typeof jobId !== 'string' || !jobId) throw new Error('Could not start the piano cover')
+    if (typeof jobId !== 'string' || !jobId) throw new Error(tr('Could not start the piano cover'))
     startUnconfirmed = false
     signal?.throwIfAborted()
     watchProgress()
@@ -67,12 +68,12 @@ export async function generatePianoCover(token, {
     const result = await completion
     signal?.throwIfAborted()
     if (timedOut) throw new DOMException(result.message, 'CoverTimeoutError')
-    if (result.kind === 'coverError') throw new Error(result.message || 'Could not make a piano cover')
+    if (result.kind === 'coverError') throw new Error(hostNotice(result.message) || tr('Could not make a piano cover'))
     return { notes: result.notes, duration: result.duration, modelDifficulty }
   } catch (error) {
-    if (signal?.aborted) failure = new DOMException('The piano cover was cancelled.', 'AbortError')
-    else if (error?.message === 'busy') failure = new DOMException('Another song is still being made into a piano cover.', 'CoverBusyError')
-    else failure = error instanceof Error ? error : new Error('Could not make a piano cover', { cause: error })
+    if (signal?.aborted) failure = new DOMException(tr('The piano cover was cancelled.'), 'AbortError')
+    else if (error?.message === 'busy') failure = new DOMException(tr('Another song is still being made into a piano cover.'), 'CoverBusyError')
+    else failure = error instanceof Error ? error : new Error(tr('Could not make a piano cover'), { cause: error })
     throw failure
   } finally {
     clearTimeout(timer)
@@ -99,7 +100,7 @@ function boundedRequest(request, op, args, ms) {
   return new Promise((resolve, reject) => {
     // Forward the timeout to the RPC so it removes its pending entry. Also bound injected bridges.
     const work = request(op, args, ms)
-    const timer = setTimeout(() => reject(new DOMException('Native operation timed out', 'TimeoutError')), ms)
+    const timer = setTimeout(() => reject(new DOMException(tr('Native operation timed out'), 'TimeoutError')), ms)
     Promise.resolve(work).then(
       (reply) => { clearTimeout(timer); resolve(reply) },
       (error) => { clearTimeout(timer); reject(error) }

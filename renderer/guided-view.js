@@ -1,4 +1,5 @@
-import { HANDS, HAND_NAME, RATES, stepLabel } from './guided-course.js'
+import { tr } from './i18n.js'
+import { HANDS, HAND_NAME, RATES, inlineRange, stepLabel } from './guided-course.js'
 import { dot } from './studio-copy.js'
 import { NAME_MAX } from './bookmarks.js'
 
@@ -17,9 +18,9 @@ export function createGuidedView(doc, actions) {
     svg.setAttribute('aria-hidden', 'true'); use.setAttribute('href', '#i-steps')
     svg.append(use); button.append(svg)
   }
-  button.append(el(doc, 'span', 'lbl', 'Guided practice'))
-  button.title = 'Guided practice'
-  button.setAttribute('aria-label', 'Guided practice')
+  button.append(el(doc, 'span', 'lbl', tr('Guided practice')))
+  button.title = tr('Guided practice')
+  button.setAttribute('aria-label', tr('Guided practice'))
   button.type = 'button'
   button.setAttribute('aria-haspopup', 'dialog')
   button.addEventListener('click', actions.open)
@@ -33,14 +34,15 @@ export function createGuidedView(doc, actions) {
   const head = el(doc, 'div', 'guided-head')
   const title = el(doc, 'h2', 'guided-title')
   title.id = 'guidedTitle'
-  const closeBtn = el(doc, 'button', 'link guided-close', 'Close')
+  title.setAttribute('dir', 'auto')
+  const closeBtn = el(doc, 'button', 'link guided-close', tr('Close'))
   closeBtn.type = 'button'
   closeBtn.addEventListener('click', actions.close)
   head.append(title, closeBtn)
   const body = el(doc, 'div', 'guided-body')
   const verdict = el(doc, 'section', 'guided-verdict hidden')
   const lead = el(doc, 'p', 'guided-lead')
-  const primary = el(doc, 'button', 'primary guided-primary', 'Start')
+  const primary = el(doc, 'button', 'primary guided-primary', tr('Start'))
   primary.type = 'button'
   primary.addEventListener('click', actions.start)
   const note = el(doc, 'p', 'guided-note')
@@ -51,14 +53,14 @@ export function createGuidedView(doc, actions) {
   const lists = el(doc, 'div', 'guided-lists')
   const phraseCol = el(doc, 'div', 'guided-col')
   const stepCol = el(doc, 'div', 'guided-col')
-  phraseCol.append(el(doc, 'h3', 'guided-sub', 'Phrases'), phraseList)
+  phraseCol.append(el(doc, 'h3', 'guided-sub', tr('Phrases')), phraseList)
   stepCol.append(stepHead, stepList)
   lists.append(phraseCol, stepCol)
   // Short session: a plan of up to three parts (guided.js fills it); hidden when there is nothing to plan
   const sessionBox = el(doc, 'section', 'guided-session hidden')
   sessionBox.id = 'guidedSession'
   sessionBox.setAttribute('aria-labelledby', 'guidedSessionHead')
-  const sessionHead = el(doc, 'h3', 'guided-sub', 'Short session')
+  const sessionHead = el(doc, 'h3', 'guided-sub', tr('Short session'))
   sessionHead.id = 'guidedSessionHead'
   const sessionText = el(doc, 'p', 'guided-session-text')
   sessionText.setAttribute('role', 'status')
@@ -69,7 +71,7 @@ export function createGuidedView(doc, actions) {
   const marksBox = el(doc, 'section', 'guided-bookmarks')
   marksBox.id = 'guidedBookmarks'
   marksBox.setAttribute('aria-labelledby', 'guidedBookmarksHead')
-  const marksHead = el(doc, 'h3', 'guided-sub', 'Bookmarks')
+  const marksHead = el(doc, 'h3', 'guided-sub', tr('Bookmarks'))
   marksHead.id = 'guidedBookmarksHead'
   const marksForm = el(doc, 'div', 'guided-bm-form')
   const nameWrap = el(doc, 'label', 'guided-bm-field')
@@ -80,8 +82,8 @@ export function createGuidedView(doc, actions) {
   nameInput.autocomplete = 'off'
   nameInput.setAttribute('autocapitalize', 'sentences')
   nameInput.setAttribute('enterkeyhint', 'done')
-  nameWrap.append(el(doc, 'span', null, 'Name'), nameInput)
-  const saveBtn = el(doc, 'button', 'ghost guided-bm-save', 'Save current setup')
+  nameWrap.append(el(doc, 'span', null, tr('Name')), nameInput)
+  const saveBtn = el(doc, 'button', 'ghost guided-bm-save', tr('Save current setup'))
   saveBtn.type = 'button'
   saveBtn.id = 'guidedBookmarkSave'
   saveBtn.addEventListener('click', actions.saveBookmark)
@@ -106,9 +108,9 @@ export function createGuidedView(doc, actions) {
     return select
   }
   const selects = {
-    hand: prefSelect('Hands', 'hand', HANDS.map((hand) => [hand, HAND_NAME[hand]])),
-    mode: prefSelect('Start with', 'mode', [['wait', 'Wait mode, then timed'], ['timed', 'Timed only']]),
-    rate: prefSelect('Top speed', 'rate', RATES.map((rate) => [rate, Math.round(rate * 100) + '%']))
+    hand: prefSelect(tr('Hands'), 'hand', HANDS.map((hand) => [hand, HAND_NAME[hand]])),
+    mode: prefSelect(tr('Start with'), 'mode', [['wait', tr('Wait, then timed')], ['timed', tr('Timed only')]]),
+    rate: prefSelect(tr('Top speed'), 'rate', RATES.map((rate) => [rate, Math.round(rate * 100) + '%']))
   }
   const session = { box: sessionBox, text: sessionText, plan: sessionPlan, actions: sessionActions }
   const marks = { box: marksBox, input: nameInput, save: saveBtn, msg: marksMsg, list: marksList }
@@ -118,12 +120,13 @@ export function createGuidedView(doc, actions) {
 export function paintGuidedSteps(doc, view, state) {
   const { current: cur, progress } = state
   view.list.replaceChildren()
-  view.head.textContent = cur ? 'Steps for ' + cur.section.label.toLowerCase() : 'Steps'
+  view.head.textContent = cur ? tr('Steps for {0}', inlineRange(cur.section.label)) : tr('Steps')
   if (!cur) return
   for (const step of cur.steps) {
-    const status = progress[step.id]?.passed ? 'Done' : step.id === cur.step.id ? 'Next' : 'Later'
-    const row = el(doc, 'li', 'guided-step is-' + status.toLowerCase())
-    const best = progress[step.id]?.best != null ? dot() + 'best ' + Math.round(progress[step.id].best * 100) + '%' : ''
+    const kind = progress[step.id]?.passed ? 'done' : step.id === cur.step.id ? 'next' : 'later'
+    const status = kind === 'done' ? tr('Done') : kind === 'next' ? tr('Next') : tr('Later')
+    const row = el(doc, 'li', 'guided-step is-' + kind)
+    const best = progress[step.id]?.best != null ? tr('{0}best {1}%', dot(), Math.round(progress[step.id].best * 100)) : ''
     row.append(el(doc, 'span', 'guided-step-name', stepLabel(step)), el(doc, 'span', 'guided-step-state', status + best))
     view.list.appendChild(row)
   }
@@ -163,18 +166,18 @@ export function paintBookmarks(doc, view, items, run) {
   for (const item of items) {
     const row = el(doc, 'li', 'guided-bm' + (item.ok ? '' : ' is-stale'))
     const text = el(doc, 'div', 'guided-bm-text')
-    text.append(el(doc, 'span', 'guided-bm-name', item.name), el(doc, 'span', 'guided-bm-meta', item.ok ? item.meta : 'This song changed since you saved this'))
+    text.append(el(doc, 'span', 'guided-bm-name', item.name), el(doc, 'span', 'guided-bm-meta', item.ok ? item.meta : tr('This song changed since you saved this')))
     const buttons = el(doc, 'div', 'guided-bm-buttons')
     if (item.ok) {
-      const restore = el(doc, 'button', 'ghost guided-bm-btn', 'Restore')
+      const restore = el(doc, 'button', 'ghost guided-bm-btn', tr('Restore'))
       restore.type = 'button'
-      restore.setAttribute('aria-label', 'Restore ' + item.name)
+      restore.setAttribute('aria-label', tr('Restore {0}', item.name))
       restore.addEventListener('click', () => run.restore(item.id))
       buttons.appendChild(restore)
     }
-    const remove = el(doc, 'button', 'ghost guided-bm-btn', 'Delete')
+    const remove = el(doc, 'button', 'ghost guided-bm-btn', tr('Delete'))
     remove.type = 'button'
-    remove.setAttribute('aria-label', 'Delete ' + item.name)
+    remove.setAttribute('aria-label', tr('Delete {0}', item.name))
     remove.addEventListener('click', () => run.remove(item.id))
     buttons.appendChild(remove)
     row.append(text, buttons)

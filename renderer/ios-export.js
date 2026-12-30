@@ -1,3 +1,5 @@
+import { tr } from './i18n.js'
+import { holdPage } from './page-hold.js'
 // Sends a Blob to the Swift host in chunks; the host stages it and shows the share sheet (HostTools.swift).
 import { nativeRequest } from './ios-midi.js'
 import { SHARE_LIMIT_BYTES } from './export-limit.js'
@@ -8,9 +10,13 @@ export function safeName(name) {
   return clean || 'keylight-file'
 }
 
-export async function exportBlob(blob, rawName) {
+export function exportBlob(blob, rawName) {
+  return holdPage(() => sendBlob(blob, rawName))
+}
+
+async function sendBlob(blob, rawName) {
   const name = safeName(rawName)
-  if (blob.size > SHARE_LIMIT_BYTES) throw new RangeError('This file is too large to share. The limit is ' + Math.round(SHARE_LIMIT_BYTES / 1048576) + ' MB.')
+  if (blob.size > SHARE_LIMIT_BYTES) throw new RangeError(tr('This file is too large to share. The limit is {0} MB.', Math.round(SHARE_LIMIT_BYTES / 1048576)))
   const token = await nativeRequest('exportBegin', { name, mime: /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(blob.type.split(';')[0]) ? blob.type.split(';')[0] : 'application/octet-stream', size: blob.size })
   try {
     for (let offset = 0; offset < blob.size; offset += 32768) {

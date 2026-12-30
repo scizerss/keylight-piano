@@ -1,3 +1,4 @@
+import { countText, language, tr } from './i18n.js'
 // Personal bests by practice context. A run is only compared with runs played the same way: the same hand, the whole song or a
 // part of it, all notes on your keys or a short keyboard, Wait mode or timed, full speed or slower. Pure functions only; app.js
 // reads and writes the storage keys (lumi.best.<file> stars and lumi.bestacc.<file> for the whole song, lumi.bestctx.<file> for
@@ -5,7 +6,7 @@
 //
 // lumi.bestctx.<file> = { "<hand>.<span>.<range>.<mode>.<speed>": { acc, stars, rate, keys, at } }, at most CTX_LIMIT entries.
 export const CTX_LIMIT = 12
-export const HAND_WORD = { left: 'Left hand', right: 'Right hand' }
+export const HAND_WORD = { left: tr('Left hand'), right: tr('Right hand') }
 const FULL_SPEED = 1 - 1e-3
 const EDGE = 1e-3
 
@@ -58,15 +59,26 @@ export function contextOf(player, song, summary) {
   })
 }
 
-// "Left hand best", "Section best", "Best on your 49 keys", "Best at slower speed", "Your best".
-export function contextLabel(ctx) {
-  if (!ctx) return 'Your best'
-  const words = [HAND_WORD[ctx.hand], ctx.span === 'part' ? 'section' : null, ctx.mode === 'wait' ? 'Wait mode' : null].filter(Boolean)
-  if (words.length) words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1)
-  for (let i = 1; i < words.length; i++) if (words[i] !== 'Wait mode') words[i] = words[i].toLowerCase()
-  const tail = (ctx.speed === 'slow' ? ' at slower speed' : '') + (ctx.range !== 'all' ? ' on your ' + ctx.keys + ' keys' : '')
-  if (!words.length) return tail ? 'Best' + tail : 'Your best'
-  return words.join(' ').replace('Left hand Wait mode', 'Left hand, Wait mode').replace('Right hand Wait mode', 'Right hand, Wait mode') + ' best' + tail
+// Descriptions are derived from the run, never parsed back from their translated labels.
+const hasContext = ctx => !!ctx && !!(HAND_WORD[ctx.hand] || ctx.span === 'part' ||
+  ctx.mode === 'wait' || ctx.speed === 'slow' || ctx.range !== 'all')
+
+export function contextLabel(ctx, improved = false) {
+  if (!hasContext(ctx)) return improved ? tr('New best') : tr('Your best')
+  const hand = HAND_WORD[ctx.hand]
+  const part = ctx.span === 'part', wait = ctx.mode === 'wait'
+  const slow = ctx.speed === 'slow', limited = ctx.range !== 'all'
+  // Keep the original English result lines. Other languages use a compact
+  // list so that a combined hand + mode + speed never needs English word order.
+  if (language === 'en') {
+    const words = [hand, part && (hand ? 'section' : 'Section'), wait && 'Wait mode'].filter(Boolean)
+    const tail = (slow ? ' at slower speed' : '') + (limited ? ' on your ' + ctx.keys + ' keys' : '')
+    const best = (words.length ? words.join(hand && wait && !part ? ', ' : ' ') + ' best' : 'Best') + tail
+    return improved ? 'New ' + lower(best) : best
+  }
+  const context = [hand, part && tr('Section'), wait && tr('Wait mode'), slow && tr('Slower speed'),
+    limited && countText(ctx.keys, '{0} key', '{0} keys')].filter(Boolean).join(' · ')
+  return improved ? tr('New best · {0}', context) : tr('Best · {0}', context)
 }
 
 const entryOk = (e) => e && typeof e === 'object' && Number.isFinite(e.acc) && e.acc >= 0 && e.acc <= 100
@@ -112,27 +124,27 @@ export function recordContext(map, ctx, { acc, stars = 0, at = Date.now() }, lim
 
 // What the results say about this run's best. info = { label, prev, now, isNew } from recordContext (or the whole-song best).
 export function bestInfo(ctx, { prev = 0, now = 0, isNew = false } = {}) {
-  return { label: contextLabel(ctx), prev, now, isNew, first: !prev }
+  return { label: contextLabel(ctx), improvedLabel: isNew ? contextLabel(ctx, true) : '',
+    contextual: hasContext(ctx), prev, now, isNew, first: !prev }
 }
-const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1)
-const newLabel = (label) => 'New ' + lower(label.replace(/^Your /, ''))
+const lower = t => language === 'en' ? t.charAt(0).toLowerCase() + t.slice(1) : t
 // the pill: "Your best 82%" or "New left hand best, was 82%"
 export function bestChip(info, sep = ', ') {
   if (!info || !info.prev) return ''
-  return info.isNew ? newLabel(info.label) + sep + 'was ' + info.prev + '%' : info.label + ' ' + info.prev + '%'
+  return info.isNew ? info.improvedLabel + sep + tr('was {0}%', info.prev) : info.label + ' ' + info.prev + '%'
 }
 // the line under the score: "86% accurate, up from 71%" / "86% accurate, your best is 90%" / "86% accurate, first time through"
 // a context best says which one it beat (the Studio caption is the only best line shown there): "New left hand best, up from 71%"
-const ownContext = (info) => !!info && info.label !== 'Your best'
 export function bestLead(info, acc, main = true) {
-  if (info && info.isNew) return acc + '% accurate, ' + (ownContext(info) ? lower(newLabel(info.label)) + ', ' : '') + 'up from ' + info.prev + '%'
-  if (info && info.prev) return acc + '% accurate, ' + lower(info.label) + ' is ' + info.prev + '%'
-  return acc + '% accurate, ' + (main ? 'first time through' : 'first time this way')
+  if (info?.isNew) return info.contextual ? tr('{0}% accurate, {1}, up from {2}%', acc, lower(info.improvedLabel), info.prev)
+    : tr('{0}% accurate, up from {1}%', acc, info.prev)
+  if (info && info.prev) return tr('{0}% accurate, {1} is {2}%', acc, lower(info.label), info.prev)
+  return tr('{0}% accurate, {1}', acc, main ? tr('first time through') : tr('first time this way'))
 }
 export function bestCaption(info, main = true) {
-  if (info && info.isNew) return ownContext(info) ? newLabel(info.label) + ', up from ' + info.prev + '%' : 'Up from ' + info.prev + '%'
-  if (info && info.prev) return info.label + ' is ' + info.prev + '%'
-  return main ? 'First time through' : 'First time this way'
+  if (info?.isNew) return info.contextual ? tr('{0}, up from {1}%', info.improvedLabel, info.prev) : tr('Up from {0}%', info.prev)
+  if (info && info.prev) return tr('{0} is {1}%', info.label, info.prev)
+  return main ? tr('First time through') : tr('First time this way')
 }
 
 // The localStorage keys to remove when an added song is deleted, from the keys present.

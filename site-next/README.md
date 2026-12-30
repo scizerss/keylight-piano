@@ -9,8 +9,11 @@ the root Wrangler configuration. Keep canonical URLs, social previews,
   (`stage.js`, no libraries, about 6 KB gzipped) that replaced the old slogan hero
   and the boxed demo: light rises from the key under the pointer, click, tap, drag
   or A to K play, and the Free play | Wait mode toggle plays Twinkle Twinkle.
-  `main.js` only looks up the newest desktop release. Download links fall back to
-  GitHub's release page when the API is unavailable or an installer is missing.
+  The HTML links directly to the published Mac and Windows installers.
+  `main.js` updates both buttons and the version label together only when
+  GitHub lists a newer stable release with both expected files. When bumping
+  the desktop version, update the pins and metadata in `index.html`. Publish
+  and verify the downloads before deploying this directory.
   The course rail and Apple TV handoff use the shared visibility observer.
 - `guide.html` is the user guide. Update `docs/SITE-GUIDE-FACTS.md` along with it.
 - `iphone.html` is the App Store Support URL. Keep its exact in-app labels and

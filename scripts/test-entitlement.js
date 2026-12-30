@@ -290,6 +290,7 @@ const { runInNewContext } = require('node:vm')
   const { createSongRequests } = await import('../renderer/songloader.js')
   let offers = 0, readFile = null, unlocked = false
   const openLibrary = runInNewContext(testGate + '\n;openLibrary', {
+    ...require('./renderer-copy.cjs'),
     songRequests: createSongRequests(() => assert.fail('Unexpected retry')),
     premium: () => unlocked, openPaywall: async () => { offers++; return unlocked },
     fetchLibraryFile: (file) => { readFile = file; return file }, loadSongFile: async () => ({}),

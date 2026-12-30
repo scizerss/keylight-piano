@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // On-screen lyrics: the current line large, the next line dimmed, syllables lit as they pass when the lyrics carry word
 // timing. Pure DOM, no dependency on the app: give it a container, the lyrics (see lyrics-model.js) and a clock.
 //
@@ -16,7 +17,7 @@ export function createLyricsView(container, { getTime, lyrics = [], raf = global
   const root = doc.createElement('div')
   root.className = 'kl-lyrics'
   root.setAttribute('role', 'group')
-  root.setAttribute('aria-label', 'Lyrics')
+  root.setAttribute('aria-label', tr('Lyrics'))
   const cur = doc.createElement('p'); cur.className = 'kl-lyric-cur'
   const next = doc.createElement('p'); next.className = 'kl-lyric-next'
   root.append(cur, next)

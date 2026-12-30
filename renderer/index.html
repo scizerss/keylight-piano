@@ -7,6 +7,7 @@
 <style>html{background:#04050d}html.studio{background:#0a0b0f}</style>
 <title>Keylight</title>
 <script src="fx.js"></script>
+<script src="language-boot.js"></script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="support.css">
 <link rel="stylesheet" href="diagnostics.css">
@@ -33,6 +34,7 @@
 <link rel="stylesheet" href="a11y.css">
 <link rel="stylesheet" href="tv-remote.css">
 <link rel="stylesheet" href="tour.css">
+<link rel="stylesheet" href="language.css">
 <link rel="stylesheet" href="paywall.css">
 <link rel="stylesheet" href="studio.css">
 </head>
@@ -381,7 +383,7 @@
       <div class="tb-card">
         <div>
           <div class="kicker">Exercise</div>
-          <div class="tb-title" id="tbInfo" aria-live="polite">C major scale · both hands</div>
+          <div class="tb-title" id="tbInfo" aria-live="polite"></div>
           <div id="tbStars" class="tb-stars"></div>
         </div>
         <button id="tbStart" class="primary"><svg><use href="#i-play"/></svg>Practice</button>
@@ -410,6 +412,7 @@
     <!-- ================= SETTINGS ================= -->
     <section id="screen-settings" class="screen hidden">
       <nav class="settings-jump" id="settingsJump" aria-label="Jump to a settings section">
+        <button data-jump="setLanguage" aria-label="Jump to language and note names">Language</button>
         <button data-jump="setKeyboard" aria-label="Jump to Keyboard">Keyboard</button>
         <button class="hidden" data-jump="setLights" aria-label="Jump to Keyboard lights">Lights</button>
         <button data-jump="setSound" aria-label="Jump to Sound">Sound</button>
@@ -427,6 +430,23 @@
       </div>
       <div class="kl-empty hidden" id="settingsNoMatch" role="status"><h3>No setting called that</h3><p>Try another word, like sound, lights or goal.</p></div>
       <div class="settings-grid">
+        <div class="settings-card" id="setLanguage">
+          <h3 tabindex="-1">Language and notes</h3>
+          <div class="kl-group" id="languageOptions">
+            <label class="setting" data-kw="language langue idioma sprache språk لغة international automatic français العربية deutsch español svenska português english">
+              <span>Language<bdi id="automaticLanguage" hidden></bdi></span><select id="appLanguage" autocomplete="off"></select>
+            </label>
+            <label class="setting" data-kw="note names notnamn tonnamn notennamen solfège solfege solfejo solfeo صولفيج fixed do re mi do ri me دو ري مي abc cde">
+              <span>Note names</span><select id="noteNaming" autocomplete="off" aria-describedby="noteNamingHelp"></select>
+            </label>
+            <p class="cam-help" id="noteNamingHelp"></p>
+            <div class="language-actions hidden" id="languageActions">
+              <p id="languageChangeInfo">Keylight will reopen. You may need to reconnect your keyboard.</p>
+              <button class="mini-btn" id="applyLanguage" type="button" aria-describedby="languageChangeInfo">Apply</button>
+            </div>
+            <p class="cam-help hidden" id="languageStatus" role="status"></p>
+          </div>
+        </div>
         <div class="settings-card" id="setKeyboard">
           <h3 tabindex="-1">Your keyboard</h3>
           <div class="kl-group">
@@ -438,7 +458,7 @@
             <div class="setting-row hidden" id="kbRetryRow"><span role="status" id="kbRetryMessage"></span><button class="mini-btn" type="button" id="kbRetry">Retry</button></div>
             <div class="setting-row hidden" id="kbHelpSupportRow"><span>Keyboard not listed?</span><button class="mini-btn" type="button" data-device-support>Support my device</button></div>
             <div class="setting-row hidden" id="swapRow"><span>Lights on the wrong keyboard?</span><button class="mini-btn" id="swapLights">Swap keyboards</button></div>
-            <div class="setting-row"><span>Keys play</span><span>
+            <div class="setting-row"><span>Keys play</span><span dir="ltr">
               <button class="oct-mini" id="setOctDown" title="Octave down" aria-label="Octave down"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
               <span id="kbRange"></span>
               <button class="oct-mini" id="setOctUp" title="Octave up" aria-label="Octave up"><svg><use href="#i-plus"/></svg></button>
@@ -773,14 +793,14 @@
         </div>
         <div class="lp-set">
           <div class="lp-row" role="group" aria-label="Loop start">
-            <b class="lp-name">Start</b>
+            <b class="lp-name">From</b>
             <button type="button" class="lp-step" id="loopLessA" aria-label="Loop start one beat earlier" title="One beat earlier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
             <span class="lp-val"><output id="loopTimeA">Song start</output><small id="loopBarA"></small></span>
             <button type="button" class="lp-step" id="loopMoreA" aria-label="Loop start one beat later" title="One beat later"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
             <button type="button" class="lp-here" id="loopHereA" title="Start the loop where the song is now">Start here</button>
           </div>
           <div class="lp-row" role="group" aria-label="Loop end">
-            <b class="lp-name">End</b>
+            <b class="lp-name">To</b>
             <button type="button" class="lp-step" id="loopLessB" aria-label="Loop end one beat earlier" title="One beat earlier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
             <span class="lp-val"><output id="loopTimeB">Song end</output><small id="loopBarB"></small></span>
             <button type="button" class="lp-step" id="loopMoreB" aria-label="Loop end one beat later" title="One beat later"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
@@ -821,7 +841,7 @@
               <button data-speed="1">100%</button>
             </div>
           </div>
-          <button id="btnHands" class="pb-btn" type="button" title="Which hand you play" aria-label="Hands, both"><svg aria-hidden="true"><use href="#i-hands"/></svg><span class="pb-text"><span id="lblHands">Both</span><span class="pb-long" id="lblHandsWord"> hands</span></span></button>
+          <button id="btnHands" class="pb-btn" type="button" title="Which hand you play" aria-label="Hands, both"><svg aria-hidden="true"><use href="#i-hands"/></svg><span class="pb-text"><span class="pb-short" id="lblHands">Both</span><span class="pb-long" id="lblHandsWord">Both hands</span></span></button>
           <button id="btnLoopPanel" class="pb-btn loop-open" type="button" title="Loop any part, change the speed" aria-label="Loop and speed" aria-haspopup="dialog" aria-expanded="false" aria-controls="loopPanel" hidden><svg aria-hidden="true"><use href="#i-loop"/></svg><span class="pb-text"><span class="pb-long" id="btnLoopPanelText">Loop and speed</span><span class="pb-short" id="btnLoopPanelShort">Loop</span></span></button>
         </div>
         <p class="coach-feedback" id="coachFeedback" role="status" hidden></p>
@@ -1032,6 +1052,7 @@
   </div>
   <header class="ob-bar">
     <button class="ob-back" id="obBack" type="button" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg><span>Back</span></button>
+    <select id="welcomeLanguage" aria-label="Language" autocomplete="off"></select>
     <ol class="ob-steps" id="obSteps" aria-hidden="true"><li data-for="pick"></li><li data-for="connect"></li><li data-for="level"></li><li data-for="ready"></li></ol>
     <button class="iconbtn ob-close hidden" id="obClose" type="button" title="Close" aria-label="Close setup"><svg><use href="#i-close"/></svg></button>
   </header>
@@ -1085,7 +1106,7 @@
                 <summary id="obInstallSummary">Show install steps</summary>
                 <p>To install it you need Homebrew (brew.sh). Paste these two lines into Terminal, then quit and reopen Keylight:</p>
                 <!-- the README's "Install" commands; each flag stays on one line with its value -->
-                <pre class="ob-code" id="obCode">brew install uv python@3.13
+                <pre class="ob-code" id="obCode" translate="no" dir="ltr">brew install uv python@3.13
 <span>uv tool install</span> <span>--python /opt/homebrew/bin/python3.13</span> <span>--from "git+https://github.com/hyperb1iss/blocksd@v0.6.0"</span> <span>blocksd</span></pre>
                 <button class="mini-btn" id="obCopy">Copy</button>
               </details>
@@ -1160,7 +1181,7 @@
     <form method="dialog"><button class="iconbtn" aria-label="Close connection report" title="Close"><svg><use href="#i-close"/></svg></button></form>
   </div>
   <p>Review what Keylight can see. Check port names and log messages for personal details. Nothing is sent automatically.</p>
-  <pre id="diagnosticsReport" tabindex="0"></pre>
+  <pre id="diagnosticsReport" dir="ltr" lang="en" tabindex="0"></pre>
   <p id="diagnosticsStatus" role="status"></p>
   <div class="support-actions">
     <form method="dialog"><button class="primary">Close report</button></form>
@@ -1185,7 +1206,7 @@
   </ol>
   <div class="ds-body">
     <section data-ds-panel="detect">
-      <p id="dsDetectIntro">Keylight lists the MIDI ports your computer shows, asks each one who it is with the standard identity question, and reads the USB description of your keyboard. Serial numbers and where the cable is plugged in are never read.</p>
+      <p id="dsDetectIntro">Keylight sends a standard identification request to each available MIDI port and reads the USB description of your keyboard. It never reads serial numbers or checks where the cable is plugged in.</p>
       <div class="ds-toolbar"><button class="mini-btn" type="button" id="dsDetectBtn">Look for my keyboard</button><span id="dsDetectState" role="status">Not looked yet</span></div>
       <ul class="ds-ports" id="dsPorts"></ul>
       <p class="ds-muted" id="dsNoPorts" hidden>No MIDI ports found. Check the keyboard is plugged in and switched on, then look again.</p>
@@ -1242,11 +1263,11 @@
       <fieldset class="ds-fieldset"><legend>What works</legend><div class="ds-checks" id="dsWorks"></div></fieldset>
       <fieldset class="ds-fieldset"><legend>What does not work</legend><div class="ds-checks" id="dsNot"></div></fieldset>
       <label class="ds-field"><span>Anything else we should know <em id="dsNoteCount"></em></span><textarea id="dsNote" rows="4" autocomplete="off"></textarea></label>
-      <p class="ds-muted">Your computer's system version and the Keylight version are added for you. We remove obvious paths, serials and names, but please do not write private information in the note.</p>
+      <p class="ds-muted">The report includes your system and Keylight versions. We remove obvious file paths, serial numbers and names. Please leave private details out of your note.</p>
     </section>
     <section data-ds-panel="review" hidden>
       <p>This is the exact report. Nothing else is added when you copy or save it.</p>
-      <pre id="dsPreview" tabindex="0" aria-label="Report text"></pre>
+      <pre id="dsPreview" dir="ltr" tabindex="0" aria-label="Report text"></pre>
       <p class="ds-muted" id="dsSize" role="status"></p>
       <p class="ds-muted" id="dsUsbReviewNote">Unticking a USB device removes its USB line only. The names of your MIDI ports are part of this report, and this is where you check them before anything is shared.</p>
     </section>
@@ -1397,7 +1418,6 @@
 <!-- desktop-support:script:begin -->
 <script type="module" src="support.js"></script>
 <!-- desktop-support:script:end -->
-<script type="module" src="motion.js"></script>
-<script type="module" src="app.js"></script>
+<script type="module" src="start.js"></script>
 </body>
 </html>

@@ -3,7 +3,10 @@
 // (extra words, like "metronome" on the Count-in row). A card whose title matches shows all of its rows. Cards left with no
 // match are hidden, and the folded Advanced group opens while a search matches inside it (and closes again afterwards).
 // Rows another part of the app hid (the .hidden class: no battery, no camera on a phone) are never shown by a search.
-const norm = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim()
+// Accept unaccented searches and Arabic typed without vocalization marks.
+const norm = t => String(t || '').toLowerCase().normalize('NFD')
+  .replace(/[\p{M}\u0640\u2066-\u2069]+/gu, '')
+  .replace(/ß/g, 'ss').replace(/œ/g, 'oe').replace(/\s+/g, ' ').trim()
 
 export function matchUnits(units, query) {
   const q = norm(query)
@@ -50,7 +53,9 @@ export function mountSettingsSearch(root = document) {
           footer.classList.toggle('s-off', !!q && footer.getAttribute('role') !== 'status')
         }
       }
-      const all = !q || title.includes(q)
+      // The Apply row and the notation hint belong to the pair of selectors.
+      const all = !q || title.includes(q) || (card.id === 'setLanguage' &&
+        norm(card.textContent + ' ' + [...card.querySelectorAll('[data-kw]')].map(el => el.dataset.kw).join(' ')).includes(q))
       let any = false
       for (const group of groups.length ? groups : [card]) {
         const units = group === card ? [card] : group.children

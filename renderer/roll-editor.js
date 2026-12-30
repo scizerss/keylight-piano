@@ -1,7 +1,9 @@
+import { parsePitch } from './editor-model.js'
+import { countText, handAbbreviation, tr } from './i18n.js'
 // Piano-roll note editor: a canvas (time across, pitch up) with a key gutter, bar and beat grid,
 // notes coloured by hand, touch and mouse gestures, a floating toolbar and a playhead.
 //
-//   mountRoll({ getSong, saveSong, notice, audio, getTime?, transport?, pushOverlay?, root? }) -> { open, close, isOpen }
+//   mountRoll({ getSong, saveSong, notice, audio, getTime?, transport?, pushOverlay?, root? }) -> { open, cancelOpen, close, isOpen }
 //     The same shape as mountEditor in editor.js: open() reads the song, shows the full-screen editor,
 //     Done builds one checked song and hands it to saveSong(song) (the app stores it and reopens it).
 //   mountRollEditor(host, options) -> controller     the editor alone, for a harness or your own page
@@ -74,7 +76,7 @@ export function mountRollEditor(host, options) {
   }
 
   // ---------- DOM ----------
-  const canvas = H('canvas', { class: 'rl-canvas', tabIndex: 0, role: 'application', 'aria-label': 'Piano roll. Arrow keys move the selected notes, Delete removes them, Space plays.' })
+  const canvas = H('canvas', { class: 'rl-canvas', tabIndex: 0, role: 'application', 'aria-label': tr('Piano roll. Arrow keys move the selected notes, Delete removes them, Space plays.') })
   const ctx = canvas.getContext('2d')
   const status = H('p', { class: 'rl-status', role: 'status', 'aria-live': 'polite' })
   const summary = H('p', { class: 'rl-summary', id: 'rlSummary' })
@@ -92,41 +94,41 @@ export function mountRollEditor(host, options) {
     return b
   }
   const el = {}
-  el.cancel = textBtn('Cancel', () => cancel(), 'Close without saving')
+  el.cancel = textBtn(tr('Cancel'), () => cancel(), tr('Close without saving'))
   // a bundled song is never changed: Done saves an editable copy in the library, and the button says so
   const asCopy = !!(model.draft && model.draft.copy)
-  const doneLabel = asCopy ? 'Save as my copy' : 'Done'
-  el.done = textBtn(doneLabel, () => done(), asCopy ? 'Save as my copy: the original song stays as it is' : 'Save the edited notes')
+  const doneLabel = asCopy ? tr('Save as my copy') : tr('Done')
+  el.done = textBtn(doneLabel, () => done(), asCopy ? tr('Save as my copy: the original song stays as it is') : tr('Save the edited notes'))
   el.done.classList.add('rl-primary')
-  el.undo = btn('Undo', 'undo', () => doUndo())
-  el.redo = btn('Redo', 'redo', () => doRedo())
-  el.play = btn('Play from here', 'play', () => togglePlay())
-  el.title = H('h2', { class: 'rl-title', text: song.title || 'Edit notes' })
+  el.undo = btn(tr('Undo'), 'undo', () => doUndo())
+  el.redo = btn(tr('Redo'), 'redo', () => doRedo())
+  el.play = btn(tr('Play from here'), 'play', () => togglePlay())
+  el.title = H('h2', { class: 'rl-title', text: song.title || tr('Edit notes') })
   const tools = {}
-  const toolSeg = H('div', { class: 'rl-seg', role: 'group', 'aria-label': 'Tool' })
-  for (const [id, label, ic] of [['select', 'Select', 'select'], ['draw', 'Add notes', 'draw'], ['erase', 'Erase', 'erase']]) {
+  const toolSeg = H('div', { class: 'rl-seg', role: 'group', 'aria-label': tr('Tool') })
+  for (const [id, label, ic] of [['select', tr('Select'), 'select'], ['draw', tr('Add notes'), 'draw'], ['erase', tr('Erase'), 'erase']]) {
     const b = btn(label, ic, () => setTool(id))
     b.setAttribute('aria-pressed', 'false'); tools[id] = b; toolSeg.append(b)
   }
-  const handSeg = H('div', { class: 'rl-seg', role: 'group', 'aria-label': 'Hand for new notes and the selection' })
+  const handSeg = H('div', { class: 'rl-seg', role: 'group', 'aria-label': tr('Hand for new notes and the selection') })
   const handBtns = {}
   for (const id of ['left', 'right']) {
-    const b = textBtn(id === 'left' ? 'L' : 'R', () => setHand(id), id === 'left' ? 'Left hand' : 'Right hand')
+    const b = textBtn(handAbbreviation(id), () => setHand(id), id === 'left' ? tr('Left hand') : tr('Right hand'))
     b.classList.add('rl-hand', 'rl-hand-' + id); b.setAttribute('aria-pressed', 'false'); handBtns[id] = b; handSeg.append(b)
   }
-  el.snap = btn('Snap to grid', 'snap', () => { if (blocked()) return; model.snap = !model.snap; syncUi(); say(model.snap ? 'Snap on' : 'Snap off') })
+  el.snap = btn(tr('Snap to grid'), 'snap', () => { if (blocked()) return; model.snap = !model.snap; syncUi(); say(model.snap ? tr('Snap on') : tr('Snap off')) })
   el.snap.setAttribute('aria-pressed', 'true')
-  el.grid = H('select', { class: 'rl-select', 'aria-label': 'Grid size' }, GRID_DIVISIONS.map((d) => H('option', { value: String(d.perBeat), text: d.label })))
+  el.grid = H('select', { class: 'rl-select', 'aria-label': tr('Grid size') }, GRID_DIVISIONS.map((d) => H('option', { value: String(d.perBeat), text: d.label })))
   el.grid.value = String(model.division)
   el.grid.addEventListener('change', () => { if (blocked()) return; model.setDivision(Number(el.grid.value)); invalidate() })
-  el.quant = btn('Quantise to grid', 'quant', () => {
+  el.quant = btn(tr('Quantise to grid'), 'quant', () => {
     if (blocked()) return
-    const r = model.quantise({}); afterEdit(r.moved ? `Quantised ${r.moved} ${r.moved === 1 ? 'note' : 'notes'}` : 'Notes already on the grid')
+    const r = model.quantise({}); afterEdit(r.moved ? tr('Quantised {0}', countText(r.moved, '{0} note', '{0} notes')) : tr('Notes already on the grid'))
   })
-  el.transpose = btn('Transpose', 'up', () => togglePop('transpose'))
-  el.del = btn('Delete selected notes', 'trash', () => deleteSelected())
-  el.more = btn('More actions', 'more', () => togglePop('more'))
-  el.toolbar = H('div', { class: 'rl-toolbar', role: 'toolbar', 'aria-label': 'Note tools' }, [toolSeg, handSeg, el.snap, el.grid, el.quant, el.transpose, el.del, el.more])
+  el.transpose = btn(tr('Transpose'), 'up', () => togglePop('transpose'))
+  el.del = btn(tr('Delete selected notes'), 'trash', () => deleteSelected())
+  el.more = btn(tr('More actions'), 'more', () => togglePop('more'))
+  el.toolbar = H('div', { class: 'rl-toolbar', role: 'toolbar', 'aria-label': tr('Note tools') }, [toolSeg, handSeg, el.snap, el.grid, el.quant, el.transpose, el.del, el.more])
   el.pop = H('div', { class: 'rl-pop', hidden: true })
   const top = H('header', { class: 'rl-top' }, [el.cancel, H('div', { class: 'rl-titlebox' }, [el.title, summary]), el.undo, el.redo, el.play, el.done])
   const body = H('div', { class: 'rl-body' }, [canvas, status])
@@ -155,7 +157,7 @@ export function mountRollEditor(host, options) {
       el.del.disabled = model.selection.size === 0
     }
     el.play.innerHTML = icon(playing() ? 'pause' : 'play')
-    el.play.setAttribute('aria-label', playing() ? 'Pause' : 'Play from here')
+    el.play.setAttribute('aria-label', playing() ? tr('Pause') : tr('Play from here'))
     el.play.title = el.play.getAttribute('aria-label')
     summary.textContent = model.summary()
     host.dataset.tool = state.tool
@@ -224,19 +226,19 @@ export function mountRollEditor(host, options) {
   function togglePlay() { if (playing()) { stopPlay(); invalidate() } else startPlay() }
 
   // ---------- undo, tools, simple commands ----------
-  function doUndo() { if (blocked()) return; if (model.undo()) afterEdit('Undone'); else say('Nothing to undo') }
-  function doRedo() { if (blocked()) return; if (model.redo()) afterEdit('Redone'); else say('Nothing to redo') }
-  function setTool(id) { state.tool = id; closePop(); syncUi(); say({ select: 'Select tool', draw: 'Add notes tool: tap or drag in the roll', erase: 'Erase tool: tap or sweep over notes' }[id]) }
+  function doUndo() { if (blocked()) return; if (model.undo()) afterEdit(tr('Undone')); else say(tr('Nothing to undo')) }
+  function doRedo() { if (blocked()) return; if (model.redo()) afterEdit(tr('Redone')); else say(tr('Nothing to redo')) }
+  function setTool(id) { state.tool = id; closePop(); syncUi(); say({ select: tr('Select tool'), draw: tr('Add notes tool: tap or drag in the roll'), erase: tr('Erase tool: tap or sweep over notes') }[id]) }
   function setHand(id) {
     if (blocked()) return
     state.hand = id
-    if (model.selection.size) { const n = model.setHand(null, id); if (n) afterEdit(`${n} ${n === 1 ? 'note' : 'notes'} now ${id} hand`) }
+    if (model.selection.size) { const n = model.setHand(null, id); if (n) afterEdit(tr('{0} now {1}', countText(n, '{0} note', '{0} notes'), id === 'left' ? tr('left hand') : tr('right hand'))) }
     syncUi(); invalidate()
   }
   function deleteSelected() {
     if (blocked()) return
     const n = model.deleteNotes()
-    if (n) afterEdit(`${n} ${n === 1 ? 'note' : 'notes'} deleted. Undo brings them back.`)
+    if (n) afterEdit(tr('{0} deleted. Undo brings them back.', countText(n, '{0} note', '{0} notes')))
   }
   function nudge(dt, dp) {
     if (blocked() || !model.selection.size) return
@@ -254,55 +256,48 @@ export function mountRollEditor(host, options) {
     const row = (...kids) => H('div', { class: 'rl-pop-row' }, kids)
     const act = (label, fn, aria) => textBtn(label, () => { if (!blocked()) fn() }, aria)
     if (name === 'transpose') {
-      const scope = model.selection.size ? 'selected notes' : 'the whole song'
-      el.pop.append(H('p', { class: 'rl-pop-title', text: `Transpose ${scope}` }),
+      const scope = model.selection.size ? tr('selected notes') : tr('the whole song')
+      el.pop.append(H('p', { class: 'rl-pop-title', text: tr('Transpose {0}', scope) }),
         row(...[[-12, '-8va'], [-1, '-1'], [1, '+1'], [12, '+8va']].map(([n, l]) => act(l, () => {
           const r = model.transpose(n)
-          afterEdit(r.error || `Moved ${r.moved} ${r.moved === 1 ? 'note' : 'notes'} ${n > 0 ? 'up' : 'down'}`)
-        }, `${n > 0 ? 'Up' : 'Down'} ${Math.abs(n) === 12 ? 'an octave' : Math.abs(n) + ' semitone'}`))))
+          afterEdit(r.error || tr('Moved {0} {1}', countText(r.moved, '{0} note', '{0} notes'), n > 0 ? tr('up') : tr('down')))
+        }, `${n > 0 ? tr('Up') : tr('Down')} ${Math.abs(n) === 12 ? tr('an octave') : tr('{0} semitone', Math.abs(n))}`))))
     } else {
-      const bpm = H('input', { type: 'number', class: 'rl-input', min: 20, max: 400, step: 'any', value: String(Math.round(model.tempo * 100) / 100), 'aria-label': 'Beats per minute', inputMode: 'decimal' })
-      const split = H('input', { type: 'text', class: 'rl-input', value: 'C4', 'aria-label': 'Split pitch, like C4', size: 4 })
+      const bpm = H('input', { type: 'number', class: 'rl-input', min: 20, max: 400, step: 'any', value: String(Math.round(model.tempo * 100) / 100), 'aria-label': tr('Beats per minute'), inputMode: 'decimal' })
+      const split = H('input', { type: 'text', class: 'rl-input', value: pitchLabel(60), 'aria-label': tr('Split pitch, like {C}4'), size: 4 })
       el.pop.append(
-        H('p', { class: 'rl-pop-title', text: 'Selection' }),
-        row(act('Select all', () => { model.selectAll(); afterEdit(); closePop() }), act('Duplicate', () => { const k = model.duplicate(); afterEdit(k.length ? `Duplicated ${k.length} notes` : 'Select notes to duplicate'); closePop() }),
-          act(state.marquee ? 'Box select: on' : 'Box select', () => { state.marquee = !state.marquee; closePop(); say(state.marquee ? 'Drag on empty space to select a box' : 'Drag on empty space to scroll') }, 'Box select with a finger')),
-        row(act('Swap hands', () => { const n = model.swapHands(); afterEdit(`Swapped hands on ${n} notes`); closePop() }),
-          act('Velocity -', () => adjustVelocity(-12), 'Softer'), act('Velocity +', () => adjustVelocity(12), 'Louder')),
-        H('p', { class: 'rl-pop-title', text: 'Clean up' }),
-        row(act('Melody only', () => { const r = model.simplify('melody'); afterEdit(r.removed ? `Removed ${r.removed} notes` : 'Nothing to remove'); closePop() }),
-          act('Reduce chords', () => { const r = model.simplify('reduce'); afterEdit(r.removed ? `Removed ${r.removed} notes` : 'Nothing to remove'); closePop() }),
-          act('Trim silence', () => { const r = model.trimSilence({ lead: 0, maxGap: 4, confirmDetach }); if (r.cancelled) { say('Nothing changed'); return }
-           afterEdit(r.trimmed ? `Removed ${r.trimmed.toFixed(1)} s of silence` : 'No silence to trim'); closePop() })),
-        row(H('label', { class: 'rl-lab', text: 'Hands split at' }, [split]), act('Split', () => {
-          const p = parseNote(split.value)
-          if (p == null) { say('Type a note like C4'); return }
-          afterEdit(`Hands split at ${pitchLabel(p)}: ${model.splitHandsAt(p)} notes changed`); closePop()
+        H('p', { class: 'rl-pop-title', text: tr('Selection') }),
+        row(act(tr('Select all'), () => { model.selectAll(); afterEdit(); closePop() }), act(tr('Duplicate'), () => { const k = model.duplicate(); afterEdit(k.length ? countText(k.length, 'Duplicated {0} note', 'Duplicated {0} notes') : tr('Select notes to duplicate')); closePop() }),
+          act(state.marquee ? tr('Box select: on') : tr('Box select'), () => { state.marquee = !state.marquee; closePop(); say(state.marquee ? tr('Drag on empty space to select a box') : tr('Drag on empty space to scroll')) }, tr('Box select with a finger'))),
+        row(act(tr('Swap hands'), () => { const n = model.swapHands(); afterEdit(countText(n, 'Swapped hands on {0} note', 'Swapped hands on {0} notes')); closePop() }),
+          act(tr('Velocity -'), () => adjustVelocity(-12), tr('Softer')), act(tr('Velocity +'), () => adjustVelocity(12), tr('Louder'))),
+        H('p', { class: 'rl-pop-title', text: tr('Clean up') }),
+        row(act(tr('Melody only'), () => { const r = model.simplify('melody'); afterEdit(r.removed ? countText(r.removed, 'Removed {0} note', 'Removed {0} notes') : tr('Nothing to remove')); closePop() }),
+          act(tr('Reduce chords'), () => { const r = model.simplify('reduce'); afterEdit(r.removed ? countText(r.removed, 'Removed {0} note', 'Removed {0} notes') : tr('Nothing to remove')); closePop() }),
+          act(tr('Trim silence'), () => { const r = model.trimSilence({ lead: 0, maxGap: 4, confirmDetach }); if (r.cancelled) { say(tr('Nothing changed')); return }
+           afterEdit(r.trimmed ? tr('Removed {0} s of silence', r.trimmed.toFixed(1)) : tr('No silence to trim')); closePop() })),
+        row(H('label', { class: 'rl-lab', text: tr('Hands split at') }, [split]), act(tr('Split'), () => {
+          const p = parsePitch(split.value)
+          if (p == null) { say(tr('Type a note like {C}4')); return }
+          afterEdit(tr('Hands split at {0}: {1} notes changed', pitchLabel(p), model.splitHandsAt(p))); closePop()
         })),
-        H('p', { class: 'rl-pop-title', text: 'Tempo and grid' }),
-        row(H('label', { class: 'rl-lab', text: 'BPM' }, [bpm]),
-          act('Change speed', () => { const r = model.changeTempo(bpm.value, { confirmDetach }); if (r.cancelled) { say('Nothing changed'); return }; afterEdit(r.error || `Tempo ${model.tempo} BPM, notes stretched`); if (!r.error) closePop() }, 'Change the tempo and stretch the notes'),
-          act('Fit grid', () => { const r = model.setGridTempo(bpm.value); afterEdit(r.error || `Grid now ${model.tempo} BPM, notes unchanged`); if (!r.error) closePop() }, 'Change only the grid tempo')),
-        row(act('Grid earlier', () => { model.nudgeGridOffset(-0.01); afterEdit(); say(`Grid offset ${model.gridOffset.toFixed(3)} s`) }), act('Grid later', () => { model.nudgeGridOffset(0.01); afterEdit(); say(`Grid offset ${model.gridOffset.toFixed(3)} s`) }),
-          act('Grid to cursor', () => { model.setGridOffset(state.cursor); afterEdit(); say('Grid starts at the cursor') }, 'Put a grid line at the cursor')),
-        row(act('Fit view', () => { vp.fit(model.notes); invalidate(); closePop() }),
-          ...(openDetails ? [act('Fingers and tempo', () => { closePop(); done(openDetails) }, 'Save, then edit fingers, exact times and the tempo in a list')] : [])))
+        H('p', { class: 'rl-pop-title', text: tr('Tempo and grid') }),
+        row(H('label', { class: 'rl-lab', text: tr('BPM') }, [bpm]),
+          act(tr('Change speed'), () => { const r = model.changeTempo(bpm.value, { confirmDetach }); if (r.cancelled) { say(tr('Nothing changed')); return }; afterEdit(r.error || tr('Tempo {0} BPM, notes stretched', model.tempo)); if (!r.error) closePop() }, tr('Change the tempo and stretch the notes')),
+          act(tr('Fit grid'), () => { const r = model.setGridTempo(bpm.value); afterEdit(r.error || tr('Grid now {0} BPM, notes unchanged', model.tempo)); if (!r.error) closePop() }, tr('Change only the grid tempo'))),
+        row(act(tr('Grid earlier'), () => { model.nudgeGridOffset(-0.01); afterEdit(); say(tr('Grid offset {0} s', model.gridOffset.toFixed(3))) }), act(tr('Grid later'), () => { model.nudgeGridOffset(0.01); afterEdit(); say(tr('Grid offset {0} s', model.gridOffset.toFixed(3))) }),
+          act(tr('Grid to cursor'), () => { model.setGridOffset(state.cursor); afterEdit(); say(tr('Grid starts at the cursor')) }, tr('Put a grid line at the cursor'))),
+        row(act(tr('Fit view'), () => { vp.fit(model.notes); invalidate(); closePop() }),
+          ...(openDetails ? [act(tr('Fingers and tempo'), () => { closePop(); done(openDetails) }, tr('Save, then edit fingers, exact times and the tempo in a list'))] : [])))
     }
     el.pop.hidden = false
     const first = el.pop.querySelector('button, input'); if (first && first.focus) first.focus({ preventScroll: true })
   }
   function adjustVelocity(d) {
     const sel = model.selected()
-    if (!sel.length) { say('Select notes first'); return }
+    if (!sel.length) { say(tr('Select notes first')); return }
     const avg = Math.round(sel.reduce((s, n) => s + n.vel, 0) / sel.length)
-    model.setVelocity(null, avg + d); afterEdit(`Velocity ${Math.max(1, Math.min(127, avg + d))}`)
-  }
-  function parseNote(text) {
-    const m = /^([A-Ga-g])([#b]?)(-?\d)$/.exec(String(text).trim())
-    if (!m) { const n = Number(text); return Number.isInteger(n) && n >= 0 && n <= 127 ? n : null }
-    const steps = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
-    const p = (Number(m[3]) + 1) * 12 + steps[m[1].toUpperCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0)
-    return p >= 0 && p <= 127 ? p : null
+    model.setVelocity(null, avg + d); afterEdit(tr('Velocity {0}', Math.max(1, Math.min(127, avg + d))))
   }
 
   // ---------- drawing ----------
@@ -592,10 +587,10 @@ export function mountRollEditor(host, options) {
     if (g.kind === 'move') {
       model.endGesture()
       if (!g.moved && g.wasSelected) { if (g.additive) model.toggle(g.key); else if (model.selection.size > 1) model.select([g.key]) }
-      afterEdit(g.moved ? `Moved. ${model.summary()}` : undefined)
-    } else if (g.kind === 'resize') { model.endGesture(); afterEdit(g.moved ? 'Length changed' : undefined) }
-    else if (g.kind === 'draw') { model.endGesture(); afterEdit(`Note added: ${pitchLabel(model.byKey(g.key)?.pitch ?? 0)}`) }
-    else if (g.kind === 'erase') { if (g.began) { model.endGesture(); say(`${g.erased} ${g.erased === 1 ? 'note' : 'notes'} erased. Undo brings them back.`) } afterEdit() }
+      afterEdit(g.moved ? tr('Moved. {0}', model.summary()) : undefined)
+    } else if (g.kind === 'resize') { model.endGesture(); afterEdit(g.moved ? tr('Length changed') : undefined) }
+    else if (g.kind === 'draw') { model.endGesture(); afterEdit(tr('Note added: {0}', pitchLabel(model.byKey(g.key)?.pitch ?? 0))) }
+    else if (g.kind === 'erase') { if (g.began) { model.endGesture(); say(tr('{0} erased. Undo brings them back.', countText(g.erased, '{0} note', '{0} notes'))) } afterEdit() }
     else if (g.kind === 'marquee') {
       if (g.moved) {
         const keys = notesInRect(vp, model.notes, g.x0, g.y0, g.x, g.y, state.maxDur).map((n) => n.key)
@@ -638,7 +633,7 @@ export function mountRollEditor(host, options) {
     if (mod && k === 'z') { if (e.shiftKey) doRedo(); else doUndo() }
     else if (mod && k === 'y') doRedo()
     else if (mod && k === 'a') { model.selectAll(); afterEdit(model.summary()) }
-    else if (mod && k === 'd') { const ks = model.duplicate(); afterEdit(ks.length ? `Duplicated ${ks.length} notes` : 'Select notes to duplicate') }
+    else if (mod && k === 'd') { const ks = model.duplicate(); afterEdit(ks.length ? countText(ks.length, 'Duplicated {0} note', 'Duplicated {0} notes') : tr('Select notes to duplicate')) }
     else if (mod && k === 's') done()
     else if (key === 'Delete' || key === 'Backspace') deleteSelected()
     else if (key === 'ArrowLeft') nudge(-step, 0)
@@ -668,7 +663,7 @@ export function mountRollEditor(host, options) {
     if (vp.timeToX(n.start) < KEYS_W || vp.timeToX(n.start) > vp.width - 40) vp.t0 = Math.max(-0.5, n.start - 0.5)
     vp.pTop = Math.max(vp.pTop, n.pitch + 2); if (n.pitch < vp.pBottom) vp.pTop = n.pitch + vp.rollH / vp.pxPerSemi - 2
     vp.clampScroll()
-    afterEdit(`Note ${i + 1} of ${notes.length}: ${pitchLabel(n.pitch)} at ${n.start.toFixed(2)} s`)
+    afterEdit(tr('Note {0} of {1}: {2} at {3} s', i + 1, notes.length, pitchLabel(n.pitch), n.start.toFixed(2)))
   }
 
   // ---------- finish ----------
@@ -681,11 +676,11 @@ export function mountRollEditor(host, options) {
     const { song: out, error } = model.build()
     if (error) { say(error, true); notice(error); return }
     setBusy(true)
-    say('Saving', true)
-    try { await saveSong(out); destroy(); notice(out.id === undefined ? 'Saved as your own copy' : 'Notes saved'); if (after) after() }
+    say(tr('Saving'), true)
+    try { await saveSong(out); destroy(); notice(out.id === undefined ? tr('Saved as your own copy') : tr('Notes saved')); if (after) after() }
     catch (err) {
       setBusy(false)                                   // the editor stays open with everything as it was, and the error stays on screen
-      const message = 'Could not save: ' + (err && err.message ? err.message : String(err))
+      const message = tr('Could not save: {0}', err && err.message ? err.message : String(err))
       say(message, true); notice(message)
     }
   }
@@ -708,7 +703,7 @@ export function mountRollEditor(host, options) {
       cancelGesture(); closePop(); stopPlay(false); silence()
       for (const c of host.querySelectorAll('button, select, input')) { c.dataset.rlWasDisabled = c.disabled ? '1' : ''; c.disabled = true }
       host.classList.add('rl-busy'); host.setAttribute('aria-busy', 'true')
-      el.done.textContent = 'Saving'
+      el.done.textContent = tr('Saving')
     } else {
       state.saving = false
       for (const c of host.querySelectorAll('button, select, input')) { c.disabled = c.dataset.rlWasDisabled === '1'; delete c.dataset.rlWasDisabled }
@@ -721,7 +716,7 @@ export function mountRollEditor(host, options) {
   function cancel() {
     if (state.destroyed) return true
     if (state.saving) return false
-    if (model.dirty && !confirmDiscard('Discard your changes to these notes?')) return false
+    if (model.dirty && !confirmDiscard(tr('Discard your changes to these notes?'))) return false
     destroy()
     return true
   }
@@ -752,7 +747,7 @@ export function mountRollEditor(host, options) {
   vp.setMaxTime(model.end())
   vp.fit(model.notes)
   syncUi()
-  say(`${model.notes.length} notes. Tap a note to select it, drag to move, drag its right edge to resize.`)
+  say(tr('{0}. Tap a note to select it, drag to move, drag its right edge to resize.', countText(model.notes.length, '{0} note', '{0} notes')))
   invalidate()
   return {
     model, viewport: vp, destroy, redraw: invalidate, setTool, play: startPlay, stop: stopPlay, done, cancel,
@@ -762,13 +757,27 @@ export function mountRollEditor(host, options) {
 
 // mountRoll: the full-screen overlay version, opened for the song in the player.
 export function mountRoll({ getSong, saveSong, notice = () => {}, openDetails = null, audio = null, getTime = null, transport = null, pushOverlay = null, root = document.body, onOpen = () => {}, onClose = () => {} }) {
-  let overlay = null, controller = null, popToken = null
-  function close() { if (controller) controller.destroy() }
+  let overlay = null, controller = null, popToken = null, opening = null
+  // Back can leave the player while storage is still reading the song. Invalidate
+  // that read without closing a mounted editor, which may have unsaved changes.
+  function cancelOpen() { opening?.abort(); opening = null }
+  function close() { cancelOpen(); if (controller) controller.destroy() }
   async function open() {
-    if (controller) return
-    const song = await getSong()
-    if (!song || !Array.isArray(song.notes) || !song.notes.length) { notice('Open a song to edit its notes'); return }
-    overlay = H('div', { class: 'rl-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Edit notes' })
+    if (controller || opening) return
+    const request = new AbortController()
+    opening = request
+    let song
+    try {
+      song = await getSong(request.signal)
+    } catch (error) {
+      if (request.signal.aborted) return
+      throw error
+    } finally {
+      if (opening === request) opening = null
+    }
+    if (request.signal.aborted) return
+    if (!song || !Array.isArray(song.notes) || !song.notes.length) { notice(tr('Open a song to edit its notes')); return }
+    overlay = H('div', { class: 'rl-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': tr('Edit notes') })
     root.append(overlay)
     onOpen()
     controller = mountRollEditor(overlay, {
@@ -784,5 +793,5 @@ export function mountRoll({ getSong, saveSong, notice = () => {}, openDetails = 
     register()
     const canvas = overlay.querySelector('canvas'); if (canvas) canvas.focus({ preventScroll: true })
   }
-  return { open, close, isOpen: () => !!controller, get controller() { return controller }, get overlay() { return overlay } }
+  return { open, cancelOpen, close, isOpen: () => !!controller, get controller() { return controller }, get overlay() { return overlay } }
 }

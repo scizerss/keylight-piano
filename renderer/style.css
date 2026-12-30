@@ -494,7 +494,7 @@ body[data-screen="play"] #nav { display: none; }
 .game-card:hover .g-art { transform: translateY(-4px); box-shadow: var(--lift); }
 .game-card:active .g-art { transform: scale(.98); }
 .game-card .g-art .g-name {
-  position: absolute; left: 16px; bottom: 14px; z-index: 1; font-weight: 700; font-size: 22px; letter-spacing: .02em; color: var(--white);
+  position: absolute; inset-inline: 16px; bottom: 14px; z-index: 1; overflow-wrap: anywhere; text-align: start; font-weight: 700; font-size: 22px; letter-spacing: .02em; color: var(--white);
   text-shadow: 0 2px 14px rgba(6, 4, 28, 0.45);
 }
 .game-card .g-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 13px; }
@@ -751,9 +751,19 @@ body.freeplay .rec-pill { top: 14px; }
 .popover.above { transform-origin: var(--nub, 50%) 100%; }
 .popover.above::before { top: auto; bottom: -6px; transform: rotate(225deg); }
 @keyframes popIn { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+/* A translated view description can wrap. Keep the last option and the
+   focused selection visible above the home indicator and player notices. */
+#viewMenu { z-index: 81; max-width: calc(100% - 24px - var(--sal, 0px) - var(--sar, 0px)); }
+@media (max-height: 480px) {
+  #viewMenu {
+    max-height: calc(100% - 24px - var(--sat, 0px) - var(--sab, 0px));
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  #viewMenu .vm-item { padding-block: 4px; }
+}
 .vm-item {
-  position: relative; display: grid; grid-template-columns: 40px 1fr 18px; align-items: center; gap: 12px;
-  width: 100%; padding: 9px 10px; border-radius: var(--radius-sm); text-align: left; color: var(--white);
+  position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) 18px; align-items: center; gap: 12px;
+  width: 100%; padding: 9px 10px; border-radius: var(--radius-sm); text-align: start; color: var(--white); overflow-wrap: anywhere;
   transition: background-color var(--dur);
 }
 .vm-item:hover { background: rgba(255, 255, 255, 0.07); }

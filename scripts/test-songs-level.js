@@ -51,7 +51,7 @@ async function main() {
   // ---- the real app code: order, old links, toggles ----
   const run = (saved) => {
     const disk = new Map(Object.entries(saved))
-    const ctx = vm.createContext({ store: { get: (k, d) => (disk.has(k) ? disk.get(k) : d), set: (k, v) => disk.set(k, v) }, LEVELS, recent: () => [], $: () => ({ value: '' }), searchTerm: '', renderLibrary() {}, ...D })
+    const ctx = vm.createContext({ ...require('./renderer-copy.cjs'), store: { get: (k, d) => (disk.has(k) ? disk.get(k) : d), set: (k, v) => disk.set(k, v) }, LEVELS, recent: () => [], $: () => ({ value: '' }), searchTerm: '', renderLibrary() {}, ...D })
     ctx.canceled = 0
     ctx.songRequests = { cancel() { ctx.canceled++ } }
     vm.runInContext(cut("let searchChip = 'songs'", '// Every cover is generated') + cut('function sortSongs(', '// Level and composer filters') +
@@ -81,7 +81,8 @@ async function main() {
 
   // ---- the page ----
   for (const t of ['mine', 'fits', 'originals', 'fav', 'imported']) assert.match(html, new RegExp(`data-toggle="${t}"[^>]*aria-pressed="false"`))
-  assert.match(app, /'No song here matches', searchTerm \?/); assert.match(app, /'Turn off a filter to see more\.'/)
+  assert.equal((app.match(/tr\('No song here matches'\), searchTerm \?/g) || []).length, 2)
+  assert.equal((app.match(/tr\('Turn off a filter to see more\.'\)/g) || []).length, 2)
   assert.match(cut('function libTile(', '// Sort:'), /<div class="tile-name">\$\{escapeHtml\(item\.title\)\}<\/div>\$\{songLockBadge\(item\)\}/, 'locked songs keep their lock, outside the title that is cut to fit')
   assert.ok(!/No songs match these filters/.test(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8')), 'the same words on every platform')
   console.log('test-songs-level: ok')

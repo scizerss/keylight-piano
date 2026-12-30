@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Bluetooth keyboards on iOS. The host (ios/Keylight/BleMidiCentral.swift) scans for Bluetooth MIDI keyboards, connects them,
 // uses a single MIDI owner for each keyboard and reconnects known ones (launch, foreground, keyboard switched off and on). A connected
 // keyboard reaches the page as an ordinary MIDI port (hot-plug event), so nothing here touches MIDI data.
@@ -35,7 +36,7 @@ export function bleAvailable() {
 // Host events, checked before they reach listeners: a page-side bug must not see half-formed devices.
 function cleanDevice(d) {
   if (!d || typeof d.id !== 'string' || !DEVICE_ID.test(d.id) || !STATES.has(d.state)) return null
-  return { id: d.id, name: typeof d.name === 'string' && d.name ? d.name : 'Bluetooth keyboard',
+  return { id: d.id, name: typeof d.name === 'string' && d.name ? d.name : tr('Bluetooth keyboard'),
     rssi: Number.isFinite(d.rssi) ? d.rssi : null, state: d.state, known: d.known === true }
 }
 const cleanDevices = (list) => (Array.isArray(list) ? list.map(cleanDevice).filter(Boolean) : [])
@@ -108,7 +109,7 @@ export async function openConnect(_host, notify = () => {}, win = globalThis.win
     if (!win.dispatchEvent(event)) handled = true
     if (!handled) await new Promise((resolve) => setTimeout(resolve, 300))
   }
-  if (!handled) notify('Open Settings and choose Connect a Bluetooth keyboard to scan again.')
+  if (!handled) notify(tr('Open Settings and choose Connect a Bluetooth keyboard to scan again.'))
   return handled
 }
 
@@ -117,9 +118,9 @@ export function mountPairing({ host, notify = () => {}, doc = document } = {}) {
   const anchor = doc.getElementById('kbHelp')
   if (!anchor || doc.getElementById('blePairRow')) return null
   const pair = () => openConnect(host, notify, doc.defaultView)
-  const button = (id) => el(doc, 'button', { type: 'button', class: 'mini-btn', id, onclick: pair }, 'Connect a Bluetooth keyboard')
-  const row = el(doc, 'div', { class: 'setting-row', id: 'blePairRow' }, el(doc, 'span', {}, 'Bluetooth keyboard'), button('blePairOpen'))
-  const hint = el(doc, 'div', { class: 'setting-row hidden', id: 'blePairHint' }, el(doc, 'span', {}, 'Using a Bluetooth keyboard?'), button('blePairHintOpen'))
+  const button = (id) => el(doc, 'button', { type: 'button', class: 'mini-btn', id, onclick: pair }, tr('Connect a Bluetooth keyboard'))
+  const row = el(doc, 'div', { class: 'setting-row', id: 'blePairRow' }, el(doc, 'span', {}, tr('Bluetooth keyboard')), button('blePairOpen'))
+  const hint = el(doc, 'div', { class: 'setting-row hidden', id: 'blePairHint' }, el(doc, 'span', {}, tr('Using a Bluetooth keyboard?')), button('blePairHintOpen'))
   anchor.insertAdjacentElement('beforebegin', row)
   anchor.insertAdjacentElement('afterend', hint)
   const sync = () => hint.classList.toggle('hidden', anchor.classList.contains('hidden'))

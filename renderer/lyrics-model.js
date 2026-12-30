@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Lyrics as data: no DOM, no app state. Used by the parsers' song model, the "paste lyrics and tap along" editor and the
 // on-screen view (lyrics-view.js).
 //
@@ -190,9 +191,9 @@ export class LyricsTapper {
   static fromText(text, { keepSpacing = false } = {}) {
     const lines = String(text == null ? '' : text).split(/\r\n|\r|\n/)
       .map(s => keepSpacing ? s : s.replace(/\s+/g, ' ').trim()).filter(Boolean)
-    if (!lines.some(line => line.trim())) throw new Error('Paste some lyrics first')
-    if (lines.length > 2000) throw new Error('Lyrics can have up to 2000 lines')
-    if (lines.some(line => line.length > MAX_SYNCED_TEXT)) throw new Error('Each line can have up to ' + MAX_SYNCED_TEXT + ' characters')
+    if (!lines.some(line => line.trim())) throw new Error(tr('Paste some lyrics first'))
+    if (lines.length > 2000) throw new Error(tr('Lyrics can have up to 2000 lines'))
+    if (lines.some(line => line.length > MAX_SYNCED_TEXT)) throw new Error(tr('Each line can have up to ') + MAX_SYNCED_TEXT + ' characters')
     return new LyricsTapper(lines)
   }
 

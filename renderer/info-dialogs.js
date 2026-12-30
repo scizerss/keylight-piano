@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // The keyboard-shortcuts and About dialogs. Both are styled <dialog>s in index.html: showModal() makes the
 // app behind them inert, focus lands on the Close button and goes back to where it was when they close.
 // The licence files are local app resources. Opening the sheet does not contact a server.
@@ -44,9 +45,9 @@ export function mountInfoDialogs(o) {
   const shortcuts = $('shortcutsDialog'), about = $('aboutDialog')
   if (!shortcuts || !about) return { openShortcuts() {}, openAbout() {} }
   $('aboutVersion').textContent = /^\d/.test(o.version) ? 'v' + o.version : o.version
-  const credits = o.licencesBundled ? 'See Licences and acknowledgements for credits.'
-    : 'See LICENSES/original-songs.md and LICENSES/mutopia-songs.md for credits.'
-  $('aboutMusic').textContent = `The ${o.songCount} pieces include Keylight Originals, arrangements of public-domain music and ${o.mutopiaCount} pieces from the Mutopia Project. Each Mutopia piece shows its licence under the title while you play. ${credits}`
+  const credits = o.licencesBundled ? tr('See Licences and acknowledgements for credits.')
+    : tr('See LICENSES/original-songs.md and LICENSES/mutopia-songs.md for credits.')
+  $('aboutMusic').textContent = tr('The {0} pieces include Keylight Originals, arrangements of public-domain music and {1} pieces from the Mutopia Project. Each Mutopia piece shows its licence under the title while you play. {2}', o.songCount, o.mutopiaCount, credits)
   const licences = $('aboutLicences'), notices = $('noticesDialog')
   // Each swap closes one modal before opening another. The close event can
   // arrive after the next sheet has opened, or after a quick round trip.
@@ -100,7 +101,7 @@ export function mountInfoDialogs(o) {
       const opened = await o.openPrivacy()
       if (!opened && current === request && about.open) {
         error.hidden = false
-        error.textContent = 'Could not open the privacy policy. Visit keylightpiano.app/privacy in your browser.'
+        error.textContent = tr('Could not open the privacy policy. Visit keylightpiano.app/privacy in your browser.')
       }
     }
   }
@@ -108,20 +109,20 @@ export function mountInfoDialogs(o) {
   // LICENSES/), one level above the page. Where they are not bundled (the desktop app has them in its folder, not on the page) the row stays hidden.
   if (o.licencesBundled && licences && notices) {
     const FILES = [
-      ['Third-party notices', '../THIRD_PARTY_NOTICES.md'],
-      ['Salamander Grand Piano recordings (CC BY 3.0)', '../LICENSES/piano-samples-CC-BY-3.0.txt'],
-      ['Piano recordings: credits', '../LICENSES/piano-samples.md'],
-      ['Keylight Originals', '../LICENSES/original-songs.md'],
-      ['Music from the Mutopia Project', '../LICENSES/mutopia-songs.md'],
-      ['Keyboard light protocol', '../LICENSES/PartykeysProtocol-MIT.txt'],
-      ['Keyboard rendering', '../LICENSES/blocksd-ISC.txt'],
-      ['Keyboard light commands', '../LICENSES/ROLI-Blocks-ISC.txt'],
-      ['Keyboard connection', '../LICENSES/ROLILearn4All-MIT.txt'],
-      ['Outfit font', 'fonts/OFL.txt'],
-      ['Basic Pitch and Apache licence', 'models/basic-pitch/LICENSE'],
-      ['Piano transcription code', '../LICENSES/Music2MIDI-MIT.txt'],
-      ['Sheet music', 'vendor/opensheetmusicdisplay.LICENSES.txt'],
-      ['Bundled libraries', 'vendor/LICENSES.txt']
+      [tr('Third-party notices'), '../THIRD_PARTY_NOTICES.md'],
+      [tr('Salamander Grand Piano recordings (CC BY 3.0)'), '../LICENSES/piano-samples-CC-BY-3.0.txt'],
+      [tr('Piano recordings: credits'), '../LICENSES/piano-samples.md'],
+      [tr('Keylight Originals'), '../LICENSES/original-songs.md'],
+      [tr('Music from the Mutopia Project'), '../LICENSES/mutopia-songs.md'],
+      [tr('Keyboard light protocol'), '../LICENSES/PartykeysProtocol-MIT.txt'],
+      [tr('Keyboard rendering'), '../LICENSES/blocksd-ISC.txt'],
+      [tr('Keyboard light commands'), '../LICENSES/ROLI-Blocks-ISC.txt'],
+      [tr('Keyboard connection'), '../LICENSES/ROLILearn4All-MIT.txt'],
+      [tr('Outfit font'), 'fonts/OFL.txt'],
+      [tr('Basic Pitch and Apache licence'), 'models/basic-pitch/LICENSE'],
+      [tr('Piano transcription code'), '../LICENSES/Music2MIDI-MIT.txt'],
+      [tr('Sheet music'), 'vendor/opensheetmusicdisplay.LICENSES.txt'],
+      [tr('Bundled libraries'), 'vendor/LICENSES.txt']
     ]
     const read = licenceReader()
     const body = $('noticesBody')
@@ -135,7 +136,7 @@ export function mountInfoDialogs(o) {
       if (complete) return
       const status = document.createElement('p')
       status.setAttribute('role', 'status')
-      status.textContent = 'Loading licence texts…'
+      status.textContent = tr('Loading licence texts…')
       body.replaceChildren(status)
       const texts = await Promise.all(FILES.map(([, path]) => read(path)))
       if (visit !== token || !notices.open || active !== notices) return
@@ -143,7 +144,7 @@ export function mountInfoDialogs(o) {
       if (complete) status.remove()
       else {
         const missing = FILES.filter((_, i) => !texts[i]).map(([title]) => title)
-        status.textContent = 'Close and reopen Licences to retry. Could not load ' + missing.join(', ') + '.'
+        status.textContent = tr('Close and reopen Licences to retry. Could not load {0}.', missing.join(', '))
       }
       texts.forEach((text, i) => {
         if (!text) return

@@ -1,3 +1,4 @@
+import { hostNotice, tr } from './i18n.js'
 // Bluetooth keyboard on Android: the controller (pure: node tests drive it with a fake host) and the
 // dialog. The native side does the scanning and connecting (BleMidi.java); once connected the keyboard
 // is just another MIDI port, so nothing else in the app knows it is wireless. Copy says "your keyboard".
@@ -6,12 +7,12 @@ const ADDRESS = /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/
 export const validAddress = (a) => typeof a === 'string' && ADDRESS.test(a)
 const MAX_AUTO = 3
 
-export const signal = (rssi) => (typeof rssi !== 'number' ? { label: 'Paired', bars: 0 } : rssi >= -60 ? { label: 'Strong signal', bars: 3 } : rssi >= -75 ? { label: 'Good signal', bars: 2 } : { label: 'Weak signal', bars: 1 })
+export const signal = (rssi) => (typeof rssi !== 'number' ? { label: tr('Paired'), bars: 0 } : rssi >= -60 ? { label: tr('Strong signal'), bars: 3 } : rssi >= -75 ? { label: tr('Good signal'), bars: 2 } : { label: tr('Weak signal'), bars: 1 })
 
 export function readLast(storage) {
   try {
     const v = JSON.parse(storage.getItem(LAST_KEY) || 'null')
-    return v && validAddress(v.address) ? { address: v.address, name: String(v.name || 'your keyboard').slice(0, 60) } : null
+    return v && validAddress(v.address) ? { address: v.address, name: String(v.name || tr('your keyboard')).slice(0, 60) } : null
   } catch { return null }
 }
 
@@ -41,21 +42,21 @@ export function createBle({ host, storage, setTimer = setTimeout, clearTimer = c
       case 'bleState': applyState(event); break
       case 'bleDevice':
         if (validAddress(event.address)) {
-          devices.set(event.address, { address: event.address, name: String(event.name || 'Bluetooth keyboard').slice(0, 60), rssi: typeof event.rssi === 'number' ? event.rssi : null, bonded: !!event.bonded, open: !!event.open })
+          devices.set(event.address, { address: event.address, name: String(event.name || tr('Bluetooth keyboard')).slice(0, 60), rssi: typeof event.rssi === 'number' ? event.rssi : null, bonded: !!event.bonded, open: !!event.open })
           scanEnd = null
         }
         break
       case 'bleScanEnd': scanEnd = { reason: String(event.reason), count: devices.size }; break
       case 'bleError':
         if (event.auto) return      // a quiet reconnect that failed is not worth a message
-        failure = String(event.message || 'Could not connect'); break
+        failure = String(event.message || tr('Could not connect')); break
       default: return
     }
     emit()
   })
   const call = async (op, args) => {
     try { return await host.request(op, args) }
-    catch (error) { failure = error && error.message ? error.message : 'Bluetooth is unavailable'; emit(); return null }
+    catch (error) { failure = error && error.message ? error.message : tr('Bluetooth is unavailable'); emit(); return null }
   }
   const api = {
     get state() { return state }, get ready() { return ready }, get last() { return last }, get failure() { return failure },
@@ -76,7 +77,7 @@ export function createBle({ host, storage, setTimer = setTimeout, clearTimer = c
       failure = ''; scanEnd = null; devices.clear(); emit()
       const result = await call('bleScanStart')
       if (result && result.ok === false) {
-        if (result.code === 'rate-limit' || result.code === 'scan-failed') failure = result.message || 'Could not search'
+        if (result.code === 'rate-limit' || result.code === 'scan-failed') failure = result.message || tr('Could not search')
         else await api.refresh()       // off, permission or location: the dialog shows the right step from the new state
         emit()
       }
@@ -87,7 +88,7 @@ export function createBle({ host, storage, setTimer = setTimeout, clearTimer = c
       if (!validAddress(address)) return null
       failure = ''; lost = false
       const result = await call('bleConnect', { address, auto: false })
-      if (result && result.ok === false) { failure = result.message || 'Could not connect'; emit() }
+      if (result && result.ok === false) { failure = result.message || tr('Could not connect'); emit() }
       return result
     },
     async disconnect() { lost = false; wasConnected = false; if (autoTimer) { clearTimer(autoTimer); autoTimer = null }; await call('bleDisconnect') },
@@ -135,69 +136,69 @@ const el = (tag, attrs = {}, ...kids) => {
 export function mountBle({ storage = localStorage, host, notify = () => {}, doc = document } = {}) {
   const ble = createBle({ host, storage })
   const dialog = el('dialog', { id: 'bleDialog', class: 'support-dialog ble-dialog', 'aria-labelledby': 'bleHeading' })
-  const heading = el('h2', { id: 'bleHeading', tabindex: '-1' }, 'Bluetooth keyboard')
+  const heading = el('h2', { id: 'bleHeading', tabindex: '-1' }, tr('Bluetooth keyboard'))
   const status = el('p', { id: 'bleStatus', role: 'status', 'aria-live': 'polite' })
   const help = el('p', { class: 'support-secondary', id: 'bleHelp' })
-  const list = el('ul', { class: 'ble-list', id: 'bleList', 'aria-label': 'Keyboards found' })
+  const list = el('ul', { class: 'ble-list', id: 'bleList', 'aria-label': tr('Keyboards found') })
   const actions = el('div', { class: 'support-actions ble-actions' })
   dialog.append(heading, status, help, list, actions)
   doc.body.append(dialog)
 
   const btn = (text, cls, fn, extra = {}) => el('button', { type: 'button', class: cls, ...extra, onclick: fn }, text)
   const COPY = {
-    checking: ['Checking Bluetooth…', ''],
-    unsupported: ['This device can’t connect to a Bluetooth keyboard.', 'You can still plug your keyboard in with a USB cable.'],
-    off: ['Bluetooth is turned off.', 'Turn it on so Keylight can find your keyboard.'],
-    permission: ['Keylight needs your permission to find your keyboard.', ''],
-    blocked: ['Bluetooth is blocked for Keylight.', 'Open the app’s settings, choose Permissions, and allow Nearby devices (or Location on older versions of Android).'],
-    location: ['Location is switched off.', 'Older versions of Android only let apps find Bluetooth devices while Location is on. Keylight does not use your location. Turn it on in the quick settings, then check again.'],
-    idle: ['Switch your keyboard on and keep it close.', ''],
-    done: ['', 'Switch your keyboard on and keep it close. If it has a Bluetooth button, hold it until its light blinks.'],
-    failed: ['', 'Switch your keyboard on, keep it close and try again.']
+    checking: [tr('Checking Bluetooth…'), ''],
+    unsupported: [tr('This device can’t connect to a Bluetooth keyboard.'), tr('You can still plug your keyboard in with a USB cable.')],
+    off: [tr('Bluetooth is turned off.'), tr('Turn it on so Keylight can find your keyboard.')],
+    permission: [tr('Keylight needs your permission to find your keyboard.'), ''],
+    blocked: [tr('Bluetooth is blocked for Keylight.'), tr('Open the app’s settings, choose Permissions, and allow Nearby devices (or Location on older versions of Android).')],
+    location: [tr('Location is switched off.'), tr('Older versions of Android only let apps find Bluetooth devices while Location is on. Keylight does not use your location. Turn it on in the quick settings, then check again.')],
+    idle: [tr('Switch your keyboard on and keep it close.'), ''],
+    done: ['', tr('Switch your keyboard on and keep it close. If it has a Bluetooth button, hold it until its light blinks.')],
+    failed: ['', tr('Switch your keyboard on, keep it close and try again.')]
   }
   const render = () => {
     const phase = phaseOf(ble), s = ble.state
     const [line, extra] = COPY[phase] || ['', '']
     let text = line
-    if (phase === 'connected') text = 'Connected to ' + s.connected.name + '.'
-    else if (phase === 'connecting') text = 'Connecting to your keyboard…'
-    else if (phase === 'scanning') text = ble.devices().length ? 'Choose your keyboard.' : 'Looking for your keyboard…'
-    else if (phase === 'done') text = ble.devices().length ? 'Choose your keyboard.' : 'No keyboard found.'
-    else if (phase === 'failed') text = ble.failure
+    if (phase === 'connected') text = tr('Connected to {0}.', s.connected.name)
+    else if (phase === 'connecting') text = tr('Connecting to your keyboard…')
+    else if (phase === 'scanning') text = ble.devices().length ? tr('Choose your keyboard.') : tr('Looking for your keyboard…')
+    else if (phase === 'done') text = ble.devices().length ? tr('Choose your keyboard.') : tr('No keyboard found.')
+    else if (phase === 'failed') text = hostNotice(ble.failure)
     status.textContent = text
-    help.textContent = phase === 'permission' ? (s.sdk >= 31 ? 'Android calls this “Nearby devices”. Keylight uses it only to reach your keyboard.' : 'Older versions of Android ask for Location to find Bluetooth devices. Keylight does not use your location.')
-      : phase === 'connected' ? 'It plays like any other keyboard. Keylight reconnects to it when you open the app.'
-      : phase === 'scanning' && !ble.devices().length ? 'Switch your keyboard on and keep it close. If it has a Bluetooth button, hold it until its light blinks.'
+    help.textContent = phase === 'permission' ? (s.sdk >= 31 ? tr('Android calls this “Nearby devices”. Keylight uses it only to reach your keyboard.') : tr('Older versions of Android ask for Location to find Bluetooth devices. Keylight does not use your location.'))
+      : phase === 'connected' ? tr('It plays like any other keyboard. Keylight reconnects to it when you open the app.')
+      : phase === 'scanning' && !ble.devices().length ? tr('Switch your keyboard on and keep it close. If it has a Bluetooth button, hold it until its light blinks.')
       : (phase === 'done' && ble.devices().length) || phase === 'connecting' ? '' : extra
-    if (ble.lost && phase !== 'connected') help.textContent = 'Your keyboard disconnected. ' + help.textContent
+    if (ble.lost && phase !== 'connected') help.textContent = tr('Your keyboard disconnected. {0}', help.textContent)
     // the list
     list.replaceChildren()
     if (['scanning', 'done', 'failed', 'idle'].includes(phase)) for (const d of ble.devices()) {
       const sig = signal(d.rssi)
       const bars = el('span', { class: 'ble-bars', 'aria-hidden': 'true', 'data-bars': String(sig.bars) }, el('i'), el('i'), el('i'))
       list.append(el('li', {}, el('span', { class: 'ble-name' }, d.name), bars, el('span', { class: 'ble-signal' }, sig.label),
-        btn('Connect', 'mini-btn', () => ble.connect(d.address).then(render), { 'aria-label': 'Connect to ' + d.name })))
+        btn(tr('Connect'), 'mini-btn', () => ble.connect(d.address).then(render), { 'aria-label': tr('Connect to {0}', d.name) })))
     }
     // the buttons
     actions.replaceChildren()
-    const close = btn('Close', phase === 'connected' ? 'primary' : 'ghost', () => dialog.close())
+    const close = btn(tr('Close'), phase === 'connected' ? 'primary' : 'ghost', () => dialog.close())
     const add = (...nodes) => actions.append(...nodes)
-    if (phase === 'permission') add(btn('Allow', 'primary', () => ble.allow(), { id: 'bleAllow' }))
-    else if (phase === 'blocked') add(btn('Open settings', 'primary', () => ble.openSettings(), { id: 'bleSettings' }))
-    else if (phase === 'off') add(btn('Turn on Bluetooth', 'primary', () => ble.turnOn(), { id: 'bleTurnOn' }))
-    else if (phase === 'location') add(btn('Check again', 'primary', () => ble.refresh().then(() => ble.scan()), { id: 'bleCheck' }))
-    else if (phase === 'idle' || phase === 'done' || phase === 'failed') add(btn(phase === 'idle' ? 'Look for my keyboard' : 'Look again', 'primary', () => ble.scan(), { id: 'bleScan' }))
-    else if (phase === 'scanning') add(btn('Stop looking', 'ghost', () => ble.stopScan(), { id: 'bleStop' }))
-    else if (phase === 'connecting') add(btn('Cancel', 'ghost', () => ble.disconnect(), { id: 'bleCancel' }))
-    else if (phase === 'connected') add(btn('Disconnect', 'ghost', () => ble.disconnect(), { id: 'bleDisconnect' }))
-    if (ble.last && phase !== 'unsupported' && phase !== 'checking') add(btn('Forget ' + (ble.last.name || 'this keyboard'), 'ghost', () => ble.forget(), { id: 'bleForget' }))
+    if (phase === 'permission') add(btn(tr('Allow'), 'primary', () => ble.allow(), { id: 'bleAllow' }))
+    else if (phase === 'blocked') add(btn(tr('Open settings'), 'primary', () => ble.openSettings(), { id: 'bleSettings' }))
+    else if (phase === 'off') add(btn(tr('Turn on Bluetooth'), 'primary', () => ble.turnOn(), { id: 'bleTurnOn' }))
+    else if (phase === 'location') add(btn(tr('Check again'), 'primary', () => ble.refresh().then(() => ble.scan()), { id: 'bleCheck' }))
+    else if (phase === 'idle' || phase === 'done' || phase === 'failed') add(btn(phase === 'idle' ? tr('Look for my keyboard') : tr('Look again'), 'primary', () => ble.scan(), { id: 'bleScan' }))
+    else if (phase === 'scanning') add(btn(tr('Stop looking'), 'ghost', () => ble.stopScan(), { id: 'bleStop' }))
+    else if (phase === 'connecting') add(btn(tr('Cancel'), 'ghost', () => ble.disconnect(), { id: 'bleCancel' }))
+    else if (phase === 'connected') add(btn(tr('Disconnect'), 'ghost', () => ble.disconnect(), { id: 'bleDisconnect' }))
+    if (ble.last && phase !== 'unsupported' && phase !== 'checking') add(btn(tr('Forget {0}', ble.last.name || tr('this keyboard')), 'ghost', () => ble.forget(), { id: 'bleForget' }))
     add(close)
     syncRows()
   }
 
   // the rows in Settings and in the "no keyboard found" hint
   let row = null, hint = null
-  const rowLabel = () => (ble.state.connected ? ble.state.connected.name : ble.state.connecting ? 'Connecting…' : ble.last ? 'Remembered: ' + ble.last.name : 'Not connected')
+  const rowLabel = () => (ble.state.connected ? ble.state.connected.name : ble.state.connecting ? tr('Connecting…') : ble.last ? tr('Remembered: {0}', ble.last.name) : tr('Not connected'))
   function syncRows() {
     const supported = !ble.ready || ble.state.supported
     if (row) { row.classList.toggle('hidden', !supported); row.querySelector('.ble-row-state').textContent = rowLabel() }
@@ -214,9 +215,9 @@ export function mountBle({ storage = localStorage, host, notify = () => {}, doc 
   }
   const anchor = doc.getElementById('kbHelp')
   if (anchor) {
-    row = el('div', { class: 'setting-row', id: 'bleRow' }, el('span', {}, 'Bluetooth keyboard'),
-      el('span', {}, el('span', { class: 'ble-row-state' }, 'Not connected'), ' ', btn('Connect…', 'mini-btn', openDialog, { id: 'bleOpen' })))
-    hint = el('div', { class: 'setting-row hidden', id: 'bleHintRow' }, el('span', {}, 'Using a Bluetooth keyboard?'), btn('Connect it', 'mini-btn', openDialog, { id: 'bleHintOpen' }))
+    row = el('div', { class: 'setting-row', id: 'bleRow' }, el('span', {}, tr('Bluetooth keyboard')),
+      el('span', {}, el('span', { class: 'ble-row-state' }, tr('Not connected')), ' ', btn(tr('Connect…'), 'mini-btn', openDialog, { id: 'bleOpen' })))
+    hint = el('div', { class: 'setting-row hidden', id: 'bleHintRow' }, el('span', {}, tr('Using a Bluetooth keyboard?')), btn(tr('Connect it'), 'mini-btn', openDialog, { id: 'bleHintOpen' }))
     anchor.insertAdjacentElement('beforebegin', row)
     anchor.insertAdjacentElement('afterend', hint)
     new MutationObserver(syncRows).observe(anchor, { attributes: true, attributeFilter: ['class'] })
@@ -225,8 +226,8 @@ export function mountBle({ storage = localStorage, host, notify = () => {}, doc 
   ble.on(() => {
     if (dialog.open) render(); else syncRows()
     const now = !!ble.state.connected
-    if (now && !was.connected) notify('Keyboard connected over Bluetooth')
-    if (!now && was.connected && ble.lost && !doc.hidden) { notify('Your Bluetooth keyboard disconnected'); ble.scheduleAuto(3000) }
+    if (now && !was.connected) notify(tr('Keyboard connected over Bluetooth'))
+    if (!now && was.connected && ble.lost && !doc.hidden) { notify(tr('Your Bluetooth keyboard disconnected')); ble.scheduleAuto(3000) }
     was.connected = now
   })
   ble.refresh().then(() => { syncRows(); ble.scheduleAuto(800) })

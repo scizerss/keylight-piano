@@ -1,12 +1,18 @@
+import { language, tr } from './i18n.js'
 // Optional daily practice reminder (iPhone/iPad app only). The Swift host schedules a local notification (ios/Keylight/Reminders.swift)
 // over the reminderSet / reminderClear / reminderStatus bridge requests; this file is the Settings row, the saved choice
 // (settings.reminder = { on, hour, minute }) and the "already practised today" hint, which skips today's notification.
 // Off by default. Nothing here runs on Mac, Windows or Android: the row stays hidden.
 
-export const DENIED = 'Notifications are off for Keylight. Turn them on in the Settings app.'
+export const DENIED = tr('Notifications are off for Keylight. Turn them on in the Settings app.')
 export const DEFAULT_TIME = { hour: 19, minute: 0 }
 // The system asks for permission on the first request, and the person may take a while to answer it.
 const ASK_MS = 10 * 60 * 1000
+// The host owns the notification copy. Older requests (without a language)
+// are English. Pass only a known locale, never arbitrary notification text.
+function schedule({ hour, minute }, skipToday) {
+  return language === 'en' ? { hour, minute, skipToday } : { hour, minute, skipToday, language }
+}
 
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null)
 
@@ -51,9 +57,10 @@ export async function syncReminder({ reminder, request, practised }) {
   }
   if (status?.authorization === 'notDetermined') return { on: true, denied: false, needsPermission: true }
   if (!status || status.authorized !== true) return { on: false, denied: true }
-  const inPlace = status.scheduled && status.hour === r.hour && status.minute === r.minute && !status.skipping
+  const inPlace = status.scheduled && status.hour === r.hour && status.minute === r.minute && !status.skipping &&
+    (status.language ?? 'en') === language
   if (practised || !inPlace) {
-    const set = await request('reminderSet', { hour: r.hour, minute: r.minute, skipToday: practised }, ASK_MS)
+    const set = await request('reminderSet', schedule(r, practised), ASK_MS)
     if (!set || set.authorized !== true) return { on: false, denied: true }
   }
   return { on: true, denied: false }
@@ -97,10 +104,10 @@ export async function mountReminders({ settings, save, request, storage, doc, is
   async function apply() {
     try {
       const result = await syncReminder({ reminder: settings.reminder, request, practised: practised() })
-      if (!result.on && settings.reminder.on) turnOff(result.denied ? DENIED : 'The reminder could not be set. Try again.')
+      if (!result.on && settings.reminder.on) turnOff(result.denied ? DENIED : tr('The reminder could not be set. Try again.'))
       else permission?.classList.toggle('hidden', !result.needsPermission)
     } catch {
-      if (settings.reminder.on) notice?.('The reminder could not be updated')
+      if (settings.reminder.on) notice?.(tr('The reminder could not be updated'))
     }
   }
   async function change() {
@@ -111,9 +118,9 @@ export async function mountReminders({ settings, save, request, storage, doc, is
       save?.(); show()
       try {
         // asked directly (not through syncReminder): this is the moment the system may ask for permission
-        const set = await request('reminderSet', { hour: t.hour, minute: t.minute, skipToday: practised() }, ASK_MS)
+        const set = await request('reminderSet', schedule(t, practised()), ASK_MS)
         if (!set || set.authorized !== true) turnOff(DENIED)
-      } catch { turnOff('The reminder could not be set. Try again.') }
+      } catch { turnOff(tr('The reminder could not be set. Try again.')) }
     } else {
       settings.reminder = { ...settings.reminder, on: false }
       save?.(); show()

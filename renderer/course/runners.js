@@ -1,3 +1,4 @@
+import { countText, listText, tr } from '../i18n.js'
 // Course item runners: what the app can run today, and the pure helpers behind it.
 // Nothing here touches the DOM or storage, so it loads under node. app.js does the playing
 // (it owns the player, the keyboard and the results dialog); course-ui.js does the showing.
@@ -15,9 +16,9 @@ export const EXERCISE_TYPES = new Set(['echo', 'rhythm', 'ear', 'sight'])
 export const PLAYER_TYPES = new Set(['five-finger', 'scale', 'arpeggio', 'chord', 'piece'])
 
 export const TYPE_LABEL = {
-  'five-finger': 'Five-finger pattern', scale: 'Scale', arpeggio: 'Arpeggio', chord: 'Chords', notegame: 'Note game',
-  piece: 'Tune', echo: 'Echo', rhythm: 'Rhythm', ear: 'Ear training', sight: 'Sight reading', theory: 'Quiz',
-  'hand-intro': 'Hand placement'
+  'five-finger': tr('Five-finger pattern'), scale: tr('Scale'), arpeggio: tr('Arpeggio'), chord: tr('Chords'), notegame: tr('Note game'),
+  piece: tr('Tune'), echo: tr('Echo'), rhythm: tr('Rhythm'), ear: tr('Ear training'), sight: tr('Sight reading'), theory: tr('Quiz'),
+  'hand-intro': tr('Hand placement')
 }
 
 /**
@@ -49,7 +50,7 @@ export function findOwner(course, ownerId) {
 export { findLevel }
 
 /** An inline piece (notes, or tracks for both hands) as the app's own song object, the way makeCadenceSong builds one. */
-export function buildPieceSong(params, title = 'Course piece') {
+export function buildPieceSong(params, title = tr('Course piece')) {
   if (!params || !(params.tempo > 0)) throw new Error('a piece needs a tempo')
   const beat = 60 / params.tempo
   const notes = []
@@ -66,7 +67,7 @@ export function buildPieceSong(params, title = 'Course piece') {
   if (!notes.length) throw new Error('a piece needs at least one note')
   notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch)
   assignFingering(notes, { tempo: params.tempo })
-  return { title, notes, windows: null, duration: total * beat, tempo: params.tempo, artist: 'Course' }
+  return { title, notes, windows: null, duration: total * beat, tempo: params.tempo, artist: tr('Course') }
 }
 
 /** Which hands a piece uses: the filter the player starts with. */
@@ -92,6 +93,6 @@ export const passText = (item) => {
   const parts = []
   if (p.accuracy !== undefined) parts.push(Math.round(p.accuracy * 100) + '%')
   else if (!p.stars) parts.push('80%')
-  if (p.stars) parts.push(p.stars + (p.stars === 1 ? ' star' : ' stars'))
-  return parts.join(' and ')
+  if (p.stars) parts.push(countText(p.stars, '{0} star', '{0} stars'))
+  return listText(parts)
 }

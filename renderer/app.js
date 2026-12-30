@@ -1,6 +1,10 @@
+import { holdPage, pageHeld, reloadAfterSave } from './page-hold.js'
+import { countText, handAbbreviation, handSide, hostNotice, language, listText, noteNames, noteRange, preferences, staticLabels, tr, trHtml } from './i18n.js'
+import { EXERCISE_ROOTS, exercisePitchLabels } from './course/exercise-logic.js'
+import { mountLanguageControls, languageReturn } from './language-controls.js'
 import { COLORS, NOTE_VIEWS, NOTE_LABELS } from './theme.js'
 import { copyText, openExternal, openExternalAsync, usbProbe } from './host-tools.js'
-import { IS_WIN, IS_ANDROID, IS_IOS, STUDIO, STUDIO_FONT, IS_IOS_BETA, IOS_PAYWALL_ENABLED, SHOT_MODE, IS_NATIVE_HOST, TOUCH, THIS_COMPUTER, TAKES_FOLDER } from './platform.js'
+import { IS_WIN, IS_ANDROID, IS_IOS, STUDIO, STUDIO_FONT, IS_IOS_BETA, IOS_PAYWALL_ENABLED, SHOT_MODE, IS_NATIVE_HOST, TOUCH } from './platform.js'
 import { enterPlayer, leavePlayer } from './ios-orientation.js'
 import { mountIncomingFile, serializeSongImports } from './incoming-file.js'
 import { generatePianoCover } from './piano-cover-import.js'
@@ -9,7 +13,7 @@ import { coverKeyRange as coverRange, playerWindowStart } from './cover-keys.js'
 import { recordingTime, recordingMessages, startBrowserRecording } from './song-recorder.js'
 import { requestMIDIAccess as requestAndroidMIDIAccess, nativeRequest as androidRequest, onNativeEvent as androidEvents } from './android-midi.js'
 import { Player, fitWindow, timeUntil } from './player.js'
-import { drawScene, formatWaitNotes, noteColor, noteName, physicalKeys, setKeyCount } from './views.js'
+import { drawScene, formatWaitNotes, noteColor, noteName, spokenNote, physicalKeys, setKeyCount } from './views.js'
 import { createSongRequests, loadSongFile, noteGroups } from './songloader.js'
 import { assignFingering } from './fingering.js'
 import { applyPartRoles, cleanPartRoles, partsSuffix, songParts, afterEditing, forEditing } from './song-parts.js'
@@ -88,7 +92,7 @@ import { SONG_RANGES } from './song-ranges.js'
 import { canMissSongs, fitsKeys, rangeOf } from './song-fit.js'
 import { ambientColors, coverArt, coverSignature, fingerprintOf } from './cover-art.js'
 import { COVER_PRINTS } from './cover-prints.js'
-import { cleanGoal, goalProgress, crossedGoal, levelsPresent, composersOf, cleanFilter, applyFilter, countLabel, erasPresent, moodsPresent, lengthsPresent, filterCount, panelFilterCount, storableFilter, searchWords, searchRank, matchesActivity, myLevels, levelLine, ORIGINALS } from './discover.js'
+import { cleanGoal, goalProgress, crossedGoal, levelsPresent, composersOf, cleanFilter, applyFilter, countLabel, erasPresent, moodsPresent, lengthsPresent, filterCount, panelFilterCount, storableFilter, searchWords, searchRank, matchesActivity, myLevels, levelLine, ORIGINALS, libraryTag, artistLabel } from './discover.js'
 import { mountInfoDialogs } from './info-dialogs.js'
 import { COURSE, emptyProgress, recordItemResult, recordExamResult, serializeProgress } from './course/index.js'
 import { mountCourse } from './course/course-ui.js'
@@ -117,6 +121,9 @@ import { isProgressKey } from './progress-keys.js'
 import { ACTIVITIES, STATS_KEY, parseStats, recordResult, recordUse, railPicks, suggestLevel, HARDER_AT } from './practice/registry.js'
 
 /* ============================== state ============================== */
+// Platform detection also runs in the early native bridge, before the catalog is ready.
+const THIS_COMPUTER = IS_NATIVE_HOST ? tr('this device') : IS_WIN ? tr('this computer') : tr('this Mac')
+const TAKES_FOLDER = IS_NATIVE_HOST ? tr('a location you choose') : IS_WIN ? 'Videos › Keylight' : 'Movies › Keylight'
 const $ = (id) => document.getElementById(id)
 const canvas = $('stage')
 const ctx2d = canvas.getContext('2d')
@@ -150,7 +157,7 @@ const editorBlocked = () => {
   return !!file && !libraryAllowed(file)
 }
 const LIBRARY = [
-  { file: 'c-major-scale.xml', title: 'C Major Scale', artist: 'Exercise', cover: 'covers/c-major-scale.png', level: 'Level 1', genre: 'Exercise', hands: 'right' },
+  { file: 'c-major-scale.xml', title: tr('{C} Major Scale'), artist: 'Exercise', cover: 'covers/c-major-scale.png', level: 'Level 1', genre: 'Exercise', hands: 'right' },
   { file: 'twinkle.xml', title: 'Twinkle Twinkle Little Star', artist: 'Traditional', cover: 'covers/twinkle.png', level: 'Level 1', genre: 'Traditional', hands: 'both', era: 'Traditional', moods: ['Tender', 'Calm'] },
   { file: 'mary-had-a-little-lamb.xml', title: 'Mary Had a Little Lamb', artist: 'Traditional', cover: 'covers/mary-had-a-little-lamb.png', level: 'Level 1', genre: 'Traditional', hands: 'both', era: 'Traditional', moods: ['Playful'] },
   { file: 'ode-to-joy.xml', title: 'Ode to Joy', artist: 'Beethoven', cover: 'covers/ode-to-joy.png', level: 'Level 1', genre: 'Classical', hands: 'both', era: 'Classical', moods: ['Bright', 'Grand'] },
@@ -180,8 +187,11 @@ const LIBRARY = [
   ...MUTOPIA_SONGS
 ]
 // the first two levels are shown by name too, so the filter and the badges use one scheme (Beginner, Easy, ...)
-const LEVEL_NAMES = { 'Level 1': 'First steps', 'Level 2': 'Early steps' }
-const levelName = (l) => LEVEL_NAMES[l] || l
+const LEVEL_NAMES = {
+  'Level 1': tr('First steps'), 'Level 2': tr('Early steps'), Beginner: tr('Beginner'),
+  Easy: tr('Easy'), Intermediate: tr('Intermediate'), Advanced: tr('Advanced'), Virtuoso: tr('Virtuoso')
+}
+const levelName = l => Object.hasOwn(LEVEL_NAMES, l) ? LEVEL_NAMES[l] : l
 const LEVELS = ['Level 1', 'Level 2', 'Beginner', 'Easy', 'Intermediate', 'Advanced', 'Virtuoso']   // easiest first (Sort: Level)
 
 const DEFAULTS = {
@@ -205,13 +215,13 @@ const DEFAULTS = {
 const diagnosticFailures = []
 function recordDiagnosticFailure(area, operation, error, includeMessage = false) {
   const detail = includeMessage ? error?.message : error?.name
-  diagnosticFailures.push({ area, operation, detail: detail || 'Unknown error', at: new Date().toISOString() })
+  diagnosticFailures.push({ area, operation, detail: detail || tr('Unknown error'), at: new Date().toISOString() })
   if (diagnosticFailures.length > 20) diagnosticFailures.shift()
 }
 
 const settingReadFailures = new Set()
-const SETTINGS_READ_ERROR = 'Keylight could not read some saved settings or progress. Restart the app and try again.'
-const SETTINGS_WRITE_ERROR = 'Keylight could not save your settings or progress. Restart the app and try again.'
+const SETTINGS_READ_ERROR = tr('Keylight could not read some saved settings or progress. Restart the app and try again.')
+const SETTINGS_WRITE_ERROR = tr('Keylight could not save your settings or progress. Restart the app and try again.')
 function showSettingsStorageError(message) {
   const notice = $('settingsStorageNotice')
   notice.textContent = message
@@ -258,6 +268,8 @@ const store = {
   }
 }
 const settings = Object.assign({}, DEFAULTS, store.get('lumi.settings', {}))
+settings.language = preferences.choice
+settings.notation = preferences.notation
 // The iPhone, iPad and Android apps have no camera and no Airwave sensor. A backup made on a computer can carry those settings
 // (finger coaching, a chosen camera, a camera or sensor calibration): on a phone or tablet they stay off, and are not written back as on.
 if (IS_NATIVE_HOST) { settings.fingerCoaching = false; settings.fingerSource = 'camera'; settings.camId = ''; delete settings.camCalib; delete settings.airCalib }
@@ -271,7 +283,7 @@ const desktopCover = IS_NATIVE_HOST ? null : createDesktopCoverBridge({
   threads: Math.min(4, navigator.hardwareConcurrency || 2), batch: 8
 })
 let desktopCoverReady = false            // the model files are installed (a build without them keeps Basic Pitch)
-const desktopCoverChecked = desktopCover ? desktopCover.available().then((ok) => { desktopCoverReady = ok; if (ok) document.getElementById('impSimplifyLabel')?.replaceChildren('Simplify solo recordings to melody and bass') }) : Promise.resolve()
+const desktopCoverChecked = desktopCover ? desktopCover.available().then((ok) => { desktopCoverReady = ok; if (ok) document.getElementById('impSimplifyLabel')?.replaceChildren(tr('Simplify solo recordings to melody and bass')) }) : Promise.resolve()
 addEventListener('pagehide', () => desktopCover?.dispose())
 const canMakeCovers = () => (IS_IOS && globalThis.__keylightCoverModels !== false) || desktopCoverReady
 
@@ -297,6 +309,7 @@ if (!settings.partyColorV) {
 const tvLink = createTVLink({
   enabled: IS_IOS,
   allowed: tvAllowed(),
+  locale: { language, notation: preferences.notation },
   getPlayer: () => player,
   getSong: tvSongMeta,
   getScreen: tvScreenInfo,
@@ -330,7 +343,7 @@ let daemonState = 'checking'
 // The opt-in supervised light service reports its state at load and via watchDaemonService.
 const BUNDLED_DAEMON = bundledDaemon()
 const EXPECT_DAEMON = BUNDLED_DAEMON || new URLSearchParams(location.search).get('daemonExpected') === '1'
-const OLD_DAEMON_MESSAGE = 'An old light service (blocksd) holds the keyboard. Quit it or update to version 0.8 or newer.'
+const OLD_DAEMON_MESSAGE = tr('An old light service (blocksd) holds the keyboard. Quit it or update to version 0.8 or newer.')
 let svcState = daemonStart()
 let svcReason = ''
 const bundledOk = () => BUNDLED_DAEMON && svcState !== 'failed'
@@ -393,12 +406,12 @@ let importedSongs = []       // records from the on-disk library (newest first)
 let importedLibraryLoaded = false
 const songRequests = createSongRequests(retryPlayerLoad, (kind, error) => {
   recordDiagnosticFailure('Player', 'Start ' + kind, error)
-  status(`Couldn’t start this ${kind}. Try another one.`)
+  status(tr('Couldn’t start this {0}. Try another one.', kind))
 })
 let libraryReadFailed = false
 let pendingLibraryRead = null
-const LIBRARY_READ_ERROR = 'Keylight could not read your saved songs. Nothing was deleted. In Songs, choose Reload saved songs to try again.'
-const LIBRARY_WRITE_ERROR = 'Keylight could not save the change to your songs. Restart the app and try again.'
+const LIBRARY_READ_ERROR = tr('Keylight could not read your saved songs. Nothing was deleted. In Songs, choose Reload saved songs to try again.')
+const LIBRARY_WRITE_ERROR = tr('Keylight could not save the change to your songs. Restart the app and try again.')
 let backdropImg = null       // imported cover, drawn blurred behind the notes
 let backingEpoch = -1        // player epoch the recording was last synced to
 let recordingEpoch = -1      // same, for an imported song's own recording
@@ -427,18 +440,18 @@ let cameraCoach = null
 let airSource = null
 let keyboardGeometry = null
 
-const TONICS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+const TONICS = EXERCISE_ROOTS.map(noteNames.symbol)
 const SCALE_STEPS = [0, 2, 4, 5, 7, 9, 11, 12]
 const CHORD_STEPS = [0, 4, 7, 12]
 // What the Scales & chords screen can practise. steps: semitones above the key, played up and back.
 const TB_TYPES = {
-  scale: { name: 'major scale', short: 'scale', steps: SCALE_STEPS },
-  minor: { name: 'natural minor scale', short: 'minor scale', steps: [0, 2, 3, 5, 7, 8, 10, 12] },
-  harmonic: { name: 'harmonic minor scale', short: 'harmonic minor', steps: [0, 2, 3, 5, 7, 8, 11, 12] },
-  five: { name: 'five-finger pattern', short: 'five-finger', steps: [0, 2, 4, 5, 7] },
-  chord: { name: 'major arpeggio', short: 'arpeggio', steps: CHORD_STEPS },
-  minorarp: { name: 'minor arpeggio', short: 'minor arpeggio', steps: [0, 3, 7, 12] },
-  cadence: { name: 'I–IV–V–I chords', short: 'chords', chords: [[0, 4, 7], [5, 9, 12], [7, 11, 14], [0, 4, 7]] }
+  scale: { title: key => tr('{0} major scale', key), steps: SCALE_STEPS },
+  minor: { title: key => tr('{0} natural minor scale', key), steps: [0, 2, 3, 5, 7, 8, 10, 12] },
+  harmonic: { title: key => tr('{0} harmonic minor scale', key), steps: [0, 2, 3, 5, 7, 8, 11, 12] },
+  five: { title: key => tr('{0} five-finger pattern', key), steps: [0, 2, 4, 5, 7] },
+  chord: { title: key => tr('{0} major arpeggio', key), steps: CHORD_STEPS },
+  minorarp: { title: key => tr('{0} minor arpeggio', key), steps: [0, 3, 7, 12] },
+  cadence: { title: key => tr('{0} I–IV–V–I chords', key), chords: [[0, 4, 7], [5, 9, 12], [7, 11, 14], [0, 4, 7]] }
 }
 const tbInfo = () => TB_TYPES[tb.type] || TB_TYPES.scale
 const tb = { type: 'scale', tonic: 0, hand: 'both' }
@@ -448,20 +461,20 @@ const tb = { type: 'scale', tonic: 0, hand: 'both' }
 let lessonMeta = null
 let searchTerm = ''
 const LESSONS = [
-  { id: 'first-notes', title: 'Your first notes', get sub() { return 'C major scale' + dot() + 'up one octave' }, file: 'c-major-scale.xml', from: 0, to: 6 },
-  { id: 'twinkle', title: 'Twinkle, both hands', get sub() { return 'Traditional' + dot() + 'first line, both hands' }, file: 'twinkle.xml', from: 0, to: 10 },
-  { id: 'ode', title: 'Ode to Joy phrase', get sub() { return 'Beethoven' + dot() + 'first phrase, both hands' }, file: 'ode-to-joy.xml', from: 0, to: 9.23 },
-  { id: 'jingle', title: 'Jingle Bells chorus', get sub() { return 'Traditional' + dot() + 'first half of the chorus, both hands' }, file: 'jingle-bells.xml', from: 0, to: 16 },
-  { id: 'grace', title: 'Amazing Grace', get sub() { return 'Traditional' + dot() + 'first two lines, slow, both hands' }, file: 'amazing-grace.xml', from: 0, to: 18 }
+  { id: 'first-notes', title: tr('Your first notes'), get sub() { return tr('{C} major scale{0}up one octave', dot()) }, file: 'c-major-scale.xml', from: 0, to: 6 },
+  { id: 'twinkle', title: tr('Twinkle, both hands'), get sub() { return tr('Traditional{0}first line, both hands', dot()) }, file: 'twinkle.xml', from: 0, to: 10 },
+  { id: 'ode', title: tr('Ode to Joy phrase'), get sub() { return 'Beethoven' + dot() + tr('first phrase, both hands') }, file: 'ode-to-joy.xml', from: 0, to: 9.23 },
+  { id: 'jingle', title: tr('Jingle Bells chorus'), get sub() { return tr('Traditional{0}first half of the chorus, both hands', dot()) }, file: 'jingle-bells.xml', from: 0, to: 16 },
+  { id: 'grace', title: tr('Amazing Grace'), get sub() { return tr('Traditional{0}first two lines, slow, both hands', dot()) }, file: 'amazing-grace.xml', from: 0, to: 18 }
 ]
 const LESSON_STEPS = ['WATCH', 'PRACTISE', 'PLAY']
 
 // Arcade levels, easiest first.
 const GAMES = [
-  { id: 'springboard', name: 'Warm-up', file: 'twinkle.xml', rate: 1, threshold: 0.60, get sub() { return 'Traditional' + dot() + 'gentle' } },
-  { id: 'cascade', name: 'Cascade', file: 'ode-to-joy.xml', rate: 1, threshold: 0.70, get sub() { return 'Beethoven' + dot() + 'steady' } },
-  { id: 'rainbow', name: 'Rainbow Run', file: 'jingle-bells.xml', rate: 1, threshold: 0.75, get sub() { return 'Traditional' + dot() + 'bouncy' } },
-  { id: 'superluminal', name: 'Lightspeed', file: 'canon-in-d.xml', rate: 0.75, threshold: 0.80, get sub() { return 'Pachelbel' + dot() + 'fast' } }
+  { id: 'springboard', name: tr('Warm-up'), file: 'twinkle.xml', rate: 1, threshold: 0.60, get sub() { return tr('Traditional{0}gentle', dot()) } },
+  { id: 'cascade', name: tr('Cascade'), file: 'ode-to-joy.xml', rate: 1, threshold: 0.70, get sub() { return 'Beethoven' + dot() + tr('steady') } },
+  { id: 'rainbow', name: tr('Rainbow Run'), file: 'jingle-bells.xml', rate: 1, threshold: 0.75, get sub() { return tr('Traditional{0}bouncy', dot()) } },
+  { id: 'superluminal', name: tr('Lightspeed'), file: 'canon-in-d.xml', rate: 0.75, threshold: 0.80, get sub() { return 'Pachelbel' + dot() + tr('fast') } }
 ]
 let gameMeta = null
 function gameBest(id) { return store.get('lumi.game.' + id, 0) }
@@ -490,11 +503,11 @@ const guided = mountGuided({
   }
 })
 let editorOpened = null       // the stored record the note editor was opened on, to tell what was edited (editor-model.js mergeEdited)
-async function songForEditing() {
+async function songForEditing(signal) {
   const current = song
   if (!current?.importedId) return current
-  const stored = await getImported(current.importedId)
-  if (!stored || song !== current) return null
+  const stored = await getImported(current.importedId, signal)
+  if (signal?.aborted || !stored || song !== current) return null
   editorOpened = stored
   const cover = current.coverArrangement && stored.coverRaw
   return {
@@ -611,7 +624,7 @@ function boot() {
   if (IS_NATIVE_HOST) {
     // touch.css keys its phone/tablet rules on .android; the iPhone/iPad app shares them (and adds .ios for its own)
     document.documentElement.classList.add('android')
-    $('aboutLicence').textContent = 'Proprietary. Keylight is an independent project.'
+    $('aboutLicence').textContent = tr('Proprietary. Keylight is an independent project.')
     $('aboutProjectRow')?.remove()
     if (IS_IOS) { document.documentElement.classList.add('ios'); applyIOSPage(); tvInitIOS() }
     $('impLookup').checked = false; $('impLookup').disabled = true; $('impLookup').closest('label').classList.add('hidden')   // this build makes no network calls
@@ -619,17 +632,32 @@ function boot() {
     $('fingerSource').value = 'camera'
     // "your computer" reads wrong on a phone or tablet; the words keep their capitalisation at a sentence start
     for (const p of document.querySelectorAll('#deviceDialog p')) p.textContent = p.textContent.replace(/\b([Yy]our|[Tt]his) computer\b/g, '$1 device')
-    $('exactHint').textContent = 'Lights each key in its true colour from MIDI notes. Experimental: if the keys stop lighting, turn it off.'
-    if ($('obOctaveHint')) $('obOctaveHint').textContent ='Later, in the player, − and + at the top right move your keys an octave down or up.'
+    $('exactHint').textContent = tr('Lights each key in its true colour from MIDI notes. Experimental: if the keys stop lighting, turn it off.')
+    if ($('obOctaveHint')) $('obOctaveHint').textContent = tr('In the player, use − to move down an octave and + to move up.')
     // the shortcuts overlay is for a keyboard: it is offered once a real key has been pressed (a Bluetooth or USB keyboard)
     document.addEventListener('keydown', (e) => { if (e.code && e.key !== 'Unidentified' && e.key !== 'Process') document.documentElement.classList.add('has-keys') }, true)
     if (!IS_IOS) {
-      $('aboutLine').textContent = 'Piano lessons with falling notes, sheet music and glowing keys.'
+      $('aboutLine').textContent = tr('Piano lessons with falling notes, sheet music and glowing keys.')
       const mission = document.querySelector('.about-mission')
       if (mission) mission.textContent = mission.textContent.replace(/^Free, open-source piano/, 'Piano')
     }
   }
+  staticLabels(document.body)()
+  for (const side of ['left', 'right']) {
+    document.querySelector('.hl-' + side + ' .hl-short').textContent = handAbbreviation(side)
+  }
   wireUI()
+  mountLanguageControls({
+    busy: () => pageHeld() || songUpdates.size > 0 || window.keylightTakeBusy?.() || activeSongImport || songRecording || pendingRecording ||
+      editingImportedNotes() || lyricsEditor.isOpen() || lyricsEditor.hasUnsavedChanges || midiLightBusy ||
+      player?.active || jamUi?.state().playing || backupControls?.backup?.disabled || $('premiumRestore')?.disabled ||
+      $('premiumDialog')?.open,
+    save: (language, notation) => {
+      if (!store.set('lumi.settings', { ...settings, language, notation })) return false
+      Object.assign(settings, { language, notation })
+      return true
+    }
+  })
   if (typeof ResizeObserver === 'function') {
     // Sheet only hides the canvas. Its score can still change size when the
     // safe area arrives, controls reflow or the hand hint wraps after rotation.
@@ -738,7 +766,14 @@ function boot() {
   }
   if (q.get('style')) setLightStyle(q.get('style'), false)
   if (q.get('chip')) openSongsOn(q.get('chip'))
+  const returnTo = languageReturn()
   if (q.get('screen')) showScreen(q.get('screen'))
+  if (returnTo === 'settings' && !setup.open && !q.has('demo') && !q.has('selftest')) {
+    showScreen('settings')
+    requestAnimationFrame(() => { if (screen === 'settings') $('appLanguage').focus() })
+  } else if (returnTo === 'welcome' && setup.open) {
+    requestAnimationFrame(() => { if (setup.open) $('welcomeLanguage').focus() })
+  }
   { const g = NOTE_GAMES.find((x) => x.id === q.get('quiz')); if (g) startQuiz(g) }   // quiz=<id>: a note game, for screenshots
   if (q.has('quizdemo')) setInterval(() => { if (quiz && !quiz.over) quizPress(quiz.q.pitch) }, 1000)   // quizdemo=1: it answers itself, for clips
   if (q.get('tb')) {
@@ -942,7 +977,7 @@ const setup = {
 // Bluetooth keyboards on iOS (ios-ble.js, when the host has the new bridge): the live list and when Connect was tapped
 const ble = { api: null, bluetooth: 'on', devices: [], since: new Map(), scanning: false }
 let keyboardSelectionGeneration = 0
-const keysRange = () => noteName(kbBase()) + '–' + noteName(kbBase() + kbKeys() - 1)
+const keysRange = () => noteRange(kbBase(), kbBase() + kbKeys() - 1)
 const setText = (el, text) => { if (el && el.textContent !== text) el.textContent = text }
 const SETUP_CHECK = '<svg><use href="#i-check"/></svg>'
 let connBanner = null   // conn-banner.js: lost / reconnecting / reconnected, app-wide (mounted in wireFirstRunUI)
@@ -1050,7 +1085,7 @@ async function finishSetup(go) {
   if (go === true || go === 'lesson') course.openStep()   // the course's first lesson
   else if (go === 'level') course.findMyLevel()
   else if (go === 'songs') { showScreen('search', { tab: true }); window.dispatchEvent(new Event('keylight:first-run-complete')) }
-  else { showScreen('home'); homeLight?.resume(); status(first ? 'Welcome to Keylight. Pick a lesson or a song to start' : 'Pick a lesson or a song to start'); window.dispatchEvent(new Event('keylight:first-run-complete')) }
+  else { showScreen('home'); homeLight?.resume(); status(first ? tr('Welcome to Keylight. Pick a lesson or a song to start') : tr('Pick a lesson or a song to start')); window.dispatchEvent(new Event('keylight:first-run-complete')) }
 }
 
 // The level step's answer: the defaults it implies (setup-flow.js experienceDefaults) and the daily goal.
@@ -1282,7 +1317,7 @@ function bleScanning(on) {
 }
 function wireBle() {
   if (!IS_IOS) return
-  import('./ios-ble.js').then((mod) => {
+  return import('./ios-ble.js').then((mod) => {
     if (typeof mod.onBle !== 'function' || typeof mod.bleAvailable !== 'function' || !mod.bleAvailable()) return
     ble.api = mod
     mod.onBle((ev) => {
@@ -1338,7 +1373,7 @@ function keyboardNotListed(e) {
   const info = setupKeyboardInfo()
   const query = new URLSearchParams(location.search)
   const details = supportDetails({ name: info.name || (midiInput && midiInput.name) || '', keys: info.keys || 0, platform: IS_IOS ? (Math.min(window.screen.width, window.screen.height) >= 700 ? 'iPad' : 'iPhone') : IS_ANDROID ? 'Android' : IS_WIN ? 'Windows' : 'Mac', version: query.get('appVersion') || '' })
-  copyText(details).then(() => status('Your keyboard details are copied. Paste them into the email.')).catch(() => {})
+  copyText(details).then(() => status(tr('Your keyboard details are copied. Paste them into the email.'))).catch(() => {})
 }
 
 // ---------- the screen ----------
@@ -1369,7 +1404,7 @@ function setupDeviceRows() {
       let port = null
       if (d.state === 'connected') { port = ports.find((p) => !taken.has(p) && blePort(p) && sameKb(p.name, d.name)) || null; if (port) taken.add(port) }
       const slot = port ? inUse.indexOf(port) : -1
-      rows.push({ key: 'b:' + d.id, name: d.name || 'Bluetooth keyboard', view: rowView(d, { since: ble.since.get(d.id) ?? 0, now, several }), act: { connect: d.id, identify: slot >= 0 ? String(slot) : d.id } })
+      rows.push({ key: 'b:' + d.id, name: d.name || tr('Bluetooth keyboard'), view: rowView(d, { since: ble.since.get(d.id) ?? 0, now, several }), act: { connect: d.id, identify: slot >= 0 ? String(slot) : d.id } })
     }
   }
   // MIDI ports (USB everywhere; Bluetooth on Mac): the ones in use are connected, the others can be chosen
@@ -1377,10 +1412,10 @@ function setupDeviceRows() {
     if (taken.has(p)) continue
     const slot = inUse.indexOf(p)
     const chooseLights = slot === 0 && canChooseLights()
-    const view = slot >= 0 ? { status: 'Connected', tone: 'ok', busy: false, action: inUse.length > 1 ? 'identify' : null, button: inUse.length > 1 ? 'Identify' : '' }
-      : { status: 'Found', tone: 'idle', busy: false, action: 'use', button: 'Use this' }
-    if (chooseLights) { view.action = 'use'; view.button = 'Enable key lights' }
-    rows.push({ key: 'm:' + p.id, name: p.name || 'MIDI keyboard', view, act: { use: p.name, identify: String(slot) } })
+    const view = slot >= 0 ? { status: tr('Connected'), tone: 'ok', busy: false, action: inUse.length > 1 ? 'identify' : null, button: inUse.length > 1 ? tr('Identify') : '' }
+      : { status: tr('Found'), tone: 'idle', busy: false, action: 'use', button: tr('Use this') }
+    if (chooseLights) { view.action = 'use'; view.button = tr('Enable key lights') }
+    rows.push({ key: 'm:' + p.id, name: p.name || tr('MIDI keyboard'), view, act: { use: p.name, identify: String(slot) } })
   }
   return rows
 }
@@ -1388,7 +1423,7 @@ function setupDeviceRows() {
 function renderDeviceRows(rows, info) {
   const keys = keysText(info)
   const html = rows.map((r) => {
-    const status = r.view.tone === 'ok' && keys && rows.filter((x) => x.view.tone === 'ok').length === 1 ? 'Connected' + dot() + keys : r.view.status
+    const status = r.view.tone === 'ok' && keys && rows.filter((x) => x.view.tone === 'ok').length === 1 ? tr('Connected{0}{1}', dot(), keys) : r.view.status
     const btn = !r.view.action ? '' : '<button type="button" class="mini-btn' + (r.view.action === 'connect' || r.view.action === 'use' ? ' go' : '') + '" data-' + r.view.action + '="' + escapeHtml(r.act[r.view.action]) + '">' + r.view.button + '</button>'
     return '<li class="ob-dev" data-tone="' + r.view.tone + '"><span class="ob-dot" aria-hidden="true"></span><span class="ob-dev-text"><b>' + escapeHtml(r.name) + '</b><small>' + escapeHtml(status) + '</small></span>' + btn + '</li>'
   }).join('')
@@ -1412,9 +1447,9 @@ function renderSetup() {
   $('obMidiRetry').classList.toggle('hidden', !(step === 'connect' && (midiOpenFailure || (midiOutputFailure && !framesDrive()) || midiAccessFailed || (partyBound() && partyStatus.state === 'error'))))
   let v
   if (step === 'welcome') {
-    v = { title: STUDIO ? 'Learn piano with light' : 'Learn piano with light.', copy: 'Follow falling notes on a lit keyboard, any MIDI keyboard, or your screen.', next: 'Get started', skip: 'Play on screen' }
+    v = { title: STUDIO ? tr('Learn piano with light') : tr('Learn piano with light.'), copy: tr('Follow falling notes on a lit keyboard, any MIDI keyboard, or your screen.'), next: tr('Get started'), skip: tr('Play on screen') }
   } else if (step === 'pick') {
-    v = { title: 'How will you play?', copy: 'You can change this any time in Settings.', next: null, skip: null }
+    v = { title: tr('How will you play?'), copy: tr('You can change this any time in Settings.'), next: null, skip: null }
     renderPick()
   } else if (step === 'connect') {
     const twoApart = !!midiInput2
@@ -1423,29 +1458,29 @@ function renderSetup() {
     const bleOn = ble.api ? ble.devices.find((d) => d.state === 'connected') : null
     const linked = info.connected || !!bleOn
     v = linked
-      ? { title: 'You’re connected', copy: [info.connected ? info.name || (midiInput && midiInput.name) : ble.devices.filter((d) => d.state === 'connected').map((d) => d.name).join(' and '), info.connected ? keysText(info) : ''].filter(Boolean).join(', ') + '. Play a key to test.' }
+      ? { title: tr('You’re connected'), copy: tr('{0}. Play a key to test.', [info.connected ? info.name || (midiInput && midiInput.name) : ble.devices.filter((d) => d.state === 'connected').map((d) => d.name).join(' and '), info.connected ? keysText(info) : ''].filter(Boolean).join(', ')) }
       : { title: copy.title, copy: copy.copy }
-    v.next = linked ? (setup.connectOnly ? 'Done' : 'Continue') : null
-    v.skip = setup.connectOnly || linked ? null : 'Play on screen for now'
+    v.next = linked ? (setup.connectOnly ? tr('Done') : tr('Continue')) : null
+    v.skip = setup.connectOnly || linked ? null : tr('Play on screen for now')
     // the message line: a failed open, several inputs, the key range, the two keyboards
     const lightProblem = lightFallbackMessage()
-    v.check = midiOpening ? ['wait', 'Connecting…'] : midiOpenFailure || midiAccessFailed ? ['warn', midiConnectionStatus()]
-      : kbAsk && !info.connected ? ['warn', 'Several keyboards found. Tap Use this next to yours.']
-      : setup.ranging ? (setup.wrongKey != null ? ['warn', 'That was ' + noteName(setup.wrongKey) + '. Start with the key at the far left']
-        : setup.lowKey == null ? ['wait', 'Press the key at the far left'] : ['wait', 'Now press the key at the far right'])
-      : setup.rangeDone ? ['ok', 'Got it: your keys play ' + keysRange()]
-      : twoApart && setup.sidesDone ? ['ok', 'Got it. Left and right are set.']
+    v.check = midiOpening ? ['wait', tr('Connecting…')] : midiOpenFailure || midiAccessFailed ? ['warn', midiConnectionStatus()]
+      : kbAsk && !info.connected ? ['warn', tr('Several keyboards found. Tap Use this next to yours.')]
+      : setup.ranging ? (setup.wrongKey != null ? ['warn', tr('That was {0}. Start with the key at the far left', noteName(setup.wrongKey))]
+        : setup.lowKey == null ? ['wait', tr('Press the key at the far left')] : ['wait', tr('Now press the key at the far right')])
+      : setup.rangeDone ? ['ok', tr('Got it: your keys play {0}', keysRange())]
+      : twoApart && setup.sidesDone ? ['ok', tr('Got it. Left and right are set.')]
       : lightProblem ? ['warn', lightProblem]
       : lights === 'party' && info.connected ? ['ok', partyStateText()] : null
     // searching, or the Bluetooth radio is off
     const bt = ble.api ? ble.bluetooth : 'on'
     const search = $('obSearch')
     search.classList.toggle('hidden', linked || !!midiOpenFailure || midiAccessFailed)
-    const [b, small] = bt === 'off' ? ['Bluetooth is off', 'Turn it on in Control Center or Settings.']
-      : bt === 'unauthorized' ? ['Keylight can’t use Bluetooth', 'Allow it in Settings, Keylight, Bluetooth.']
-      : choice === 'partykeys' ? ['Looking for keyboards…', IS_IOS ? 'Keep it close and switched on.' : 'Plug it in, or hold the power button for 3 seconds and keep it close.']
-      : kb === 'checking' ? ['Looking for keyboards…', 'Keep it close and switched on.']
-      : ['Looking for keyboards…', IS_IOS ? 'Keep it close and switched on.' : 'Plug it in, or keep it close and switched on.']
+    const [b, small] = bt === 'off' ? [tr('Bluetooth is off'), tr('Turn it on in Control Center or Settings.')]
+      : bt === 'unauthorized' ? [tr('Keylight can’t use Bluetooth'), tr('Allow it in Settings, Keylight, Bluetooth.')]
+      : choice === 'partykeys' ? [tr('Looking for keyboards…'), IS_IOS ? tr('Keep it close and switched on.') : tr('Plug it in, or hold the power button for 3 seconds and keep it close.')]
+      : kb === 'checking' ? [tr('Looking for keyboards…'), tr('Keep it close and switched on.')]
+      : [tr('Looking for keyboards…'), IS_IOS ? tr('Keep it close and switched on.') : tr('Plug it in, or keep it close and switched on.')]
     setText(search.querySelector('b'), b)
     setText(search.querySelector('small'), small)
     renderDeviceRows(setupDeviceRows(), info)
@@ -1457,8 +1492,8 @@ function renderSetup() {
     $('obLightsHint').classList.toggle('hidden', !(info.connected && canLight && choice !== 'midi'))
     $('obSwapLights').classList.toggle('hidden', !(info.connected && twoApart && canLight && canSwapLights()))   // two separate keyboards only
     $('obRangeBox').classList.toggle('hidden', !(info.connected && choice === 'midi' && !twoApart))
-    setText($('obRange'), setup.ranging ? 'Cancel' : setup.rangeDone ? 'Set key range again' : 'Set key range')
-    setText($('obRangeText'), setup.ranging ? '' : 'Keys play ' + keysRange())
+    setText($('obRange'), setup.ranging ? tr('Cancel') : setup.rangeDone ? tr('Set key range again') : tr('Set key range'))
+    setText($('obRangeText'), setup.ranging ? '' : tr('Keys play {0}', keysRange()))
     // On iOS, MIDI pairing and the sound output are independent.
     $('obScanAgain').classList.toggle('hidden', !IS_IOS || !ble.api || bt !== 'on')
     $('obBluetoothSettings').classList.toggle('hidden', !IS_IOS || bt !== 'unauthorized')
@@ -1468,21 +1503,21 @@ function renderSetup() {
     $('obTipTwo').classList.toggle('hidden', choice === 'midi' || choice === 'partykeys' || partyBound())
     $('obInstall')?.classList.toggle('hidden', !(choice !== 'midi' && choice !== 'partykeys' && !partyBound() && lights !== 'checking' && (BUNDLED_DAEMON ? svcState === 'failed' : lights === 'off')))
     if (BUNDLED_DAEMON && svcState === 'failed') {
-      setText($('obInstallIntro'), 'The key lights could not start in this copy of Keylight (' + (svcReason || 'the light service stopped') + '), so the keys light from MIDI notes instead.')
-      setText($('obInstallSummary'), 'Advanced: install the light service by hand')
+      setText($('obInstallIntro'), tr('The key lights could not start in this copy of Keylight ({0}), so the keys light from MIDI notes instead.', svcReason || tr('the light service stopped')))
+      setText($('obInstallSummary'), tr('Advanced: install the light service by hand'))
     }
     // Bluetooth headphones are the usual cause of a long output delay
     const ac = audioContext()
     const out = ac ? ac.outputLatency || 0 : 0
     $('obLatency').classList.toggle('hidden', !(info.connected && out > 0.05))
-    if (out > 0.05) setText($('obLatency'), 'Your speakers or headphones add about ' + Math.round(out * 1000) + ' ms of delay. Wired headphones keep you in time.')
+    if (out > 0.05) setText($('obLatency'), tr('Your speakers or headphones add about {0} ms of delay. Wired headphones keep you in time.', Math.round(out * 1000)))
   } else if (step === 'level') {
     renderLevel()
     // on-screen keys end here: the buttons are the last screen's, once there is an answer
     const last = !nextStep(setupPlan(), 'level')
     const ready = readyView(setup.level)
-    v = { title: 'How much piano have you played?', copy: 'You can change your level in Settings.',
-      next: setup.level ? (last ? ready.next : 'Continue') : null, alt: last && setup.level ? ready.alt : null, skip: 'Skip' }
+    v = { title: tr('How much piano have you played?'), copy: tr('You can change your level in Settings.'),
+      next: setup.level ? (last ? ready.next : tr('Continue')) : null, alt: last && setup.level ? ready.alt : null, skip: tr('Skip') }
   } else {
     renderSetupSummary(info, lights)
     const ready = setupReady()
@@ -1579,7 +1614,7 @@ function syncKeyboardChoice() {
   const p = profileById(settings.kbChoice)
   const info = typeof keyboardInfo === 'function' ? keyboardInfo() : null
   const live = info && info.connected ? [info.name, keysText(info)].filter(Boolean).join(', ') : ''
-  setText($('kbChoiceValue'), live || (p ? p.name : 'Not chosen yet'))
+  setText($('kbChoiceValue'), live || (p ? p.name : tr('Not chosen yet')))
   const noLights = settings.kbChoice === 'screen' || settings.kbChoice === 'midi' || settings.kbChoice === 'other'
   const hideLights = noLights && !midiOutput && !midiOutput2 && !daemon?.ready && !(typeof genericLightsVisible === 'function' && genericLightsVisible())
   $('setLights').classList.toggle('hidden', hideLights)
@@ -1591,10 +1626,10 @@ function renderSetupSummary(info, lights) {
   const choice = normalizeChoice(settings.kbChoice)
   const on = info.connected
   const rows = [
-    [on || choice === 'screen', on ? info.name || 'Keyboard' : choice === 'screen' ? 'On-screen keys' : 'No keyboard yet'],
+    [on || choice === 'screen', on ? info.name || tr('Keyboard') : choice === 'screen' ? tr('On-screen keys') : tr('No keyboard yet')],
     on && keysText(info) ? [true, keysText(info)] : null,
-    profileById(choice)?.lights || (on && (lights === 'on' || lights === 'midi' || lights === 'party')) ? [on && (lights === 'on' || lights === 'midi' || lights === 'party'), on && (lights === 'on' || lights === 'midi' || lights === 'party') ? 'Lights on' : 'Lights when connected'] : null,
-    [settings.volume > 0, settings.volume > 0 ? 'Sound on' : 'Sound muted']
+    profileById(choice)?.lights || (on && (lights === 'on' || lights === 'midi' || lights === 'party')) ? [on && (lights === 'on' || lights === 'midi' || lights === 'party'), on && (lights === 'on' || lights === 'midi' || lights === 'party') ? tr('Lights on') : tr('Lights when connected')] : null,
+    [settings.volume > 0, settings.volume > 0 ? tr('Sound on') : tr('Sound muted')]
   ].filter(Boolean)
   const html = rows.map(([ok, text]) => `<li data-state="${ok ? 'ok' : 'skip'}"><span class="ob-mark">${SETUP_CHECK}</span><span>${escapeHtml(text)}</span></li>`).join('')
   const list = $('obSummary')
@@ -1662,10 +1697,10 @@ function wireFirstRunUI() {
     bleScanning(true)
     $('obTrouble').open = false
     $('obSearch').scrollIntoView?.({ block: 'nearest' })
-    status('Scanning for Bluetooth keyboards…')
+    status(tr('Scanning for Bluetooth keyboards…'))
   }
   $('obBluetoothSettings').onclick = () => {
-    if (IS_IOS) void androidRequest('recordOpenSettings').catch(() => status('Allow Bluetooth in Settings, then return to Keylight.'))
+    if (IS_IOS) void androidRequest('recordOpenSettings').catch(() => status(tr('Allow Bluetooth in Settings, then return to Keylight.')))
   }
   $('obTrySound').onclick = $('obTestNote').onclick
   $('iosSoundTest').onclick = $('obTestNote').onclick
@@ -1679,7 +1714,7 @@ function wireFirstRunUI() {
   })
   $('swapLights').onclick = () => { swapLights(); runLightTest() }
   if ($('obCopy')) $('obCopy').onclick = async () => {   // not in the iPhone/iPad page
-    try { await copyText($('obCode').textContent); status('Copied: paste it into Terminal') } catch { status('Select the two lines and copy them with ⌘C') }
+    try { await copyText($('obCode').textContent); status(tr('Copied: paste it into Terminal')) } catch { status(tr('Select the two lines and copy them with ⌘C')) }
   }
   for (const id of ['kbPort', 'obKbPort']) $(id).onchange = (e) => { settings.kbPort = e.target.value; saveSettings(); bindMidiPorts(); fillKbPorts() }
   $('kbRetry').onclick = $('obMidiRetry').onclick = retryMidiOpen
@@ -1696,12 +1731,11 @@ function wireFirstRunUI() {
   window.addEventListener('keylight:midi', (e) => {
     renderSetup()
     const d = e.detail || {}
-    if (d.status !== 'Connecting...') connBanner?.update({ connected: !!d.connected, name: setupKeyboardInfo().name || d.name || '' })
+    if (!midiOpening) connBanner?.update({ connected: !!d.connected, name: setupKeyboardInfo().name || d.name || '' })
   }, true)
   // the keyboard model changing (a second block snapped on or off, keyboardInfo in app.js)
   window.addEventListener('keylight:keyboard', () => { syncKeyboardChoice(); renderSetup() })
   connBanner = mountConnBanner()
-  wireBle()
 }
 
 // In the setup, Return takes the step's main button (focus sits on the step title, where Return does nothing),
@@ -1760,8 +1794,8 @@ function showAudioLatency() {
   if (!el) return
   const l = latencyInfo()
   el.textContent = l.output
-    ? Math.round((l.base + l.output) * 1000) + ' ms (' + (l.base * 1000).toFixed(1) + ' buffer + ' + Math.round(l.output * 1000) + ' output)'
-    : 'Not set'
+    ? Math.round((l.base + l.output) * 1000) + ' ms (' + (l.base * 1000).toFixed(1) + tr(' buffer + ') + Math.round(l.output * 1000) + tr(' output)')
+    : tr('Not set')
 }
 
 // Settings > Appearance and accessibility: vibration feedback (iPhone/iPad) and the text size slider; the Settings search; haptics on taps
@@ -1829,14 +1863,19 @@ function wireUI() {
   $('homeExperienceDismiss').onclick = () => { dismissExperienceCard(); $('continuePlay').focus() }
   wireKeysUI()
   performanceControls = mountPerformanceControls(status)
-  backupControls = mountBackupControls($('backupControls'), { listSongs: listImported, saveSongs: saveImportedBatch, storage: localStorage, notice: status, onRestored: () => location.reload() })
+  backupControls = mountBackupControls($('backupControls'), { listSongs: listImported, saveSongs: saveImportedBatch, storage: localStorage, notice: status, onRestored: reloadAfterSave })
   mountReminders({ settings, save: saveSettings, notice: status })   // daily practice reminder, iPhone/iPad only
   // a paid library piece opened from a placement exam plays for free, but it cannot be copied into
   // the library as an imported song: the editor is where that copy is saved, so it opens the paywall
-  $('editSong').onclick = () => {
+  $('editSong').onclick = async () => {
     if (editorBlocked()) { void openPaywall(); return }
     cancelSongGuide()
-    guided.close(); player?.pause(); endTake('editing notes'); rollEditor.open()
+    guided.close(); player?.pause(); endTake('editing notes')
+    try { await rollEditor.open() } catch (error) {
+      if (error?.message === LIBRARY_READ_ERROR) return   // readSongStorage already showed recovery steps
+      recordDiagnosticFailure('Player', 'Open note editor', error)
+      status(tr('Couldn’t open this song'))
+    }
   }
   // the same editor opens over the player: More, where the button is, closes first
   $('editSong').addEventListener('click', () => playerHud.closeMore(), true)
@@ -1863,7 +1902,7 @@ function wireUI() {
     return airKeys
   }
   const appQuery = new URLSearchParams(location.search)
-  const version = appQuery.get('appVersion') || 'development checkout'
+  const version = appQuery.get('appVersion') || tr('development checkout')
   const build = appQuery.get('appBuild')
   const displayVersion = build ? `${version} (${build})` : version
   airSource = mountAirwaveSource({ settings, save: saveSettings, getKeys: airwaveKeys, notice: status,
@@ -1873,9 +1912,10 @@ function wireUI() {
     version: displayVersion,
     airwaveMidi: () => performanceControls?.airwaveState() })
   cameraCoach = mountCameraCoach({ settings, save: saveSettings, getTracker: () => (airSource.selected() ? airSource.tracker : tracker),
-    getKeys: () => airSource.selected() ? airwaveKeys() : onScreenKeys(), getKeyCount: kbKeys, sourceName: () => (airSource.selected() ? 'Airwave sensor' : 'camera') })
+    getKeys: () => airSource.selected() ? airwaveKeys() : onScreenKeys(), getKeyCount: kbKeys, sourceName: () => (airSource.selected() ? tr('Airwave sensor') : tr('camera')) })
   const bugDialog = $('bugDialog')
   const composer = mountBugReport(bugDialog, {
+    tr,
     platform: IS_ANDROID ? 'Android' : IS_IOS ? 'iOS' : IS_WIN ? 'Windows' : 'Mac',
     version: displayVersion,
     getDetails: () => ({
@@ -1893,16 +1933,16 @@ function wireUI() {
   }
   bugDialog.addEventListener('keydown', (event) => event.stopPropagation())
   bugDialog.addEventListener('close', () => $('openBugReport').focus({ preventScroll: true }))
-  if (!IS_NATIVE_HOST) $('communityLabel').textContent = 'Discord community'
+  if (!IS_NATIVE_HOST) $('communityLabel').textContent = tr('Discord community')
   $('openCommunity').onclick = async () => {
     const url = 'https://keylightpiano.app/community'
-    $('helpStatus').textContent = await openExternalAsync(url) ? '' : 'Open ' + url + ' in your browser.'
+    $('helpStatus').textContent = await openExternalAsync(url) ? '' : tr('Open {0} in your browser.', url)
   }
   $('contactSupport').onclick = async () => {
     const mail = 'mailto:support@keylightpiano.app?subject=Keylight%20support&body=Hello%20Keylight%2C%0A%0A'
     $('helpStatus').textContent = await openExternalAsync(mail)
-      ? 'If your email app didn’t open, write to support@keylightpiano.app.'
-      : 'No email app opened. Write to support@keylightpiano.app.'
+      ? tr('If your email app didn’t open, write to support@keylightpiano.app.')
+      : tr('No email app opened. Write to support@keylightpiano.app.')
   }
   mountDiagnostics(() => ({
     version: displayVersion,
@@ -1921,17 +1961,17 @@ function wireUI() {
     const fake = query.has('devicefake')     // a stand-in keyboard, for screenshots and the self-test
     deviceSupport = mountDeviceSupport({
       fake, getMidi: () => fakeSupportMidi || (fake ? (fakeSupportMidi = fakeMidiAccess()) : midi),
-      platform: IS_ANDROID ? 'Android' : IS_IOS ? 'iOS' : IS_WIN ? 'Windows' : 'Mac', version: query.get('appVersion') || 'development checkout',
+      platform: IS_ANDROID ? 'Android' : IS_IOS ? 'iOS' : IS_WIN ? 'Windows' : 'Mac', version: query.get('appVersion') || tr('development checkout'),
       usbProbe: () => (fakeSupportMidi ? fakeUsb() : usbProbe()),
       boundInputs: () => [midiInput, midiInput2],
       appKeys: () => kbKeys(),
-      lightRoute: () => (pageDrives() ? 'full colour (in app)' : framesDrive() ? 'full colour frames' : partyBound() ? (partyUsable() ? 'key lights (' + partyDiagnostics().profile + ')' : 'none') : hasNoteLightPort() ? 'MIDI notes' : midiLightPortNow ? 'MIDI key lights (' + settings.midiLightMode + ')' : 'none'),
+      lightRoute: () => (pageDrives() ? tr('full colour (in app)') : framesDrive() ? tr('full colour frames') : partyBound() ? (partyUsable() ? tr('key lights ({0})', partyDiagnostics().profile) : tr('none')) : hasNoteLightPort() ? tr('MIDI notes') : midiLightPortNow ? tr('MIDI key lights ({0})', settings.midiLightMode) : tr('none')),
       keyLights: () => (partyBound() ? partyDiagnostics() : null),
       lightsNote: () => (partyBound() && !partyUsable() ? lightFallbackMessage() || partyStateText() : ''),
       canTestLights: () => hasNoteLightPort() || framesDrive() || partyUsable() || !!midiLightPortNow,
       lightsBusy: () => !!$('testLights').disabled || midiLightBusy,
       // the guided light probe: never a Note On to a key-light keyboard (it would be heard as a key press)
-      probeBlocked: (port) => (isPartyOut(port) || ownedMidiLightPorts().includes(port) ? 'Keylight already lights this keyboard itself. Use Light the keys above.' : ''),
+      probeBlocked: (port) => (isPartyOut(port) || ownedMidiLightPorts().includes(port) ? tr('Keylight already lights this keyboard itself. Use Light the keys above.') : ''),
       runLightProbe: (port, probeId, holdMs) => runMidiProbe(port, probeId, holdMs),
       cancelMidiProbe: () => cancelMidiProbe(),
       applyMidiLights: (mode, portId) => applyMidiLights(mode, portId),
@@ -1952,12 +1992,12 @@ function wireUI() {
     document.querySelector('#topbar .top-actions').append($('openImport'))
     document.querySelector('#onboarding .ob-rain')?.remove()      // P9: no ghost strip of falling notes behind the welcome (the desktop keeps its own)
     buildSongsHeader()
-    $('openImport').setAttribute('aria-label', 'Add a song')
+    $('openImport').setAttribute('aria-label', tr('Add a song'))
     mountSheetDrag({ closeImport: closeImportSheet, closeFilters: () => closeFilterSheet(true), closeMore: () => $('hudMoreClose').click() })
   } else if (IS_ANDROID) {
     // Keep Add after Filter in tab order as the two rows fold into one.
     $('openFilters').after($('openImport'))
-    $('search').placeholder = 'Search'
+    $('search').placeholder = tr('Search')
   }
   for (const b of document.querySelectorAll('#nav button')) b.onclick = () => showScreen(b.dataset.screen, { tab: true })
   $('back').onclick = () => {
@@ -1980,7 +2020,7 @@ function wireUI() {
     renderLibrary()
   }
   $('accompanyToggle').checked = settings.accompany !== false
-  $('accompanyToggle').onchange = (e) => { settings.accompany = e.target.checked; saveSettings(); if (player) player.epoch++; status(settings.accompany ? 'The app plays the other hand for you' : 'Only your own playing sounds') }
+  $('accompanyToggle').onchange = (e) => { settings.accompany = e.target.checked; saveSettings(); if (player) player.epoch++; status(settings.accompany ? tr('The app plays the other hand for you') : tr('Only your own playing sounds')) }
   $('btnPlay').onclick = togglePlay
   $('btnRestart').onclick = () => restartSong()
   $('btnMetro').onclick = () => toggleSetting('metronome')
@@ -2004,7 +2044,7 @@ function wireUI() {
     if (!libraryReadFailed && screen === 'search' && (document.activeElement === btn || document.activeElement === document.body)) focusSearchChip()
   }
   // playground scale picker
-  $('fpRoot').innerHTML = NOTE_PCS.map((n, i) => `<option value="${i}">${n}</option>`).join('')
+  $('fpRoot').innerHTML = NOTE_PCS.map(noteNames.symbol).map((n, i) => `<option value="${i}">${n}</option>`).join('')
   $('fpScale').innerHTML = SCALES.map(([n], i) => `<option value="${i}">${n}</option>`).join('')
   $('fpRoot').onchange = (e) => { freeRoot = Number(e.target.value); syncFreeplayBar() }
   $('fpScale').onchange = (e) => { freeScaleIdx = Number(e.target.value); syncFreeplayBar() }
@@ -2014,22 +2054,22 @@ function wireUI() {
   $('camSelect').onchange = (e) => { settings.camId = e.target.value; saveSettings(); if (cameraOn()) startCamera() }
   $('camToggle').onclick = () => (cameraOn() ? stopCamera() : startCamera())
   $('camAuto').onclick = autoCalibrate
-  $('camManual').onclick = () => { if (!cameraOn()) { status('Start the camera first'); return } camPicking = 'a'; camStatus('Click the centre of the leftmost key in the picture') }
+  $('camManual').onclick = () => { if (!cameraOn()) { status(tr('Start the camera first')); return } camPicking = 'a'; camStatus(tr('Click the centre of the leftmost key in the picture')) }
   $('camSetupCanvas').onclick = (e) => {
     if (!camPicking || !tracker) return
     const r = e.target.getBoundingClientRect()
     let x = (e.clientX - r.left) / r.width
     const y = (e.clientY - r.top) / r.height
     if (tracker.mirror) x = 1 - x
-    if (camPicking === 'a') { tracker._pickA = { x, y }; camPicking = 'b'; camStatus('Now click the centre of the rightmost key') }
+    if (camPicking === 'a') { tracker._pickA = { x, y }; camPicking = 'b'; camStatus(tr('Now click the centre of the rightmost key')) }
     else {
       tracker.calib = { a: tracker._pickA, b: { x, y } }
       settings.camCalib = tracker.calib; saveSettings(); camPicking = null
-      camStatus('Tracking. Keys set.')
+      camStatus(tr('Tracking. Keys set.'))
     }
   }
   $('btnCamera').onclick = () => {
-    if (!cameraOn()) { showScreen('settings'); status('Start the camera here, then find the keys'); return }
+    if (!cameraOn()) { showScreen('settings'); status(tr('Start the camera here, then find the keys')); return }
     $('camPip').classList.toggle('hidden')
   }
   refreshCameraList()
@@ -2074,8 +2114,8 @@ function wireUI() {
   if (IS_IOS) {
     $('dropZone').hidden = true
     $('impChooseIOS').hidden = false
-    $('impChooseIOS').onclick = () => void androidRequest('incomingChoose').catch((error) => status(error.message))
-    if (canMakeCovers()) $('impSimplifyLabel').textContent = 'Simplify solo recordings to melody and bass'
+    $('impChooseIOS').onclick = () => void androidRequest('incomingChoose').catch((error) => status(hostNotice(error.message)))
+    if (canMakeCovers()) $('impSimplifyLabel').textContent = tr('Simplify solo recordings to melody and bass')
   }
   wireSongRecorder()
   mountIncomingFile({ handle: async (file, options) => {
@@ -2121,8 +2161,8 @@ function wireUI() {
       if (d == null || mediaToken !== generation) return
       backingName = f.name
       $('backingState').textContent = `${f.name} (${d.toFixed(1)}s)`
-      status('Accompaniment attached (piano muted): ' + f.name)
-    } catch (err) { if (mediaToken === generation) status('Could not decode audio: ' + err.message) }
+      status(tr('Accompaniment attached (piano muted): {0}', f.name))
+    } catch (err) { if (mediaToken === generation) status(tr('Could not decode audio: {0}', err.message)) }
   }
   $('fullMixFile').onchange = async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return
@@ -2132,14 +2172,14 @@ function wireUI() {
       if (d == null || mediaToken !== generation) return
       fullName = f.name
       $('fullState').textContent = `${f.name} (${d.toFixed(1)}s)`
-      status('Full mix attached (used in Watch): ' + f.name)
-    } catch (err) { if (mediaToken === generation) status('Could not decode audio: ' + err.message) }
+      status(tr('Full mix attached (used in Watch): {0}', f.name))
+    } catch (err) { if (mediaToken === generation) status(tr('Could not decode audio: {0}', err.message)) }
   }
   $('waitMode').value = settings.waitMode || 'pauseAndSnap'
   $('waitMode').onchange = (e) => {
     settings.waitMode = e.target.value; saveSettings()
     if (player && player.mode === 'PRACTISE') player.setAdvancement(settings.waitMode)
-    status('Practice wait: ' + (settings.waitMode === 'pauseAndSnap' ? 'wait for the note' : 'pause & continue'))
+    status(tr('Practice wait: {0}', settings.waitMode === 'pauseAndSnap' ? tr('wait for the note') : tr('pause & continue')))
   }
   instrumentControls = mountInstrumentControls({ settings, save: saveSettings, notice: status, changed: syncHudButtons })
   const kbdSel = $('kbdMode')
@@ -2156,11 +2196,11 @@ function wireUI() {
       saveSettings()
       syncMidiLights()
       const label = (MIDI_LIGHT_MODES.find((m) => m.id === settings.midiLightMode) || {}).label
-      status(settings.midiLightMode === 'off' ? 'MIDI key lights are off' : midiLightPortNow ? 'MIDI key lights: ' + label : midiLightPortRefused() ? 'This output is already lit by Keylight.' : 'MIDI key lights: ' + label + '. Choose an output below, or connect your keyboard')
+      status(settings.midiLightMode === 'off' ? tr('MIDI key lights are off') : midiLightPortNow ? tr('MIDI key lights: {0}', label) : midiLightPortRefused() ? tr('This output is already lit by Keylight.') : tr('MIDI key lights: {0}. Choose an output below, or connect your keyboard', label))
     }
     $('midiLightPort').onchange = (e) => {
       settings.midiLightPort = e.target.value; saveSettings(); syncMidiLights()
-      if (settings.midiLightMode !== 'off' && !midiLightPortNow && midiLightPortRefused()) status('This output is already lit by Keylight.')
+      if (settings.midiLightMode !== 'off' && !midiLightPortNow && midiLightPortRefused()) status(tr('This output is already lit by Keylight.'))
     }
   }
   $('userColor').value = settings.userColor
@@ -2174,7 +2214,7 @@ function wireUI() {
     saveSettings()
     syncPartyLights(true)
     refreshPartyUi()
-    status(settings.partyColor === 'rgb' ? 'Lights colour: the same colours as the screen' : settings.partyColor === 'one' ? 'Lights colour: one colour' : 'Lights colour: hand colours. This is a try-it option: if the keys look wrong, go back to the screen’s colours')
+    status(settings.partyColor === 'rgb' ? tr('Lights colour: the same colours as the screen') : settings.partyColor === 'one' ? tr('Lights colour: one colour') : tr('Lights colour: hand colours. This is a try-it option: if the keys look wrong, go back to the screen’s colours'))
   }
   $('exprToggle').checked = !!settings.expression
   $('glideToggle').checked = !!settings.glide
@@ -2185,7 +2225,7 @@ function wireUI() {
     saveSettings()
     applyDeviceMode()
     $('mpeState').textContent = exprStateText()
-    status(settings.expression ? 'Pressure on: press into a held key to swell strings, flute and synths' : 'Pressure off')
+    status(settings.expression ? tr('Pressure on: press into a held key to swell strings, flute and synths') : tr('Pressure off'))
   }
   // Rocking a key sideways bends its pitch: off unless asked for (a piano key doesn't bend)
   $('glideToggle').onchange = (e) => {
@@ -2194,7 +2234,7 @@ function wireUI() {
     saveSettings()
     applyDeviceMode()
     $('mpeState').textContent = exprStateText()
-    status(settings.glide ? 'Pitch bend on: rock a held key left or right to bend it' : 'Pitch bend off: rocking a key no longer changes its pitch')
+    status(settings.glide ? tr('Pitch bend on: rock a held key left or right to bend it') : tr('Pitch bend off: rocking a key no longer changes its pitch'))
   }
   $('exactColors').checked = !!settings.exactColors
   $('exactColors').onchange = (e) => {
@@ -2202,7 +2242,7 @@ function wireUI() {
     saveSettings()
     if (!settings.exactColors) leaveApiMode()
     clearNoteLights()
-    status(settings.exactColors ? 'Exact colours on: each key lights in its true colour' : 'Exact colours off: keys use the keyboard\'s own colours')
+    status(settings.exactColors ? tr('Exact colours on: each key lights in its true colour') : tr('Exact colours off: keys use the keyboard\'s own colours'))
   }
   const bendSel = $('bendRange')
   if (bendSel) {
@@ -2216,14 +2256,14 @@ function wireUI() {
     settings.recordTakes = e.target.checked
     saveSettings()
     if (!settings.recordTakes) endTake('switched off')
-    status(settings.recordTakes ? 'Each run in the player is recorded to ' + TAKES_FOLDER : 'Takes are no longer recorded')
+    status(settings.recordTakes ? tr('Each run in the player is recorded to {0}', TAKES_FOLDER) : tr('Takes are no longer recorded'))
   }
   $('recPill').onclick = () => { takeDeclined = freeplay ? 'playground' : player; endTake('REC button') }
   onTakeChange(syncRecPill)
   // a take stopped by its time limit isn't followed by a new one of the same run: a song
   // left looping would otherwise be recorded 15 minutes at a time for ever
   onTakeChange((state) => { if (state && state.stopping && state.reason === 'time limit' && takeRun) takeDeclined = takeRun })
-  $('bandToggle').onchange = (e) => { settings.band = e.target.checked; saveSettings(); status('Generated band ' + (settings.band ? 'on' : 'off')) }
+  $('bandToggle').onchange = (e) => { settings.band = e.target.checked; saveSettings(); status(settings.band ? tr('Generated band on') : tr('Generated band off')) }
   // show and apply the saved values (the sliders used to come back at their defaults)
   // a light stage this device chose by itself shows as Lite, so picking Full here fires and turns it off
   if (stageLite()) document.documentElement.classList.add('fx-lite')
@@ -2232,24 +2272,24 @@ function wireUI() {
     settings.fx = e.target.value === 'lite' ? 'lite' : 'full'; saveSettings()
     if (settings.fx === 'full' && stageLevel) setStageLevel(0, true)
     stageResizePending = true
-    window.keylightSetFx?.(settings.fx); status('Visual effects: ' + (settings.fx === 'lite' ? 'Lite' : 'Full'))
+    window.keylightSetFx?.(settings.fx); status(tr('Visual effects: {0}', settings.fx === 'lite' ? tr('Lite') : tr('Full')))
   }
   $('goalMin').value = String(settings.goalMin)
-  $('goalMin').onchange = (e) => { settings.goalMin = cleanGoal(e.target.value); saveSettings(); updateGoal(); status('Daily goal: ' + settings.goalMin + ' minutes') }
+  $('goalMin').onchange = (e) => { settings.goalMin = cleanGoal(e.target.value); saveSettings(); updateGoal(); status(tr('Daily goal: {0}', countText(settings.goalMin, '{0} minute', '{0} minutes'))) }
   syncLevelSettings()
   $('experienceSel').onchange = (e) => {
     const id = normalizeExperience(e.target.value)
-    if (!id) { settings.experience = ''; saveSettings(); course.refreshExperience(); return status('Level cleared. Your other settings stay as they are') }
+    if (!id) { settings.experience = ''; saveSettings(); course.refreshExperience(); return status(tr('Level cleared. Your other settings stay as they are')) }
     applyExperience(id)
     const name = EXPERIENCES.find((x) => x.id === id).name
-    status('Level: ' + name + '. Finger numbers, speed and hand placement are set to suit it')
+    status(tr('Level: {0}. Finger numbers, speed and hand placement are set to suit it', name))
   }
   $('handGuideSel').onchange = (e) => {
     settings.handGuide = ['auto', 'always', 'off'].includes(e.target.value) ? e.target.value : 'off'
     settings.handGuideRuns = 0
     handGuideShownKey = ''
     saveSettings()
-    status(settings.handGuide === 'off' ? 'Hand placement off' : settings.handGuide === 'always' ? 'Hand placement before every new hand position' : 'Hand placement on until you play well')
+    status(settings.handGuide === 'off' ? tr('Hand placement off') : settings.handGuide === 'always' ? tr('Hand placement before every new hand position') : tr('Hand placement on until you play well'))
   }
   $('goalRing').onclick = () => jumpSettings('setPractice', true)
   wireFeelSettings()
@@ -2276,7 +2316,7 @@ function wireUI() {
     // when it is back); show that, so picking the default is a real change
     if (settings.audioOutput && !list.some((o) => o.id === settings.audioOutput)) {
       const el = document.createElement('option')
-      el.value = settings.audioOutput; el.textContent = 'Saved output (not connected now)'
+      el.value = settings.audioOutput; el.textContent = tr('Saved output (not connected now)')
       outSel.appendChild(el)
     }
     outSel.value = settings.audioOutput || ''
@@ -2284,12 +2324,12 @@ function wireUI() {
   let outputSelection = 0
   outSel.onchange = async () => {
     const selection = ++outputSelection
-    const label = outSel.selectedOptions[0]?.textContent || 'System default'
+    const label = outSel.selectedOptions[0]?.textContent || tr('System default')
     settings.audioOutput = outSel.value
     saveSettings()
     const ok = await setOutput(settings.audioOutput)
     if (selection !== outputSelection) return
-    status(ok ? 'Sound plays on ' + label : 'That output is not available, using the system default')
+    status(ok ? tr('Sound plays on {0}', label) : tr('That output is not available, using the system default'))
     setTimeout(showAudioLatency, 1500)   // the output figure settles once the device has played a moment
   }
   navigator.mediaDevices.addEventListener('devicechange', fillOutputs)
@@ -2299,7 +2339,8 @@ function wireUI() {
   // keyboard's octave calibration, your light style and colour. Only progress keys go,
   // so favourites, added songs and anything else stored stay.
   $('resetProgress').onclick = async () => {
-    if (!(await askConfirm('Reset your progress on ' + THIS_COMPUTER + '?', 'This erases your stars and best scores, lessons, games, Scales & chords, guided practice progress and weak bars, your Practice results, minutes played, your streak and recently played songs. Your settings, guided practice preferences, favourites, practice bookmarks, added songs and Jam sessions are kept.', 'Reset progress'))) return
+    if (!(await askConfirm(tr('Reset your progress on {0}?', THIS_COMPUTER), tr('This erases your stars and best scores, lessons, games, Scales & chords, guided practice progress and weak bars, your Practice results, minutes played, your streak and recently played songs. Your settings, guided practice preferences, favourites, practice bookmarks, added songs and Jam sessions are kept.'), tr('Reset progress')))) return
+    if (pageHeld()) return status(tr('Wait for the current file operation to finish, then try again.'))
     try {
       for (const k of Object.keys(localStorage)) if (isProgressKey(k)) localStorage.removeItem(k)
     } catch (error) {
@@ -2310,8 +2351,9 @@ function wireUI() {
     location.reload()
   }
   if ($('resetSettings')) $('resetSettings').onclick = async () => {
-    if (!(await askConfirm('Put every setting back to its default?', 'This resets sound, lights, practice options, your colour and the keyboard octave calibration. Your progress is kept.', 'Reset settings'))) return
-    try { localStorage.removeItem('lumi.settings') } catch (error) {
+    if (!(await askConfirm(tr('Put every setting back to its default?'), tr('This resets sound, lights, practice options, your colour and the keyboard octave calibration. Your progress is kept.'), tr('Reset settings')))) return
+    if (pageHeld()) return status(tr('Wait for the current file operation to finish, then try again.'))
+    try { localStorage.setItem('lumi.settings', JSON.stringify({ language: settings.language, notation: settings.notation })) } catch (error) {
       recordDiagnosticFailure('Storage', 'Reset settings', error)
       showSettingsStorageError(SETTINGS_WRITE_ERROR)
       return
@@ -2329,7 +2371,7 @@ function wireUI() {
     const lesson = lessonMeta && LESSONS.find((l) => l.id === lessonMeta.id)
     if (lesson) return startLessonStep(lesson, target)
     if (courseRun?.item.params.watchFirst && target === 'PRACTISE') {
-      $('subtitle').textContent = 'Course' + dot() + 'aim for ' + passText(courseRun.item)
+      $('subtitle').textContent = tr('Course{0}aim for {1}', dot(), passText(courseRun.item))
     }
     setMode(target, { guide: false })
     restartSong(true)
@@ -2520,10 +2562,10 @@ globalThis.__keylightBack = () => {
 /* ============================== screens ============================== */
 // Search has no title: its "Search here" pill sits in the middle of the top bar instead
 const SCREEN_TITLES = {
-  home: ['', ''], course: ['Course', 'Learn piano step by step'], search: ['Songs', ''], achievements: ['Achievements', 'Your progress on ' + THIS_COMPUTER],
-  quiz: ['', ''], exercise: ['Course', 'Learn piano step by step'], practice: ['Practice', 'Short exercises, and places to play freely'], jam: ['Jam', 'Loop and layer your own music'],
-  toolbox: ['Scales & chords', 'Pick a key, then practise it'], games: ['Games', 'Hit the notes in time, beat the pass mark'],
-  settings: ['Settings', 'Lights, sound and practice']
+  home: ['', ''], course: [tr('Course'), tr('Learn piano step by step')], search: [tr('Songs'), ''], achievements: [tr('Achievements'), tr('Your progress on {0}', THIS_COMPUTER)],
+  quiz: ['', ''], exercise: [tr('Course'), tr('Learn piano step by step')], practice: [tr('Practice'), tr('Short exercises, and places to play freely')], jam: [tr('Jam'), tr('Loop and layer your own music')],
+  toolbox: [tr('Scales & chords'), tr('Pick a key, then practise it')], games: [tr('Games'), tr('Hit the notes in time, beat the pass mark')],
+  settings: [tr('Settings'), tr('Lights, sound and practice')]
 }
 // Where Back goes lives in nav.js. showScreen records the move on its stack; showScreenNow below
 // does the switch (and the clean-up of the screen being left) and is only called by the stack.
@@ -2644,6 +2686,7 @@ function showScreen(name, opts = {}) {
 }
 function showScreenNow(name) {
   songRequests.cancel()
+  rollEditor.cancelOpen()
   if (name !== 'play' && $('status').matches('.ready-cue, .speed-cue, .wait-cue')) $('status').classList.remove('show')
   if (name !== 'play') lyricsEditor.close()
   closeViewMenu()
@@ -2697,7 +2740,7 @@ function showScreenNow(name) {
   if (name === 'games') renderGames()
   if (name === 'toolbox') renderToolbox()
   if (name === 'settings') { refreshProgressUI(); syncKbRange(); if ($('setDiagnostics')?.open) diagDraw() }
-  if (name === 'play') { $('title').textContent = song ? song.title : freeplay ? 'Playground' : 'Play'; $('subtitle').textContent = song ? (song.artist || '') : '' }
+  if (name === 'play') { $('title').textContent = song ? song.title : freeplay ? tr('Playground') : tr('Play'); $('subtitle').textContent = song ? (artistLabel(song) || '') : '' }
   resize()
   tvSyncLayout()
   tvSendScreen()
@@ -2801,22 +2844,31 @@ function renderAchievements() {
   vals.forEach((v, i) => {
     const el = document.createElement('div')
     el.className = 'day' + (i === 6 ? ' today' : '')
-    el.innerHTML = `<div class="bar" style="height:0%"></div><span>${v.d.toLocaleDateString(undefined, { weekday: 'short' })}</span>`
+    const day = v.d.toLocaleDateString(language, { weekday: 'long' })
+    const duration = Math.round(v.secs / 60)
+    const description = day + (language === 'ar' ? '، ' : ', ') + countText(duration, '{0} minute', '{0} minutes')
+    el.setAttribute('role', 'img')
+    el.setAttribute('aria-label', description)
+    el.title = description
+    el.innerHTML = '<div class="bar" style="height:0%"></div><span></span>'
+    // In Arabic, "short" still returns the entire weekday. The narrow
+    // names are distinct and fit all seven days on a small phone.
+    el.lastElementChild.textContent = v.d.toLocaleDateString(language, { weekday: language === 'ar' ? 'narrow' : 'short' })
     week.appendChild(el)
     requestAnimationFrame(() => { el.querySelector('.bar').style.height = Math.max(3, (v.secs / max) * 100) + '%' })
   })
   // badges
   const lessonsDone = LESSONS.filter(lessonComplete).length
   const BADGES = [
-    { name: 'First notes', sub: 'Play your first song', on: played >= 1, icon: 'i-keys' },
-    STUDIO ? { name: 'Three stars', sub: 'Get 3 stars on a song', on: songs.some((l) => starsShown(bestFor(l.file)) >= 3), icon: 'i-star' }
-      : { name: 'Five stars', sub: 'Get 5 stars on a song', on: songs.some((l) => bestFor(l.file) >= 5), icon: 'i-star' },
-    { name: 'On a roll', sub: '3-day streak', on: streak >= 3, icon: 'i-flame' },
-    { name: 'Week warrior', sub: '7-day streak', on: streak >= 7, icon: 'i-flame' },
-    { name: 'Student', sub: 'Finish a lesson', on: lessonsDone >= 1, icon: 'i-check' },
-    { name: 'Graduate', sub: 'Finish every lesson', on: lessonsDone === LESSONS.length, icon: 'i-trophy' },
-    { name: 'Arcade', sub: 'Pass a game', on: GAMES.some((g) => gameBest(g.id) > 0), icon: 'i-trophy' },
-    { name: 'Hour of music', sub: 'Play for 60 minutes', on: minutes >= 60, icon: 'i-clock' }
+    { name: tr('First notes'), sub: tr('Play your first song'), on: played >= 1, icon: 'i-keys' },
+    STUDIO ? { name: tr('Three stars'), sub: tr('Get 3 stars on a song'), on: songs.some((l) => starsShown(bestFor(l.file)) >= 3), icon: 'i-star' }
+      : { name: tr('Five stars'), sub: tr('Get 5 stars on a song'), on: songs.some((l) => bestFor(l.file) >= 5), icon: 'i-star' },
+    { name: tr('On a roll'), sub: tr('3-day streak'), on: streak >= 3, icon: 'i-flame' },
+    { name: tr('Week warrior'), sub: tr('7-day streak'), on: streak >= 7, icon: 'i-flame' },
+    { name: tr('Student'), sub: tr('Finish a lesson'), on: lessonsDone >= 1, icon: 'i-check' },
+    { name: tr('Graduate'), sub: tr('Finish every lesson'), on: lessonsDone === LESSONS.length, icon: 'i-trophy' },
+    { name: tr('Arcade'), sub: tr('Pass a game'), on: GAMES.some((g) => gameBest(g.id) > 0), icon: 'i-trophy' },
+    { name: tr('Hour of music'), sub: tr('Play for 60 minutes'), on: minutes >= 60, icon: 'i-clock' }
   ]
   const bg = $('badgeGrid')
   bg.innerHTML = BADGES.map((b) => `<div class="badge ${b.on ? 'on' : ''}"><div class="b-icon"><svg><use href="#${b.icon}"/></svg></div><div class="b-name">${b.name}</div><div class="b-sub">${b.sub}</div></div>`).join('')
@@ -2824,8 +2876,8 @@ function renderAchievements() {
   const bl = $('bestList')
   const rows = songs.map((l) => ({ l, b: bestFor(l.file) })).filter((x) => x.b > 0).sort((a, b) => b.b - a.b)
   bl.innerHTML = rows.length
-    ? rows.map(({ l, b }) => `<div class="best-row">${itemCover(l, { size: 'thumb' })}<div class="br-name">${escapeHtml(l.title)}<div class="tile-sub">${escapeHtml(l.artist)}</div></div><span class="g-stars">${starRowHTML(b)}</span></div>`).join('')
-    : '<div class="empty" style="padding:24px 0">Finish a song to see your best scores here.<div class="empty-actions"><button class="mini-btn" data-empty="lessons">Play a lesson</button><button class="mini-btn" data-empty="add">Add a song</button></div></div>'
+    ? rows.map(({ l, b }) => `<div class="best-row">${itemCover(l, { size: 'thumb' })}<div class="br-name">${escapeHtml(l.title)}<div class="tile-sub">${escapeHtml(artistLabel(l))}</div></div><span class="g-stars">${starRowHTML(b)}</span></div>`).join('')
+    : `<div class="empty" style="padding:24px 0">${trHtml('Finish a song to see your best scores here.')}<div class="empty-actions"><button class="mini-btn" data-empty="lessons">${trHtml('Play a lesson')}</button><button class="mini-btn" data-empty="add">${trHtml('Add a song')}</button></div></div>`
 }
 
 /* ============================== library ============================== */
@@ -2856,7 +2908,7 @@ const bestPercentFor = (file) => bestFor(file, 'lumi.bestacc.')     // timed run
 // course-engine.js, storage-validation.js), so a saved 4 or 5 reads as three, 2 or 3 as two and 1 as one: nothing stored changes.
 // starsShown comes from studio-copy.js, the one place that maps a saved rating to what is shown.
 const STAR_SLOTS = starSlots()
-const starsOffer = (n) => `${starsShown(n)} of ${STAR_SLOTS} ${STAR_SLOTS === 1 ? 'star' : 'stars'}`
+const starsOffer = (n) => tr('{0} of {1} {2}', starsShown(n), STAR_SLOTS, STAR_SLOTS === 1 ? tr('star') : tr('stars'))
 const starRowHTML = (n, cls = '') => Array.from({ length: STAR_SLOTS }, (_, i) => `<svg class="${i < starsShown(n) ? 'on' : ''}"${cls}><use href="#i-star"/></svg>`).join('')
 
 // Covers are drawn from the song itself (cover-art.js): its opening notes on a composer-family colour, no pictures, no text.
@@ -2867,7 +2919,7 @@ function coverHTML(item, { stars = 0, size = 'card', img = null, level = null, e
   const art = coverArt(item, { size, fp: item.imported ? null : COVER_PRINTS[item.file] || null, lesson, hero: size === 'hero' })
   const photo = img ? `<img class="c-img" src="${img}" alt="" draggable="false">` : ''
   const badge = level ? `<span class="c-level">${escapeHtml(level)}</span>` : ''
-  const starRow = stars ? `<div class="c-stars" title="Best: ${starsOffer(stars)}">${'<svg><use href="#i-star"/></svg>'.repeat(starsShown(stars))}</div>` : ''
+  const starRow = stars ? `<div class="c-stars" title="${trHtml('Best: {0}', starsOffer(stars))}">${'<svg><use href="#i-star"/></svg>'.repeat(starsShown(stars))}</div>` : ''
   return `<div class="cover${lesson ? ' is-lesson' : ''}" style="background:${art.bg}">${art.svg}${photo}${badge}${starRow}${extra}</div>`
 }
 const isFav = (file) => store.get('lumi.fav.' + file, false)
@@ -2880,7 +2932,7 @@ function openSongsOn(chip, only) {
   if (chip in onlySongs) { onlySongs[chip] = true; searchChip = 'songs' } else searchChip = ['lessons', 'games'].includes(chip) ? chip : 'songs'
 }
 const SORT_KEY = 'lumi.libsort'
-const SORT_LABELS = { level: 'Easiest first', title: 'Title', recent: 'Recently played' }
+const SORT_LABELS = { level: tr('Easiest first'), title: tr('Title'), recent: tr('Recently played') }
 let sortMode = (() => { const v = store.get(SORT_KEY, 'level'); return Object.hasOwn(SORT_LABELS, v) ? v : 'level' })()
 // Every cover is generated; only the import result may lay the real picture found for a recording over it (opts.photo).
 // A picture that fails to load is removed (wireUI) and the generated art shows.
@@ -2895,7 +2947,7 @@ const escapeHtml = (t) => String(t || '').replace(/[&<>"]/g, (c) => ({ '&': '&am
 const importedPrints = new WeakMap()
 function allSongs() {
   const mine = importedSongs.map((r) => ({
-    file: r.file, id: r.id, title: r.title, artist: r.artist || (r.source === 'audio' ? 'Recording' : 'Imported'),
+    file: r.file, id: r.id, title: r.title, artist: r.artist || (r.source === 'audio' ? tr('Recording') : tr('Imported')),
     cover: r.cover, imported: true, arranged: !!r.coverRaw, notes: r.notes, tempo: r.tempo, duration: r.duration,
     notice: r.importNotice || store.get(NOTICE_KEY + r.file, ''),
     get fp() {
@@ -2908,9 +2960,9 @@ function allSongs() {
 const findSong = (file) => allSongs().find((l) => l.file === file)
 const songLocked = (item) => !item.imported && !libraryAllowed(item.file)
 const songLockBadge = (item) => songLocked(item)
-  ? '<span class="premium-song-lock" title="Keylight Premium"><svg aria-hidden="true"><use href="#i-lock"/></svg></span>' : ''
+  ? `<span class="premium-song-lock" title="${trHtml('Keylight Premium')}"><svg aria-hidden="true"><use href="#i-lock"/></svg></span>` : ''
 async function removeImportedSong(item) {
-  if (!(await askConfirm(`Remove "${item.title}" from your library?`, 'The song and its best score are deleted from ' + THIS_COMPUTER + '. This can’t be undone.', 'Remove'))) return
+  if (!(await askConfirm(tr('Remove "{0}" from your library?', item.title), tr('The song and its best score are deleted from {0}. This can’t be undone.', THIS_COMPUTER), tr('Remove')))) return
   try { await deleteImported(item.id) } catch { return }
   libTiles.delete(item.file)
   try {
@@ -2955,7 +3007,10 @@ async function readSongStorage(read, signal) {
     throw new Error(LIBRARY_READ_ERROR)
   }
 }
-async function writeSongStorage(write) {
+function writeSongStorage(write) {
+  return holdPage(() => saveSongStorage(write))
+}
+async function saveSongStorage(write) {
   if (pendingLibraryRead) await pendingLibraryRead
   if (libraryReadFailed) {
     status(LIBRARY_READ_ERROR)
@@ -2984,7 +3039,7 @@ function queueSongChange(id, operation) {
 function updateStoredSong(id, change) {
   return queueSongChange(id, async () => {
     const stored = await getImported(id)
-    if (!stored) throw new Error('This song was removed.')
+    if (!stored) throw new Error(tr('This song was removed.'))
     const next = await change(stored)
     return next ? saveImported(next) : stored
   })
@@ -2997,24 +3052,24 @@ function coverTile(item) {
   const b = document.createElement('div')
   b.className = 'cover-tile'
   const extra = item.imported
-    ? '<span class="c-badge">YOURS</span><span class="c-del" title="Remove from library"><svg><use href="#i-close"/></svg></span>'
+    ? `<span class="c-badge">${trHtml('YOURS')}</span><span class="c-del" title="${trHtml('Remove from library')}"><svg><use href="#i-close"/></svg></span>`
     : ''
   const fav = isFav(item.file)
-  b.innerHTML = `<button class="cover-btn" aria-label="${escapeHtml(item.title + (songLocked(item) ? ', Keylight Premium' : ''))}">${itemCover(item, { stars: bestFor(item.file), extra })}</button>
-    <div class="tile-meta"><div><div class="tile-name">${escapeHtml(item.title)}${songLockBadge(item)}</div><div class="tile-sub">${escapeHtml(item.artist)}${item.heavy ? '<span class="long-tag" title="A long or note-dense piece: slow it down with the speed buttons">Long piece</span>' : ''}</div></div>
-    <button class="heart ${fav ? 'on' : ''}" title="Favourite" aria-label="Favourite" aria-pressed="${fav}"><svg><use href="#i-heart"/></svg></button></div>`
+  b.innerHTML = `<button class="cover-btn" aria-label="${escapeHtml(item.title + (songLocked(item) ? tr(', Keylight Premium') : ''))}">${itemCover(item, { stars: bestFor(item.file), extra })}</button>
+    <div class="tile-meta"><div><div class="tile-name">${escapeHtml(item.title)}${songLockBadge(item)}</div><div class="tile-sub">${escapeHtml(artistLabel(item))}${item.heavy ? `<span class="long-tag" title="${trHtml('A long or note-dense piece: slow it down with the speed buttons')}">${trHtml('Long piece')}</span>` : ''}</div></div>
+    <button class="heart ${fav ? 'on' : ''}" title="${trHtml('Favourite')}" aria-label="${trHtml('Favourite')}" aria-pressed="${fav}"><svg><use href="#i-heart"/></svg></button></div>`
   b.querySelector('.cover-btn').dataset.returnKey = 'song:' + item.file
   b.querySelector('.cover-btn').onclick = (e) => {
     if (e.target.closest('.c-del')) {
       e.stopPropagation()
-      void removeImportedSong(item).catch((error) => status('Could not remove song: ' + error.message))
+      void removeImportedSong(item).catch((error) => status(tr('Could not remove song: {0}', error.message)))
       return
     }
     openItem(item)
   }
   b.querySelector('.heart').onclick = (e) => {
     e.stopPropagation()
-    if (!store.set('lumi.fav.' + item.file, !isFav(item.file))) return status('Could not update your favourites.')
+    if (!store.set('lumi.fav.' + item.file, !isFav(item.file))) return status(tr('Could not update your favourites.'))
     renderLibrary()
     renderRecent()
   }
@@ -3062,30 +3117,30 @@ function libTile(item, view = libView) {
   const secs = songSeconds(item), len = secs ? clock(secs) : ''
   const fav = isFav(item.file)
   const stars = bestFor(item.file), list = view === 'list'
-  const starRow = stars ? `<span class="lib-stars" role="img" aria-label="Best: ${starsOffer(stars)}">${starRowHTML(stars)}</span>` : ''
+  const starRow = stars ? `<span class="lib-stars" role="img" aria-label="${trHtml('Best: {0}', starsOffer(stars))}">${starRowHTML(stars)}</span>` : ''
   const extra = list ? '' : starRow + (len ? `<span class="lib-len">${len}</span>` : '')
-  const levelText = levelLine(item.imported ? 'Imported' : levelName(item.level || ''), bestPercentFor(item.file))
-  const moreKeys = needsMoreKeys(item) ? 'Needs more keys' : ''
-  const artist = item.imported && item.artist === 'Imported' ? '' : item.artist      // the line below says it
+  const levelText = levelLine(item.imported ? tr('Imported') : levelName(item.level || ''), bestPercentFor(item.file))
+  const moreKeys = needsMoreKeys(item) ? tr('Needs more keys') : ''
+  const artist = item.imported && item.artist === 'Imported' ? '' : artistLabel(item)      // the line below says it
   const notice = item.notice ? `<div class="lib-notice" title="${escapeHtml(item.notice)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg><span>${escapeHtml(item.notice)}</span></div>` : ''
-  const premiumLabel = songLocked(item) ? ', Keylight Premium' : ''
+  const premiumLabel = songLocked(item) ? tr(', Keylight Premium') : ''
   b.innerHTML = `<button class="cover-btn" aria-label="${escapeHtml([item.title, artist, levelText, stars ? starsOffer(stars) : '', moreKeys, len].filter(Boolean).join(', ') + premiumLabel)}">${itemCover(item, { level: false, extra, size: list ? 'thumb' : 'card' })}</button>
-    <div class="tile-meta"><div><div class="tile-title"><div class="tile-name">${escapeHtml(item.title)}</div>${songLockBadge(item)}</div><div class="tile-sub"><span class="lib-artist">${escapeHtml(artist)}</span>${item.heavy ? '<span class="long-tag" title="A long or note-dense piece: slow it down with the speed buttons">Long piece</span>' : ''}</div>${levelText ? `<div class="lib-level">${escapeHtml(levelText)}</div>` : ''}${moreKeys ? `<div class="lib-level">${moreKeys}</div>` : ''}${notice}</div></div>
+    <div class="tile-meta"><div><div class="tile-title"><div class="tile-name">${escapeHtml(item.title)}</div>${songLockBadge(item)}</div><div class="tile-sub"><span class="lib-artist">${escapeHtml(artist)}</span>${item.heavy ? `<span class="long-tag" title="${trHtml('A long or note-dense piece: slow it down with the speed buttons')}">${trHtml('Long piece')}</span>` : ''}</div>${levelText ? `<div class="lib-level">${escapeHtml(levelText)}</div>` : ''}${moreKeys ? `<div class="lib-level">${moreKeys}</div>` : ''}${notice}</div></div>
     <span class="lib-trail">${list ? starRow : ''}<span class="lib-len-text">${len}</span></span>
-    <button class="heart ${fav ? 'on' : ''}" title="Favourite" aria-label="${escapeHtml('Favourite: ' + item.title)}" aria-pressed="${fav}"><svg><use href="#i-heart"/></svg></button>
-    ${item.imported ? `<button class="lib-del" title="Remove from library" aria-label="${escapeHtml('Remove from library: ' + item.title)}"><svg><use href="#i-close"/></svg></button>` : ''}`
+    <button class="heart ${fav ? 'on' : ''}" title="${trHtml('Favourite')}" aria-label="${escapeHtml(tr('Favourite: {0}', item.title))}" aria-pressed="${fav}"><svg><use href="#i-heart"/></svg></button>
+    ${item.imported ? `<button class="lib-del" title="${trHtml('Remove from library')}" aria-label="${escapeHtml(tr('Remove from library: {0}', item.title))}"><svg><use href="#i-close"/></svg></button>` : ''}`
   b.querySelector('.cover-btn').dataset.returnKey = 'song:' + item.file
   b.querySelector('.cover-btn').onclick = () => openItem(item)
   const del = b.querySelector('.lib-del')
   if (del) del.onclick = (e) => {
     e.stopPropagation()
-    void removeImportedSong(item).catch((error) => status('Could not remove song: ' + error.message))
+    void removeImportedSong(item).catch((error) => status(tr('Could not remove song: {0}', error.message)))
   }
   const heart = b.querySelector('.heart')
   heart.onclick = (e) => {
     e.stopPropagation()
     const on = !isFav(item.file)
-    if (!store.set('lumi.fav.' + item.file, on)) return status('Could not update your favourites.')
+    if (!store.set('lumi.fav.' + item.file, on)) return status(tr('Could not update your favourites.'))
     if (onlySongs.fav) renderLibrary()                 // it leaves this list
     else { heart.classList.toggle('on', on); heart.setAttribute('aria-pressed', String(on)) }   // keeps focus and scroll
     libTiles.delete(item.file)   // the cached tile's signature still has the old heart: rebuild it next time
@@ -3156,11 +3211,11 @@ function renderFilterChips(hostId, field, options, allLabel) {
   }
   for (const b of host.children) { const on = b.dataset[field] === libFilter[field]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)) }
 }
-const renderLevelChips = (levels) => renderFilterChips('levelChips', 'level', levels.map((l) => ({ value: l, label: levelName(l) })), 'All levels')
+const renderLevelChips = (levels) => renderFilterChips('levelChips', 'level', levels.map((l) => ({ value: l, label: levelName(l) })), tr('All levels'))
 let composerList = []
 function renderComposerList() {
   const q = $('composerSearch').value.trim().toLowerCase()
-  const rows = [{ name: '', label: 'All composers', count: allSongs().length }, ...composerList.map((c) => ({ ...c, label: c.name }))]
+  const rows = [{ name: '', label: tr('All composers'), count: allSongs().length }, ...composerList.map((c) => ({ ...c, label: libraryTag(c.name) }))]
     .filter((r) => !q || r.label.toLowerCase().includes(q))
   const host = $('composerList')
   host.replaceChildren(...rows.map((r) => {
@@ -3171,7 +3226,7 @@ function renderComposerList() {
     b.onclick = () => { closeComposerMenu(true); setFilter({ composer: r.name }) }
     return b
   }))
-  if (!rows.length) { const p = document.createElement('p'); p.className = 'comp-none'; p.textContent = 'No composer matches'; host.appendChild(p) }
+  if (!rows.length) { const p = document.createElement('p'); p.className = 'comp-none'; p.textContent = tr('No composer matches'); host.appendChild(p) }
 }
 const composerMenuOpen = () => !$('composerPop').classList.contains('hidden')
 function openComposerMenu() {
@@ -3189,7 +3244,7 @@ function closeComposerMenu(focusButton) {
   if (focusButton) $('composerBtn').focus()
 }
 function wireComposerMenu() {
-  if (IS_NATIVE_HOST) $('composerSearch').placeholder = 'Composer'
+  if (IS_NATIVE_HOST) $('composerSearch').placeholder = tr('Composer')
   $('composerBtn').onclick = () => (composerMenuOpen() ? closeComposerMenu(true) : openComposerMenu())
   $('composerSearch').oninput = () => { renderComposerList(); queueFilterLayout() }
   $('composerPop').addEventListener('keydown', (e) => {
@@ -3384,25 +3439,25 @@ function renderSearchEmpty({ counts, matchedSongs, filterOn, noFavs }) {
   const typed = ($('search').value || '').trim()
   const excerpt = typed.length > 40 ? Array.from(typed).slice(0, 39).join('') + '…' : typed
   const message = (STUDIO ? {
-    clear: ['#i-search', searchTerm ? `No match for \u201c${excerpt}\u201d` : 'No song here matches', searchTerm ? 'Check the spelling, try a composer, or add the song from your own files.' : 'Turn off a filter to see more.'],
-    fav: ['#i-heart-empty', 'No saved songs yet', `${TOUCH ? 'Tap' : 'Click'} the heart on any piece to keep it here.`],
-    none: ['#i-note', 'No songs here', 'Nothing matches yet.']
+    clear: ['#i-search', searchTerm ? tr('No match for “{0}”', excerpt) : tr('No song here matches'), searchTerm ? tr('Check the spelling, try a composer, or add the song from your own files.') : tr('Turn off a filter to see more.')],
+    fav: ['#i-heart-empty', tr('No saved songs yet'), tr('{0} the heart on any piece to keep it here.', TOUCH ? tr('Tap') : tr('Click'))],
+    none: ['#i-note', tr('No songs here'), tr('Nothing matches yet.')]
   } : {
-    clear: ['#i-search', searchTerm ? 'Not in the library yet' : 'No song here matches', searchTerm ? 'Nothing matches that. Try a composer, a mood or part of a title, or add the piece from a file of your own.' : 'Turn off a filter to see more.'],
-    fav: ['#i-heart-empty', 'No favourites yet', 'Tap the heart on any song to keep it here.'],
-    none: ['#i-note', 'No songs here', 'Nothing matches yet.']
+    clear: ['#i-search', searchTerm ? tr('Not in the library yet') : tr('No song here matches'), searchTerm ? tr('Nothing matches that. Try a composer, a mood or part of a title, or add the piece from a file of your own.') : tr('Turn off a filter to see more.')],
+    fav: ['#i-heart-empty', tr('No favourites yet'), tr('Tap the heart on any song to keep it here.')],
+    none: ['#i-note', tr('No songs here'), tr('Nothing matches yet.')]
   })[emptyKind]
   if (filtered) {
     const labels = [
-      onlySongs.fav && 'Favourites', onlySongs.imported && 'Imported', libFilter.mine && 'My level',
-      libFilter.fits && 'Fits my keys', libFilter.originals && 'Keylight Originals', levelName(libFilter.level),
-      libFilter.composer, libFilter.era, libFilter.mood, libFilter.length && 'Length'
+      onlySongs.fav && tr('Favourites'), onlySongs.imported && tr('Imported'), libFilter.mine && tr('My level'),
+      libFilter.fits && tr('Fits my keys'), libFilter.originals && tr('Keylight Originals'), levelName(libFilter.level),
+      libraryTag(libFilter.composer), libraryTag(libFilter.era), libraryTag(libFilter.mood), libFilter.length && tr('Length')
     ].filter(Boolean)
-    message[1] = matchedSongs === 1 ? '1 song hidden by filters' : `${matchedSongs} songs hidden by filters`
-    message[2] = `Clear ${labels.join(', ')} to see ${matchedSongs === 1 ? 'the match' : 'the matches'}.`
+    message[1] = matchedSongs === 1 ? tr('1 song hidden by filters') : tr('{0} songs hidden by filters', matchedSongs)
+    message[2] = tr('Clear {0} to see {1}.', labels.join(', '), matchedSongs === 1 ? tr('the match') : tr('the matches'))
   } else if (alternatives.length || !songs) {
-    message[1] = `No ${searchChip} match “${excerpt}”`
-    message[2] = alternatives.length ? '' : 'Check the spelling or try fewer words.'
+    message[1] = tr('No {0} match “{1}”', searchChip, excerpt)
+    message[2] = alternatives.length ? '' : tr('Check the spelling or try fewer words.')
   }
   $('searchEmptyIcon').firstElementChild.setAttribute('href', message[0])
   $('searchEmptyTitle').textContent = message[1]
@@ -3415,15 +3470,15 @@ function renderSearchEmpty({ counts, matchedSongs, filterOn, noFavs }) {
     const n = counts[key]
     button.hidden = !alternatives.includes(key)
     button.classList.toggle('is-primary', key === alternatives[0])
-    if (!button.hidden) button.textContent = `Show ${n} ${n === 1 ? key.slice(0, -1) : key}`
+    if (!button.hidden) button.textContent = tr('Show {0} {1}', n, n === 1 ? key.slice(0, -1) : key)
   }
   const clear = actions.querySelector('[data-empty="clear"]')
-  clear.textContent = clearQuery ? 'Clear search' : 'Clear filters'
+  clear.textContent = clearQuery ? tr('Clear search') : tr('Clear filters')
   clear.dataset.reset = clearQuery ? 'search' : 'filters'
   clear.classList.toggle('is-primary', !alternatives.length)
   const add = actions.querySelector('[data-empty="add"]')
   add.hidden = !songs || !!filtered || !!alternatives.length
-  add.textContent = STUDIO ? 'Add a song' : 'Import a file'
+  add.textContent = STUDIO ? tr('Add a song') : tr('Import a file')
   const emptyBtn = (k) => $('searchEmptyActions').querySelector(`[data-empty="${k}"]`)
   emptyBtn('add').hidden = emptyKind === 'fav'
   emptyBtn('lessons').hidden = emptyKind !== 'none'
@@ -3492,11 +3547,11 @@ function renderLibrary() {
     c.setAttribute('aria-pressed', String(on))
     c.classList.toggle('hidden', (name === 'fits' && !canMissSongs(kbKeys())) || (name === 'imported' && !hasImported))
   }
-  $('fitsWord').textContent = `Fits my ${kbKeys()} keys`
+  $('fitsWord').textContent = tr('Fits my {0} keys', kbKeys())
   // the Add a song card is the big invitation until there is a song of your own, then a slim row
   $('openImport').classList.toggle('hidden', !showSongs)
   $('openImport').classList.toggle('is-first', !hasImported)
-  $('libAddSub').textContent = hasImported ? (IS_IOS ? 'From your device, or shared from another app' : 'Audio, video, MIDI or MusicXML') : (IS_IOS ? 'Turn a recording, MIDI or MusicXML file into notes you can play.' : 'Turn a recording, video, MIDI or MusicXML file into notes you can play.')
+  $('libAddSub').textContent = hasImported ? (IS_IOS ? tr('From your device, or shared from another app') : tr('Audio, video, MIDI or MusicXML')) : (IS_IOS ? tr('Turn a recording, MIDI or MusicXML file into notes you can play.') : tr('Turn a recording, video, MIDI or MusicXML file into notes you can play.'))
   if (!showSongs) closeFilterSheet(false)
   $('filterBar').classList.toggle('hidden', !showSongs)
   $('openFilters').classList.toggle('hidden', !showSongs)
@@ -3504,23 +3559,23 @@ function renderLibrary() {
   $('libMenuBtn')?.classList.toggle('hidden', !showSongs)
   $('filterBadge').textContent = nFilters; $('filterBadge').classList.toggle('hidden', !nFilters)
   $('openFilters').classList.toggle('active', nFilters > 0)
-  $('openFilters').setAttribute('aria-label', nFilters ? `Filter ${nFilters} active` : 'Filter songs')
-  $('filterDone').textContent = lib.length ? `Show ${countLabel(lib.length)}` : 'Show songs'
+  $('openFilters').setAttribute('aria-label', nFilters ? tr('Active filters: {0}', nFilters) : tr('Filter songs'))
+  $('filterDone').textContent = lib.length ? tr('Show {0}', countLabel(lib.length)) : tr('Show songs')
   grid.classList.toggle('is-list', libView === 'list')
   for (const [id, v] of [['viewGrid', 'grid'], ['viewList', 'list']]) $(id).setAttribute('aria-pressed', String(libView === v))
   renderLevelChips(levels)
   libraryKeys = kbKeys()
   libraryAt = keysStayAt()
-  renderFilterChips('eraChips', 'era', eras.map((e) => ({ value: e, label: e })))
-  renderFilterChips('moodChips', 'mood', moods.map((m) => ({ value: m, label: m })))
+  renderFilterChips('eraChips', 'era', eras.map((e) => ({ value: e, label: libraryTag(e) })))
+  renderFilterChips('moodChips', 'mood', moods.map((m) => ({ value: m, label: libraryTag(m) })))
   renderFilterChips('lengthChips', 'length', lengths.map((l) => ({ value: l.id, label: `${l.label} (${l.hint.toLowerCase()})` })))
   $('eraSect').classList.toggle('hidden', !eras.length)
   $('moodSect').classList.toggle('hidden', !moods.length)
   $('lengthSect').classList.toggle('hidden', !lengths.length)
-  $('composerLabel').textContent = libFilter.composer || 'All'
+  $('composerLabel').textContent = libraryTag(libFilter.composer) || tr('All')
   $('composerBtn').classList.toggle('active', !!libFilter.composer)
-  const count = searchTerm && lib.length < matchedSongs ? `${lib.length} of ${countLabel(matchedSongs)}` : countLabel(lib.length)
-  $('libCount').textContent = count + (libFilter.mine && !searchTerm ? ` at your level, ${mine.map(levelName).join(' and ')}` : '')
+  const count = searchTerm && lib.length < matchedSongs ? tr('{0} of {1}', lib.length, countLabel(matchedSongs)) : countLabel(lib.length)
+  $('libCount').textContent = count + (libFilter.mine && !searchTerm ? tr(' at your level, {0}', listText(mine.map(levelName))) : '')
   $('libMeta').classList.toggle('is-filtered', filterOn && !noMatch)
   $('clearFilters').classList.toggle('hidden', !filterOn)
   if (composerMenuOpen()) renderComposerList()
@@ -3534,7 +3589,7 @@ function renderRecent() {
   list.replaceChildren()
   const items = recent()
   if (!items.length) {
-    list.innerHTML = '<div class="empty empty-recent"><span>Songs you play show up here.</span><div class="empty-actions"><button class="mini-btn is-primary" data-empty="recent">Pick a song</button></div></div>'
+    list.innerHTML = `<div class="empty empty-recent"><span>${trHtml('Songs you play show up here.')}</span><div class="empty-actions"><button class="mini-btn is-primary" data-empty="recent">${trHtml('Pick a song')}</button></div></div>`
     return
   }
   for (const r of items) {
@@ -3553,30 +3608,30 @@ function dismissExperienceCard() {
 }
 
 // the first lesson's line on Home (the course data keeps its own goal text)
-const HOME_FIRST_LINE = { 'l1-find-c': 'Use the groups of two black keys to find every C on your keyboard.' }
+const HOME_FIRST_LINE = { 'l1-find-c': tr('Use the groups of two black keys to find every {C} on your keyboard.') }
 function updateHome() {
   syncExperienceCard()
   const hour = new Date().getHours()
   // there is no greeting (Illuminated Studio); the heading stays for screen readers and is hidden by studio.css
-  $('greeting').textContent = STUDIO ? 'Home' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  $('greeting').textContent = STUDIO ? tr('Home') : hour < 12 ? tr('Good morning') : hour < 18 ? tr('Good afternoon') : tr('Good evening')
   const streak = store.get('lumi.streak.count', 0)
   $('streakChip').textContent = streak
-  $('streakLabel').textContent = streak >= 1 ? 'day streak' : 'start a streak'
+  $('streakLabel').textContent = streak >= 1 ? tr('day streak') : tr('start a streak')
   $('streakTile').classList.toggle('lit', streak >= 2)
   const days = store.get('lumi.days', {})
   $('minutesChip').textContent = STUDIO
     ? practiceWeek(days).filter(({ secs }) => secs > 0).length
     : Math.floor((days[todayKey()] || 0) / 60)
-  if (STUDIO) $('minutesLabel').textContent = 'days this week'
+  if (STUDIO) $('minutesLabel').textContent = tr('days this week')
   const r = recent()[0]
   const item = (r && findSong(r.file)) || LIBRARY.find((l) => l.file === 'twinkle.xml')
   const lead = STUDIO ? course.upNext() : null        // the Studio look: Home leads with the next lesson, not the last song
-  $('continueKicker').textContent = STUDIO ? (r ? 'Last played' : 'Up next') : r ? 'Continue learning' : 'Start here'
+  $('continueKicker').textContent = STUDIO ? (r ? tr('Last played') : tr('Up next')) : r ? tr('Continue learning') : tr('Start here')
   $('continueTitle').innerHTML = escapeHtml(item.title) + songLockBadge(item)
   const best = bestFor(item.file)
-  const heroMeta = STUDIO && best ? `<span class="lib-stars" role="img" aria-label="Best: ${starsOffer(best)}">${starRowHTML(best)}</span>`
-    : best ? best + ' of 5 stars' : r && r.file === item.file ? 'No stars yet' : 'Not played yet'
-  $('continueSub').innerHTML = `${escapeHtml(item.artist)}<span class="hero-meta">${heroMeta}</span>`
+  const heroMeta = STUDIO && best ? `<span class="lib-stars" role="img" aria-label="${trHtml('Best: {0}', starsOffer(best))}">${starRowHTML(best)}</span>`
+    : best ? tr('{0} of 5 stars', best) : r && r.file === item.file ? tr('No stars yet') : tr('Not played yet')
+  $('continueSub').innerHTML = `${escapeHtml(artistLabel(item))}<span class="hero-meta">${heroMeta}</span>`
   $('continueArt').innerHTML = itemCover(item, { stars: best, size: 'hero' })
   $('continuePlay').onclick = () => openItem(item)
   $('continuePractise').onclick = () => {
@@ -3589,24 +3644,24 @@ function updateHome() {
     $('continueTitle').textContent = first.title
     if (STUDIO) {
       const total = COURSE.levels.reduce((n, l) => n + l.lessons.length, 0)
-      $('continueKicker').textContent = `Lesson 1 of ${total}`
-      $('continueSub').innerHTML = `${escapeHtml(HOME_FIRST_LINE[first.id] || first.goal)}<span class="hero-meta">About ${first.minutes} min</span>`
-      $('continuePlay').lastChild.textContent = 'Start lesson'
+      $('continueKicker').textContent = tr('Lesson 1 of {0}', total)
+      $('continueSub').innerHTML = `${escapeHtml(HOME_FIRST_LINE[first.id] || first.goal)}<span class="hero-meta">${trHtml('About {0} min', first.minutes)}</span>`
+      $('continuePlay').lastChild.textContent = tr('Start lesson')
     } else {
-      $('continueSub').innerHTML = `${escapeHtml(first.goal)}<span class="hero-meta">Lesson 1 of the piano course · ${first.minutes} min</span>`
-      $('continuePlay').lastChild.textContent = 'Start lesson 1'
+      $('continueSub').innerHTML = `${escapeHtml(first.goal)}<span class="hero-meta">${trHtml('Lesson 1 of the piano course · {0} min', first.minutes)}</span>`
+      $('continuePlay').lastChild.textContent = tr('Start lesson 1')
     }
     $('continuePlay').onclick = () => course.openStep()
     $('continuePractise').classList.add('hidden')
-  } else { $('continuePlay').lastChild.textContent = 'Play'; $('continuePractise').classList.remove('hidden') }
+  } else { $('continuePlay').lastChild.textContent = tr('Play'); $('continuePractise').classList.remove('hidden') }
   if (lead) {
     // "Up next": the lesson's own title and goal, one ivory button, and the rail plays the lesson's first bar once (playUpNextBar)
-    $('continueKicker').textContent = 'Up next'
+    $('continueKicker').textContent = tr('Up next')
     $('continueTitle').textContent = lead.title
-    const meta = lead.kind === 'lesson' ? `<span class="hero-meta">${lead.fresh ? 'About ' + lead.minutes + ' min' : 'Lesson ' + lead.number + ' of ' + lead.count + dot() + lead.minutes + ' min'}</span>` : ''
+    const meta = lead.kind === 'lesson' ? `<span class="hero-meta">${lead.fresh ? trHtml('About {0} min', lead.minutes) : trHtml('Lesson {0} of {1}{2}{3} min', lead.number, lead.count, dot(), lead.minutes)}</span>` : ''
     $('continueSub').innerHTML = `${escapeHtml((lead.fresh && HOME_FIRST_LINE[lead.id]) || lead.goal)}${meta}`
     $('continueArt').replaceChildren()
-    $('continuePlay').lastChild.textContent = lead.kind === 'exam' ? 'Take the exam' : lead.fresh ? 'Start lesson' : 'Continue'
+    $('continuePlay').lastChild.textContent = lead.kind === 'exam' ? tr('Take the exam') : lead.fresh ? tr('Start lesson') : tr('Continue')
     $('continuePlay').onclick = () => course.openStep()
     $('continuePractise').classList.add('hidden')
   }
@@ -3614,8 +3669,8 @@ function updateHome() {
   // the date line replaces the welcome sentence once the first lesson has been started
   const firstRun = !r && !Object.keys(course.progress.lessons).length
   document.body.classList.toggle('first-run', firstRun)
-  $('greetingSub').textContent = STUDIO ? '' : firstRun ? 'Ready to play? Your keys will show you the way.'
-    : new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+  $('greetingSub').textContent = STUDIO ? '' : firstRun ? tr('Ready to play? Your keys will show you the way.')
+    : new Date().toLocaleDateString(language, { weekday: 'long', day: 'numeric', month: 'long' })
   course.refreshHome()
   renderRecent()
   renderPracticeRail()
@@ -3697,17 +3752,17 @@ function ambientCrossfade(amb) {
 function buildSongsHeader() {
   const field = document.querySelector('#topbar .top-search')
   if (field) field.append($('openFilters'))
-  $('search').placeholder = 'Search'
+  $('search').placeholder = tr('Search')
   $('searchChips').parentElement.append($('songToggles'))
   const btn = document.createElement('button')
   btn.type = 'button'; btn.id = 'libMenuBtn'; btn.className = 'iconbtn'
-  btn.setAttribute('aria-label', 'Sort and view'); btn.title = 'Sort and view'; btn.setAttribute('aria-haspopup', 'true'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'libMenu')
+  btn.setAttribute('aria-label', tr('Sort and view')); btn.title = tr('Sort and view'); btn.setAttribute('aria-haspopup', 'true'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'libMenu')
   btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor" stroke="none"/></svg>'
   $('openImport').before(btn)
   const menu = document.createElement('div')
-  menu.id = 'libMenu'; menu.className = 'lib-menu hidden'; menu.setAttribute('role', 'group'); menu.setAttribute('aria-label', 'Sort and view')
+  menu.id = 'libMenu'; menu.className = 'lib-menu hidden'; menu.setAttribute('role', 'group'); menu.setAttribute('aria-label', tr('Sort and view'))
   const row = (label, ...els) => { const d = document.createElement('div'); d.className = 'lm-row'; if (label) { const l = document.createElement('span'); l.className = 'lm-l'; l.textContent = label; d.append(l) } d.append(...els); return d }
-  menu.append(row('Sort', $('sortBtn')), row('View', document.querySelector('.lib-view')), row('', $('clearFilters')))
+  menu.append(row(tr('Sort'), $('sortBtn')), row(tr('View'), document.querySelector('.lib-view')), row('', $('clearFilters')))
   document.body.append(menu)
   const place = () => {
     const r = btn.getBoundingClientRect()
@@ -3758,7 +3813,7 @@ function gameCard(g) {
   card.className = 'game-card'
   card.dataset.returnKey = 'game:' + g.id
   card.innerHTML = `<div class="g-art" style="background:${GAME_ART[g.id] || GAME_ART.cascade}"><div class="g-name">${g.name}</div></div>
-    <div class="g-meta"><span>${g.sub}${dot()}pass ${Math.round(g.threshold * 100)}%</span>
+    <div class="g-meta"><span>${trHtml('{0}{1}pass {2}%', g.sub, dot(), Math.round(g.threshold * 100))}</span>
     <span class="g-stars">${starRowHTML(stars)}</span></div>`
   card.onclick = () => startGame(g)
   return card
@@ -3793,11 +3848,11 @@ function showQuizQuestion() {
   if (quiz.game.kind === 'name') el.textContent = quiz.q.name
   else el.innerHTML = staffSvg(quiz.q.pitch, quiz.game.clef)
   if (quiz.every) showQuizFound()
-  else $('quizHelp').textContent = 'Any octave counts'
+  else $('quizHelp').textContent = tr('Any octave counts')
 }
 function showQuizFound() {
   for (const key of $('quizPad').querySelectorAll('.ex-key')) key.classList.toggle('ok', quiz.found.has(Number(key.dataset.p)))
-  $('quizHelp').textContent = `Keys found: ${quiz.found.size} of ${quiz.targets.size}. Play each ${quiz.q.name} once.`
+  $('quizHelp').textContent = tr('Keys found: {0} of {1}. Play each {2} once.', quiz.found.size, quiz.targets.size, quiz.q.name)
 }
 function syncQuizWindow() {
   const base = kbBase(), keys = kbKeys()
@@ -3831,7 +3886,7 @@ function startQuiz(g, run = null) {
   if (!quiz.every) mountQuizPad()
   courseRun = run ? { ownerId: run.ownerId, item: run.item } : null
   $('title').textContent = (quiz.every && run?.item.title) || g.name
-  $('subtitle').textContent = run ? `Course${dot()}${run.rounds} ${quiz.every ? 'rounds' : 'right answers'}, one minute` : 'Games' + dot() + 'one minute'
+  $('subtitle').textContent = run ? tr('Course{0}{1} {2}, one minute', dot(), run.rounds, quiz.every ? tr('rounds') : tr('right answers')) : tr('Games{0}one minute', dot())
   askQuiz()
   updateQuiz()
   if (replay || $('screen-quiz').matches(':focus')) $('quizPad').querySelector('[tabindex="0"]')?.focus({ preventScroll: true })
@@ -3874,7 +3929,7 @@ function mountQuizPad() {
   host.onpointerup = host.onpointercancel = host.onlostpointercapture = e => release(e.pointerId)
   for (const [i, key] of keys.entries()) {
     key.setAttribute('role', 'button')
-    key.setAttribute('aria-label', noteName(Number(key.dataset.p)).replace('#', ' sharp '))
+    key.setAttribute('aria-label', spokenNote(Number(key.dataset.p), true))
     key.tabIndex = i === 0 ? 0 : -1
     key.onkeydown = e => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return
@@ -3905,7 +3960,7 @@ function quizPress(pitch, now = performance.now()) {
     quiz.wrong++; quiz.missed = true
     haptic('warning')
     $('quizPrompt').classList.add('wrong')
-    $('quizHelp').textContent = 'Try another key'
+    $('quizHelp').textContent = tr('Try another key')
     return
   }
   if (quiz.every) {
@@ -3935,7 +3990,7 @@ function finishQuiz() {
   if (stars > gameBest(quiz.game.id)) store.set('lumi.game.' + quiz.game.id, stars)
   $('quizPrompt').classList.remove('wrong')
   $('quizPrompt').textContent = '★'.repeat(starsShown(stars)) + '☆'.repeat(STAR_SLOTS - starsShown(stars))
-  $('quizHelp').textContent = quiz.score + (quiz.score === 1 ? ' note' : ' notes') + ' in a minute'
+  $('quizHelp').textContent = tr('{0} in a minute', countText(quiz.score, '{0} note', '{0} notes'))
   $('quizAgain').classList.remove('hidden')
   if (focused) $('quizAgain').focus()
 }
@@ -3949,8 +4004,8 @@ function finishCourseQuiz() {
   markCalm(r.passed)
   $('quizPrompt').classList.remove('wrong')
   $('quizPrompt').textContent = Math.round(acc * 100) + '%'
-  const result = quiz.every ? `${quiz.score} of ${quiz.rounds} rounds complete, ${quiz.wrong} wrong keys` : `${quiz.score} right, ${quiz.wrong} wrong`
-  $('quizHelp').textContent = `${result}${dot()}${r.passed ? 'item passed' : 'aim for ' + passText(courseRun.item)}${r.lessonDone ? dot() + 'lesson complete' : ''}`
+  const result = quiz.every ? tr('{0} of {1} rounds complete, {2} wrong keys', quiz.score, quiz.rounds, quiz.wrong) : tr('{0} right, {1} wrong', quiz.score, quiz.wrong)
+  $('quizHelp').textContent = `${result}${dot()}${r.passed ? tr('item passed') : tr('aim for {0}', passText(courseRun.item))}${r.lessonDone ? tr('{0}lesson complete', dot()) : ''}`
   $('quizAgain').classList.remove('hidden')
   const next = course.nextAction(courseRun.ownerId, courseRun.item.id, r.passed)
   $('quizBack').textContent = next.label
@@ -3966,7 +4021,7 @@ function updateQuiz(now = performance.now()) {
   if (quiz.every && syncQuizWindow()) showQuizQuestion()
   const left = Math.max(0, Math.ceil((quiz.until - now) / 1000))
   setText($('quizTime'), Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'))
-  setText($('quizScore'), quiz.every ? `Round ${quiz.score + 1} of ${quiz.rounds}` : quiz.score + ' right')
+  setText($('quizScore'), quiz.every ? tr('Round {0} of {1}', quiz.score + 1, quiz.rounds) : tr('{0} right', quiz.score))
   if (left <= 0) finishQuiz()
 }
 // In the course, a wrong key earns a hint. Standalone games give a timed hint.
@@ -3998,9 +4053,9 @@ async function startGame(g) {
     bandEvents = computeBand(song); resetBand(0)
     showScreen('play')
     $('title').textContent = g.name
-    $('subtitle').textContent = 'Arcade' + dot() + (g.rate !== 1 ? Math.round(g.rate * 100) + '% speed' + dot() : '') + 'pass mark ' + Math.round(g.threshold * 100) + '%'
+    $('subtitle').textContent = tr('Arcade{0}{1}pass mark {2}%', dot(), g.rate !== 1 ? tr('{0}% speed{1}', Math.round(g.rate * 100), dot()) : '', Math.round(g.threshold * 100))
     syncHudButtons(); resize()
-    status('Game ready. Press Play. Score above ' + Math.round(g.threshold * 100) + '% to pass.')
+    status(tr('Game ready. Press Play. Score above {0}% to pass.', Math.round(g.threshold * 100)))
   })
 }
 
@@ -4028,7 +4083,7 @@ const lessonArt = (lesson, idx) => {
   const item = LIBRARY.find((l) => l.file === lesson.file)
   return item ? itemCover(item, { level: false, lesson: true, size: 'thumb' }) : `<div class="cover" style="background:${LESSON_ART[idx % LESSON_ART.length]}"></div>`
 }
-const stepLabel = (step) => (step === 'PLAY' ? 'Challenge' : step === 'PRACTISE' ? 'Practice' : 'Watch')
+const stepLabel = (step) => (step === 'PLAY' ? tr('Challenge') : step === 'PRACTISE' ? tr('Practice') : tr('Watch'))
 // The step to open when a lesson card is tapped: the first one not done yet.
 function nextLessonStep(lesson) {
   return LESSON_STEPS.find((st) => !lessonStepDone(lesson.id, st)) || 'PLAY'
@@ -4053,7 +4108,7 @@ function renderLessons(words = searchWords(searchTerm)) {
       <div class="lesson-head"><div class="lesson-title">${idx + 1}. ${lesson.title}</div><div>${lessonComplete(lesson) ? '<svg class="done"><use href="#i-check"/></svg>' : unlocked ? '' : '<svg><use href="#i-lock"/></svg>'}</div></div>
       <div class="lesson-sub">${lesson.sub}</div>
       <div class="lesson-steps">${steps}</div>
-      <div class="lesson-progress">${lessonComplete(lesson) ? 'Completed' : unlocked ? 'Next up' : 'Finish the previous lesson to unlock'}</div></div>`
+      <div class="lesson-progress">${lessonComplete(lesson) ? tr('Completed') : unlocked ? tr('Next up') : tr('Finish the previous lesson to unlock')}</div></div>`
     card.querySelectorAll('button.step').forEach((b) => {
       b.dataset.returnKey = 'lesson:' + lesson.id + ':' + b.dataset.step
       b.onclick = () => { if (unlocked) startLessonStep(lesson, b.dataset.step) }
@@ -4071,11 +4126,11 @@ function renderLessons(words = searchWords(searchTerm)) {
     t.className = 'lesson-tile' + (unlocked ? '' : ' locked')
     const steps = LESSON_STEPS.map((st) => `<i class="${lessonStepDone(lesson.id, st) ? 'done' : ''}"></i>`).join('')
     t.innerHTML = `<div class="l-art">${lessonArt(lesson, idx)}${unlocked ? '' : '<span class="l-lock"><svg><use href="#i-lock"/></svg></span>'}</div>
-      <div class="l-body"><div class="l-num">LESSON ${idx + 1}</div><div class="l-title">${lesson.title}</div><div class="l-sub">${unlocked ? (lessonComplete(lesson) ? 'Completed' : 'Next: ' + stepLabel(nextLessonStep(lesson))) : 'Locked'}</div><div class="l-steps">${steps}</div></div>`
-    t.onclick = () => { if (unlocked) startLessonStep(lesson, nextLessonStep(lesson)); else status('Finish lesson ' + idx + ' to unlock this one') }
+      <div class="l-body"><div class="l-num">${trHtml('LESSON {0}', idx + 1)}</div><div class="l-title">${lesson.title}</div><div class="l-sub">${unlocked ? (lessonComplete(lesson) ? tr('Completed') : tr('Next: {0}', stepLabel(nextLessonStep(lesson)))) : tr('Locked')}</div><div class="l-steps">${steps}</div></div>`
+    t.onclick = () => { if (unlocked) startLessonStep(lesson, nextLessonStep(lesson)); else status(tr('Finish lesson {0} to unlock this one', idx)) }
     rail.appendChild(t)
   })
-  if ($('pathNote')) $('pathNote').textContent = `${done} of ${LESSONS.length} lessons complete`
+  if ($('pathNote')) $('pathNote').textContent = tr('{0} of {1} lessons complete', done, LESSONS.length)
 }
 
 async function startLessonStep(lesson, step) {
@@ -4105,7 +4160,7 @@ async function startLessonStep(lesson, step) {
     showScreen('play')
     $('title').textContent = lesson.title
     $('subtitle').textContent = lessonSubtitle(step, player.rate)
-    syncHudButtons(); resize(); status('Lesson: press Play')
+    syncHudButtons(); resize(); status(tr('Lesson: press Play'))
   })
 }
 
@@ -4148,14 +4203,15 @@ function renderToolbox() {
     b.onclick = () => { tb.hand = b.dataset.h; renderToolbox() }
   }
   $('tbStart').onclick = startExercise
-  $('tbInfo').textContent = `${TONICS[tb.tonic]} ${tbInfo().name}${dot()}${tb.hand === 'both' ? 'both hands' : tb.hand + ' hand'}`
+  $('tbInfo').textContent = `${tbInfo().title(TONICS[tb.tonic])}${dot()}${tb.hand === 'both' ? tr('both hands') : tb.hand === 'left' ? tr('left hand') : tr('right hand')}`
   const stars = exerciseStars()
   $('tbStars').textContent = '★'.repeat(starsShown(stars)) + '☆'.repeat(Math.max(0, STAR_SLOTS - starsShown(stars)))
   // the notes you'll play, in order
   const notesEl = $('tbNotes')
   if (notesEl) {
     const steps = tbInfo().steps || tbInfo().chords.map((c) => c[0])
-    notesEl.innerHTML = steps.map((st, i) => `<span class="tb-note" style="animation-delay:${i * 0.04}s;background:${COLORS.playground[(tb.tonic + st) % 12]}">${TONICS[(tb.tonic + st) % 12]}</span>`).join('')
+    const labels = exercisePitchLabels(tb.tonic, steps, ['minor', 'harmonic', 'minorarp'].includes(tb.type))
+    notesEl.innerHTML = steps.map((st, i) => `<span class="tb-note" style="animation-delay:${i * 0.04}s;background:${COLORS.playground[(tb.tonic + st) % 12]}">${noteNames.symbol(labels[i])}</span>`).join('')
   }
 }
 
@@ -4173,8 +4229,8 @@ function makeCadenceSong() {
   notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch)
   assignFingering(notes, { tempo: 60 / beat })
   return {
-    title: `${TONICS[tb.tonic]} ${tbInfo().short}${dot()}${tb.hand === 'both' ? 'both hands' : tb.hand + ' hand'}`,
-    notes, windows: null, duration: 8 * beat, tempo: 60 / beat, artist: 'Exercise'
+    title: `${tbInfo().title(TONICS[tb.tonic])}${dot()}${tb.hand === 'both' ? tr('both hands') : tb.hand === 'left' ? tr('left hand') : tr('right hand')}`,
+    notes, windows: null, duration: 8 * beat, tempo: 60 / beat, artist: tr('Exercise')
   }
 }
 
@@ -4189,7 +4245,7 @@ function makeExerciseSong() {
   }))
   let notes = part(tb.hand === 'left' ? 'left' : 'right', 0)
   let windows = null
-  let hands = tb.hand + ' hand'
+  let hands = tb.hand === 'left' ? tr('left hand') : tr('right hand')
   if (tb.hand === 'both') {
     notes = [...part('left', 0), ...part('right', 0)].sort((a, b) => a.start - b.start)
     // Hands together needs both octaves on the keys at once. On 24 keys a one-octave scale
@@ -4197,22 +4253,22 @@ function makeExerciseSong() {
     // hand, and the keys move up an octave in the bar's rest between the two.
     const pitches = notes.map((n) => n.pitch)
     const lo = Math.min(...pitches), hi = Math.max(...pitches)
-    if (hi < Math.floor(lo / 12) * 12 + kbKeys()) hands = 'both hands'
+    if (hi < Math.floor(lo / 12) * 12 + kbKeys()) hands = tr('both hands')
     else {
       const leftEnd = seq.length * interval
       notes = [...part('left', 0), ...part('right', leftEnd + 4 * interval)]
       windows = [{ at: 0 }, { at: leftEnd }]
-      hands = 'left, then right'
+      hands = tr('left, then right')
     }
   }
   assignFingering(notes, { tempo: 120 })   // the notes are 0.5 s apart
   return {
-    title: `${TONICS[tb.tonic]} ${tbInfo().short}${dot()}${hands}`,
+    title: `${tbInfo().title(TONICS[tb.tonic])}${dot()}${hands}`,
     notes,
     windows,
     duration: notes[notes.length - 1].start + interval,
     tempo: 60 / interval,           // the count-in and the click agree with the notes
-    artist: 'Exercise'
+    artist: tr('Exercise')
   }
 }
 
@@ -4234,9 +4290,9 @@ function startExercise() {
   player.setHandFilter(tb.hand === 'both' ? 'both' : tb.hand)
   showScreen('play')
   $('title').textContent = song.title
-  $('subtitle').textContent = 'Toolbox exercise'
+  $('subtitle').textContent = tr('Toolbox exercise')
   syncHudButtons(); resize()
-  status(song.windows ? 'Left hand first, then the keys move up for the right. Press Play.' : 'Exercise ready. Press Play.')
+  status(song.windows ? tr('Left hand first, then the keys move up for the right. Press Play.') : tr('Exercise ready. Press Play.'))
 }
 
 /* ============================== hand placement (hand-guide.js) ============================== */
@@ -4249,7 +4305,7 @@ let handGuideShownKey = ''       // the last start position shown this session (
 let handGuideStartPlayer = null  // beginner guide already offered for the current start
 let handGuideAfterIntro = false  // the song started right after a hand-intro skips the guide
 let handIntroNextStarted = false // runCourseItem ran (the course moved on by itself after the intro)
-const FINGER_WORDS = ['', 'thumb', 'pointer finger', 'middle finger', 'ring finger', 'little finger']
+const FINGER_WORDS = ['', tr('thumb'), tr('pointer finger'), tr('middle finger'), tr('ring finger'), tr('little finger')]
 const noteLetter = (p) => noteName(p).replace(/-?\d+$/, '')
 const handGuideView = mountHandGuideView({
   onSkip: () => handGuideSkip(),
@@ -4303,25 +4359,25 @@ function handIntroStep(step) {
 function renderHandIntro() {
   const r = handGuideRun
   if (!r || r.kind !== 'intro') return
-  const handWord = r.hand === 'left' ? 'Left hand' : 'Right hand'
+  const handWord = r.hand === 'left' ? tr('Left hand') : tr('Right hand')
   const marks = new Map()
   if (r.guide) for (const [pitch, e] of r.guide.overlay(0, { reduceMotion: true })) marks.set(pitch, e)
   const keys = { ...r.mini, marks }
   let v
   if (r.step === 'numbers') {
-    v = { title: 'Your fingers have numbers', line: 'Your thumb is 1 and your little finger is 5, on both hands.', finger: 'all', keys: null, next: 'Next' }
+    v = { title: tr('Your fingers have numbers'), line: tr('Your thumb is 1 and your little finger is 5, on both hands.'), finger: 'all', keys: null, next: tr('Next') }
   } else if (r.step === 'findC') {
-    v = { title: 'Find C', line: 'C is the white key just left of the two black keys. Press any C.', finger: 0, keys }
+    v = { title: tr('Find {C}'), line: tr('{C} is the white key just left of the two black keys. Press any {C}.'), finger: 0, keys }
   } else if (r.step === 'place') {
     const t = r.guide && r.guide.current()
     v = t
-      ? { title: 'Finger ' + t.finger + ' on ' + noteLetter(t.pitch), line: handWord + ': press the lit key with your ' + FINGER_WORDS[t.finger] + '.', finger: t.finger, keys }
-      : { title: 'Your hand is in place', line: 'Five fingers on five keys, C to G.', finger: 'all', keys }
+      ? { title: tr('Finger {0} on {1}', t.finger, noteLetter(t.pitch)), line: tr('{0}: press the lit key with your {1}.', handWord, FINGER_WORDS[t.finger]), finger: t.finger, keys }
+      : { title: tr('Your hand is in place'), line: tr('Five fingers on five keys, {C} to {G}.'), finger: 'all', keys }
   } else {
-    v = { title: 'Keep your fingers curved', line: 'Like holding a small ball, with your wrists level with the keys.', finger: 'all', keys: r.guide ? keys : null, next: 'Done',
-      hint: r.c == null ? 'Your keys don’t reach this hand position yet. Move up an octave to try it later.' : '' }
+    v = { title: tr('Keep your fingers curved'), line: tr('Like holding a small ball, with your wrists level with the keys.'), finger: 'all', keys: r.guide ? keys : null, next: tr('Done'),
+      hint: r.c == null ? tr('Your keys don’t reach this hand position yet. Move up an octave to try it later.') : '' }
   }
-  handGuideView.show({ mode: 'intro', kicker: r.step === 'place' ? handWord : 'Meet your fingers', hand: r.hand, hint: r.hint, tone: r.tone, next: null, skip: 'Skip', ...v, ...(r.hint ? { hint: r.hint } : {}) })
+  handGuideView.show({ mode: 'intro', kicker: r.step === 'place' ? handWord : tr('Meet your fingers'), hand: r.hand, hint: r.hint, tone: r.tone, next: null, skip: tr('Skip'), ...v, ...(r.hint ? { hint: r.hint } : {}) })
 }
 // how: 'done' | 'skip' record the item and move on; 'back' | 'cancel' just close it (nothing is recorded)
 function finishHandIntro(how = 'done') {
@@ -4379,8 +4435,8 @@ function renderSongGuide() {
   if (!r || r.kind !== 'song') return
   const t = r.guide.current()
   handGuideView.show(t
-    ? { mode: 'song', kicker: 'Place your hands', title: 'Finger ' + t.finger + ' on ' + noteLetter(t.pitch), line: (t.hand === 'left' ? 'Left hand' : 'Right hand') + ': press the lit key with your ' + FINGER_WORDS[t.finger] + '.', finger: t.finger, hand: t.hand, hint: r.hint, tone: r.tone, keys: null, next: null, skip: 'Skip' }
-    : { mode: 'song', kicker: 'Place your hands', title: 'Ready', line: 'Your hands are in place.', finger: null, hand: 'right', hint: r.hint, tone: r.tone, keys: null, next: null, skip: null })
+    ? { mode: 'song', kicker: tr('Place your hands'), title: tr('Finger {0} on {1}', t.finger, noteLetter(t.pitch)), line: tr('{0}: press the lit key with your {1}.', t.hand === 'left' ? tr('Left hand') : tr('Right hand'), FINGER_WORDS[t.finger]), finger: t.finger, hand: t.hand, hint: r.hint, tone: r.tone, keys: null, next: null, skip: tr('Skip') }
+    : { mode: 'song', kicker: tr('Place your hands'), title: tr('Ready'), line: tr('Your hands are in place.'), finger: null, hand: 'right', hint: r.hint, tone: r.tone, keys: null, next: null, skip: null })
 }
 // reason: 'done' | 'skip' (then runs) | 'cancel' (left the player, another song: nothing runs)
 function endHandGuide(reason, runThen = true) {
@@ -4393,7 +4449,7 @@ function endHandGuide(reason, runThen = true) {
   console.log('HANDGUIDE song ' + reason)
   if (reason === 'cancel') { handGuideStartPlayer = null; return }
   if (runThen && r.then) r.then()
-  else if (player && screen === 'play') status(player.armed ? 'Ready: play the lit key to start. The song waits for you' : 'Ready. Press Play.')
+  else if (player && screen === 'play') status(player.armed ? tr('Ready: play the lit key to start. The song waits for you') : tr('Ready. Press Play.'), null, 'ready')
   syncHudButtons()
 }
 // The hands or the keys changed under "Place your hands": its targets are stale. Start over for the new position
@@ -4427,18 +4483,18 @@ function handGuidePress(pitch) {
   if (res === 'ignored') return
   const render = r.kind === 'intro' ? renderHandIntro : renderSongGuide
   if (res === 'wrong') {
-    Object.assign(r, { tone: 'warn', hint: r.kind === 'intro' && r.step === 'findC' ? 'That was ' + noteLetter(pitch) + '. Look for the two black keys, then the white key on their left.' : 'That was ' + noteLetter(pitch) + '. Try the lit key.' })
+    Object.assign(r, { tone: 'warn', hint: r.kind === 'intro' && r.step === 'findC' ? tr('That was {0}. Look for the two black keys, then the white key on their left.', noteLetter(pitch)) : tr('That was {0}. Try the lit key.', noteLetter(pitch)) })
     return render()
   }
   haptic('light')
   if (res === 'ok') { Object.assign(r, { hint: '', tone: '' }); return render() }
   clearTimeout(r.timer)
   if (r.kind === 'intro') {
-    Object.assign(r, { tone: 'ok', hint: r.step === 'findC' ? 'That’s C. Well found!' : 'Nice. Your hand is in place.' })
+    Object.assign(r, { tone: 'ok', hint: r.step === 'findC' ? tr('That’s {C}. Well found!') : tr('Nice. Your hand is in place.') })
     render()
     r.timer = setTimeout(() => { if (handGuideRun === r) handIntroStep(r.step === 'findC' ? 'place' : 'curve') }, 1200)
   } else {
-    Object.assign(r, { tone: 'ok', hint: 'Off you go!' })
+    Object.assign(r, { tone: 'ok', hint: tr('Off you go!') })
     render()
     r.timer = setTimeout(() => { if (handGuideRun === r) endHandGuide('done') }, 700)
   }
@@ -4456,7 +4512,7 @@ function noteHandGuideRun(summary) {
     settings.handGuide = 'off'
     syncLevelSettings()
     console.log('HANDGUIDE auto off')
-    setTimeout(() => status('You place your hands well now, so hand placement is off. Turn it back on in Settings, Practice, Hand placement'), 2500)
+    setTimeout(() => status(tr('You place your hands well now, so hand placement is off. Turn it back on in Settings, Practice, Hand placement')), 2500)
   }
   saveSettings()
 }
@@ -4524,11 +4580,11 @@ function runCourseItem(item, ctx) {
       startExercise()
       courseRun = run
       $('title').textContent = item.title
-      $('subtitle').textContent = 'Course' + dot() + 'aim for ' + passText(item)
+      $('subtitle').textContent = tr('Course{0}aim for {1}', dot(), passText(item))
       return
     }
-    status('That kind of exercise is coming soon')
-  } catch (e) { status('Could not start: ' + e.message) }
+    status(tr('That kind of exercise is coming soon'))
+  } catch (e) { status(tr('Could not start: {0}', e.message)) }
 }
 // echo, rhythm, ear and sight run on their own screen. Every note you play (MIDI, the on-screen keys, the
 // computer keys) comes through handleNoteOn, which hands it to exercise.input; the sound it makes there
@@ -4548,7 +4604,7 @@ function startCourseExercise(run) {
 function mountExerciseScreen(item, host) {
   initAudio()
   showScreen('exercise')
-  if (IS_IOS) $('exerciseBackLabel').textContent = practiceRun ? 'Practice' : 'Course'
+  if (IS_IOS) $('exerciseBackLabel').textContent = practiceRun ? tr('Practice') : tr('Course')
   const ctxNow = () => { const c = audioContext(); return c ? c.currentTime : 0 }
   const deps = {
     now: () => performance.now(),
@@ -4577,16 +4633,16 @@ function startPracticeExercise(activity, level) {
   let last = 0
   const back = () => showScreen('practice')
   mountExerciseScreen(item, {
-    title: 'Back to Practice',
-    againLabel: 'Again',
+    title: tr('Back to Practice'),
+    againLabel: tr('Again'),
     record: ({ accuracy }) => {
       last = accuracy
       savePracticeStats(recordResult(practiceStats(), activity.id, level, accuracy, Date.now()))
       return { passed: accuracy >= (item.passAt.accuracy ?? 0.8) }
     },
     next: () => (last >= HARDER_AT && level < activity.levels
-      ? { label: 'Harder', primary: true, go: () => startPracticeExercise(activity, level + 1) }
-      : { label: 'Back to Practice', primary: false, go: back }),
+      ? { label: tr('Harder'), primary: true, go: () => startPracticeExercise(activity, level + 1) }
+      : { label: tr('Back to Practice'), primary: false, go: back }),
     back
   })
 }
@@ -4629,7 +4685,7 @@ function launchPractice(activity, level = 0) {
   if (screen !== 'practice') showScreen('practice', { tab: true })      // Back from the round lands on the Practice tab
   if (activity.kind === 'exercise') return startPracticeExercise(activity, level || suggestLevel(practiceStats(), activity.id))
   const go = PRACTICE_SCREENS[activity.id]
-  if (!go) return status(activity.title + ' is not available yet')
+  if (!go) return status(tr('{0} is not available yet', activity.title))
   savePracticeStats(recordUse(practiceStats(), activity.id, Date.now()))
   go()
 }
@@ -4653,7 +4709,7 @@ function renderPracticeRail() {
     const g = document.createElement('i'); g.className = 'pr-glyph'; g.setAttribute('aria-hidden', 'true')
     g.innerHTML = `<svg><use href="#${PR_GLYPHS[a.id] || 'i-practice'}"/></svg>`
     const t = document.createElement('b'); t.textContent = a.title
-    const d = document.createElement('span'); d.textContent = a.kind === 'exercise' ? `${a.blurb} Level ${suggestLevel(stats, a.id)} next.` : a.blurb
+    const d = document.createElement('span'); d.textContent = a.kind === 'exercise' ? tr('{0} Level {1} next.', a.blurb, suggestLevel(stats, a.id)) : a.blurb
     b.append(g, t, d)
     b.onclick = () => launchPractice(a)
     return b
@@ -4666,7 +4722,7 @@ async function startCoursePiece(run, levelNum) {
     // lessons name a registered library id; a raw file path from older data still opens
     const meta = LIBRARY.find((l) => l.id === p.song || l.file === p.song) || null
     const file = meta ? meta.file : /\.(xml|musicxml|midi?)$/i.test(p.song) ? p.song : null
-    if (!file) { status('That piece is not in the library'); return false }
+    if (!file) { status(tr('That piece is not in the library')); return false }
     return openBuiltIn('piece', file, (s) => {
       if (meta?.tempoScale) applyTempoScale(s, meta.tempoScale)
       return playCoursePiece(run, levelNum, s, file, meta)
@@ -4683,7 +4739,7 @@ function playCoursePiece(run, levelNum, s, sourceFile = '', meta = null) {
   sessionLibraryFile = sourceFile   // set after resetSession cleared it: where a placement/course piece came from
   if (meta && meta.licence) { song.credit = mutopiaCredit(meta); song.creditSource = meta.source; song.heavy = !!meta.heavy }
   song.title = item.title
-  song.artist = 'Course'
+  song.artist = tr('Course')
   if (levelNum >= 6 && song.notes.length) {
     let low = 127, high = 0
     for (const { pitch } of song.notes) { low = Math.min(low, pitch); high = Math.max(high, pitch) }
@@ -4703,10 +4759,10 @@ function playCoursePiece(run, levelNum, s, sourceFile = '', meta = null) {
   if (p.from != null && p.to != null) player.setSection(p.from, p.to)
   showScreen('play')
   $('title').textContent = item.title
-  $('subtitle').textContent = p.watchFirst ? 'Watch, then play' : 'Course' + dot() + 'aim for ' + passText(item) + (song.credit ? dot() + song.credit : '')
+  $('subtitle').textContent = p.watchFirst ? tr('Watch, then play') : tr('Course{0}aim for {1}{2}', dot(), passText(item), song.credit ? dot() + song.credit : '')
   $('subtitle').title = song.credit ? song.credit + (song.creditSource ? ' (' + song.creditSource + ')' : '') : ''
   syncHudButtons(); resize()
-  status(p.watchFirst ? 'Press Play to listen and follow the keys' : 'Ready: play the lit key to start. The song waits for you')
+  status(p.watchFirst ? tr('Press Play to listen and follow the keys') : tr('Ready: play the lit key to start. The song waits for you'), null, p.watchFirst ? null : 'ready')
   if (!p.watchFirst && typeof maybeGuideHands === 'function') maybeGuideHands()
   return true
 }
@@ -4724,9 +4780,13 @@ function openBuiltIn(kind, file, start, options) {
 function retryPlayerLoad(kind, error, signal) {
   recordDiagnosticFailure('Player', 'Open ' + kind, error)
   const detail = kind === 'saved song'
-    ? 'Keylight couldn’t read your saved songs. Try again or return to the library.'
-    : 'Keylight couldn’t read the file. Try again or choose something else.'
-  return askConfirm(`Couldn’t open this ${kind}`, detail, 'Try again', false, signal)
+    ? tr('Keylight couldn’t read your saved songs. Try again or return to the library.')
+    : tr('Keylight couldn’t read the file. Try again or choose something else.')
+  const title = {
+    song: tr('Couldn’t open this song'), 'saved song': tr('Couldn’t open this saved song'),
+    game: tr('Couldn’t open this game'), lesson: tr('Couldn’t open this lesson'), piece: tr('Couldn’t open this piece')
+  }[kind]
+  return askConfirm(title || tr('Couldn’t open this file'), detail, tr('Try again'), false, signal)
 }
 async function openLibrary(file) {
   if (!libraryAllowed(file)) { songRequests.cancel(); void openPaywall(); return false }
@@ -4746,11 +4806,11 @@ async function openLibrary(file) {
 
 async function openImported(id) {
   return songRequests.open('saved song', signal => getImported(id, signal), async (rec) => {
-    if (!rec) status('That song is no longer in your library')
+    if (!rec) status(tr('That song is no longer in your library'))
     if (!rec || libraryReadFailed) {
       const refresh = loadImportedLibrary().catch(error => {
         recordDiagnosticFailure('Storage', 'Refresh saved songs', error)
-        status('Saved song library unavailable. Open Songs and try again.')
+        status(tr('Saved song library unavailable. Open Songs and try again.'))
       })
       if (!rec) { await refresh; return false }
     }
@@ -4769,7 +4829,7 @@ async function openFile(file) {
   return songRequests.open('song', () => loadSongFile(file), (loaded) => {
     song = loaded
     song.file = file.name
-    song.artist = song.artist || 'Imported'   // a score's composer beats the placeholder
+    song.artist = song.artist || tr('Imported')   // a score's composer beats the placeholder
     startSong()
   })
 }
@@ -4859,12 +4919,12 @@ function startSong() {
   showScreen('play')
   tvSyncLayout()
   $('title').textContent = song.title
-  $('subtitle').textContent = `${song.artist || ''}${dot()}${song.notes.length} notes${song.credit ? dot() + song.credit : ''}${song.heavy ? dot() + 'long piece' : ''}`
+  $('subtitle').textContent = [artistLabel(song), countText(song.notes.length, '{0} note', '{0} notes'), song.credit, song.heavy && tr('long piece')].filter(Boolean).join(dot())
   $('subtitle').title = song.credit ? song.credit + (song.creditSource ? ' (' + song.creditSource + ')' : '') : ''
   applySheet()
   syncHudButtons()
   resize()
-  status(missing ? noHandPart(settings.hands) : song.source === 'audio' ? 'Ready. The recording plays along. Press Play.' : player.armed ? 'Ready: play the lit key to start. The song waits for you' : 'Ready. Press Play.')
+  status(missing ? noHandPart(settings.hands) : song.source === 'audio' ? tr('Ready. The recording plays along. Press Play.') : player.armed ? tr('Ready: play the lit key to start. The song waits for you') : tr('Ready. Press Play.'), null, missing ? null : song.source === 'audio' ? 'audio-ready' : 'ready')
   guided.onSongLoaded()
   if (player.armed) maybeGuideHands()   // Wait mode starts on the first key: place the hands now
   $('editSong').disabled = false
@@ -4879,7 +4939,7 @@ const sheet = new SheetStrip($('sheetStrip'), $('sheetMusic'))
 let sheetDrawing = false
 function syncSheetNote(moving) {
   const made = !!(song && song.score && song.score.made), note = $('sheetNote')
-  const text = sheetDrawing ? 'Drawing the sheet music' : made ? 'Made from MIDI. A printed score can differ.' : ''
+  const text = sheetDrawing ? tr('Drawing the sheet music') : made ? tr('Made from MIDI. A printed score can differ.') : ''
   const hide = !text || (moving && !sheetDrawing)
   if (note.hidden !== hide) note.hidden = hide
   if (text && note.textContent !== text) note.textContent = text
@@ -4920,7 +4980,7 @@ function applySheet() {
   sheet.show(song.score).then((drawn) => { if (drawn) { sheetDrawing = false; syncSheetNote(!!player?.active) } }).catch((e) => {
     sheetDrawing = false
     console.log('SHEET could not draw: ' + (e && e.message))
-    status('Could not show the sheet music: ' + (e && e.message))
+    status(tr('Could not show the sheet music: {0}', e && e.message))
     box.classList.add('hidden')
     $('screen-play').classList.remove('sheet-only')
     if (settings.view === 'SHEET') chooseView('CASCADE')
@@ -4958,7 +5018,7 @@ function applySongMedia(s) {
         scheduler.reset()
         syncRecording()
       })
-      .catch((e) => status('Could not play the recording: ' + e.message))
+      .catch((e) => status(tr('Could not play the recording: {0}', e.message)))
   }
   if (isSafeCover(s.cover)) {
     const img = new Image()
@@ -5021,7 +5081,7 @@ function syncLyricEditorButton() {
   $('btnParts').classList.toggle('hidden', !canChooseParts())
   const button = $('btnEditLyrics')
   const enabled = canEditLyrics()
-  const label = song?.lyricWords?.length || song?.lyrics?.synced?.length ? 'Lyric timing' : 'Add lyrics'
+  const label = song?.lyricWords?.length || song?.lyrics?.synced?.length ? tr('Lyric timing') : tr('Add lyrics')
   button.disabled = !enabled
   button.classList.toggle('hidden', !enabled)
   button.querySelector('.lbl').textContent = label
@@ -5074,10 +5134,10 @@ function beginLyricTiming(target) {
 
 async function saveSongLyrics(target, fingerprint, fields) {
   let refused = null
-  if (!await getImported(target.importedId)) return { message: 'This song was removed' }
+  if (!await getImported(target.importedId)) return { message: tr('This song was removed') }
   await updateStoredSong(target.importedId, (fresh) => {
     if (lyricsFingerprint(fresh) === fingerprint) return { ...fresh, ...fields, edited: Date.now() }
-    refused = { message: 'The lyrics changed while you were editing. Open them again.', keepOpen: true }
+    refused = { message: tr('The lyrics changed while you were editing. Open them again.'), keepOpen: true }
     return null
   })
   if (refused) return refused
@@ -5117,7 +5177,7 @@ async function refreshCameraList() {
   try {
     const cams = await listCameras()
     const sel = $('camSelect')
-    sel.innerHTML = '<option value="">Default camera</option>' + cams.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`).join('')
+    sel.innerHTML = `<option value="">${trHtml('Default camera')}</option>` + cams.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`).join('')
     sel.value = settings.camId || ''
   } catch (_e) {}
 }
@@ -5125,32 +5185,32 @@ async function refreshCameraList() {
 async function startCamera() {
   if (IS_NATIVE_HOST) return   // no camera in the iPhone, iPad and Android apps
   tracker = tracker || new HandTracker()
-  tracker.onEnded = () => { stopCamera(); camStatus('Camera disconnected'); status('The camera disconnected') }
+  tracker.onEnded = () => { stopCamera(); camStatus(tr('Camera disconnected')); status(tr('The camera disconnected')) }
   tracker.mirror = !!settings.camMirror
   if (settings.camCalib) tracker.calib = settings.camCalib
-  camStatus('Starting…')
+  camStatus(tr('Starting…'))
   try {
     await tracker.start(settings.camId || undefined)
-    camStatus(tracker.calib ? 'Tracking' : 'Tracking. Now find the keys.')
-    $('camToggle').textContent = 'Stop camera'
+    camStatus(tracker.calib ? tr('Tracking') : tr('Tracking. Now find the keys.'))
+    $('camToggle').textContent = tr('Stop camera')
     $('camEmpty').classList.add('hidden')
     $('btnCamera').classList.add('on')
     $('btnCamera').setAttribute('aria-pressed', 'true')
     refreshCameraList()   // labels appear once permission is granted
     console.log('HANDS camera started')
   } catch (e) {
-    camStatus('Camera unavailable: ' + e.message)
+    camStatus(tr('Camera unavailable: {0}', e.message))
     console.log('HANDS camera failed: ' + e.message)
   }
 }
 function stopCamera() {
   if (tracker) tracker.stop()
-  $('camToggle').textContent = 'Start camera'
+  $('camToggle').textContent = tr('Start camera')
   $('camEmpty').classList.remove('hidden')
   $('btnCamera').classList.remove('on')
   $('btnCamera').setAttribute('aria-pressed', 'false')
   $('camPip').classList.add('hidden')
-  camStatus('Off')
+  camStatus(tr('Off'))
 }
 const cameraOn = () => !!(tracker && tracker.running)
 
@@ -5189,10 +5249,10 @@ function runLightTest() {
   // only generic MIDI key lights can run this test: a chord, then every key let go
   if (midiLightPortNow && settings.midiLightMode !== 'off' && !framesDrive() && !hasNoteLightPort() && !partyBound()) { void runGenericLightTest(); return }
   // generic MIDI key lights are on but have no usable output: say that, not that the keyboard is unknown
-  if (genericLightsOwnState() && !midiLightPortNow) { status(midiLightPortRefused() ? 'This output is already lit by Keylight.' : 'Choose a light output port first, or connect your keyboard.'); return }
+  if (genericLightsOwnState() && !midiLightPortNow) { status(midiLightPortRefused() ? tr('This output is already lit by Keylight.') : tr('Choose a light output port first, or connect your keyboard.')); return }
   if (noteLightsOnly()) { runMidiLightTest(); return }
   // camera set-up lights one key at a time to find them; a sweep would spoil it
-  if (performance.now() < ledOverrideUntil && !ceremonyTimers.length) { status('The keys are busy with the camera. Try again in a moment'); return }
+  if (performance.now() < ledOverrideUntil && !ceremonyTimers.length) { status(tr('The keys are busy with the camera. Try again in a moment')); return }
   cancelCeremony()
   held.clear(); letGoAt.clear(); tvKeys()
   const frames = lightTestFrames()
@@ -5206,26 +5266,26 @@ function runLightTest() {
     ledOverrideUntil = 0
     lightTestActive = false
     lightSink.resend()      // resend the current picture even if it matches the last frame
-    status('Light test done: every key should have lit up, and stuck lights are cleared')
+    status(tr('Light test done: every key should have lit up, and stuck lights are cleared'))
   }, done))
   // the button comes back on its own timer: a ceremony that cuts the test short clears the others
   const btn = $('testLights')
   btn.disabled = true
-  btn.textContent = 'Testing…'
-  lightTestTimers.push(setTimeout(() => { btn.disabled = false; btn.textContent = 'Test lights' }, done))
-  status('Testing the lights: a light runs across every key and back')
+  btn.textContent = tr('Testing…')
+  lightTestTimers.push(setTimeout(() => { btn.disabled = false; btn.textContent = tr('Test lights') }, done))
+  status(tr('Testing the lights: a light runs across every key and back'))
 }
 async function autoCalibrate() {
-  if (!cameraOn()) { status('Start the camera first'); return }
-  if ((IS_WIN || IS_NATIVE_HOST) && !lightSink.canSend()) { status('Finding the keys automatically needs full-colour lighting. Use Click the end keys instead.'); return }
-  if (!lightSink.canSend()) { status('The keyboard lights are needed to find the keys'); return }
+  if (!cameraOn()) { status(tr('Start the camera first')); return }
+  if ((IS_WIN || IS_NATIVE_HOST) && !lightSink.canSend()) { status(tr('Finding the keys automatically needs full-colour lighting. Use Click the end keys instead.')); return }
+  if (!lightSink.canSend()) { status(tr('The keyboard lights are needed to find the keys')); return }
   cancelCeremony()
   ledOverrideUntil = performance.now() + 4000
-  camStatus('Finding the keys…')
+  camStatus(tr('Finding the keys…'))
   const ok = await tracker.autoCalibrate(lightKey)
   ledOverrideUntil = 0
-  if (ok) { settings.camCalib = tracker.calib; saveSettings(); camStatus('Tracking. Keys found.'); status('Found the keyboard in the camera') }
-  else camStatus('Could not see the lit keys. Try "Click the end keys".')
+  if (ok) { settings.camCalib = tracker.calib; saveSettings(); camStatus(tr('Tracking. Keys found.')); status(tr('Found the keyboard in the camera')) }
+  else camStatus(tr('Could not see the lit keys. Try "Click the end keys".'))
 }
 
 // Draw the camera picture with the hands and the calibrated key row on top.
@@ -5314,7 +5374,7 @@ function refreshPlayingCover() {
   }
   bandEvents = computeBand(song)
   resetBand(player.currentPosition())
-  $('subtitle').textContent = `${song.artist || ''}${dot()}${song.notes.length} notes`
+  $('subtitle').textContent = [artistLabel(song), countText(song.notes.length, '{0} note', '{0} notes')].filter(Boolean).join(dot())
   syncBacking()
   syncHudButtons()
   resize()
@@ -5336,7 +5396,7 @@ async function openImportSheet() {
       showImportSheet()
       if (pendingRecording) openSongRecorder()
     }
-  } catch (error) { status('Could not open the import sheet: ' + error.message) }
+  } catch (error) { status(tr('Could not open the import sheet: {0}', error.message)) }
 }
 function showImportSheet() {
   importedRecord = null
@@ -5347,7 +5407,7 @@ function showImportSheet() {
   $('impSources').hidden = false
   $('impShareHelp').hidden = true
   $('impShare').hidden = !IS_IOS
-  $('importTitle').textContent = 'Add a song'
+  $('importTitle').textContent = tr('Add a song')
   $('importClose').focus()
 }
 function closeImportSheet() {
@@ -5366,18 +5426,18 @@ function recordingLevel(level, seconds) {
 function renderSongRecorder(state, message = '') {
   const start = $('impRecordStart')
   start.classList.toggle('is-recording', state === 'recording')
-  start.setAttribute('aria-label', state === 'recording' ? 'Stop recording' : 'Start recording')
+  start.setAttribute('aria-label', state === 'recording' ? tr('Stop recording') : tr('Start recording'))
   start.disabled = state === 'starting' || state === 'finishing'
   start.hidden = state === 'review'
   $('impRecordStop').hidden = state !== 'recording'
   $('impRecordUse').hidden = state !== 'review'
-  $('impRecordCancel').textContent = state === 'review' ? 'Discard' : 'Cancel'
+  $('impRecordCancel').textContent = state === 'review' ? tr('Discard') : tr('Cancel')
   $('impRecordCancel').disabled = state === 'finishing'
   $('impRecordSettings').hidden = !IS_IOS || state !== 'denied'
   $('impRecordStatus').textContent = message || recordingMessages[state] || ''
 }
 
-function openSongRecorder(recovered, message = 'Recording stopped. You can use what you recorded.') {
+function openSongRecorder(recovered, message = tr('Recording stopped. You can use what you recorded.')) {
   if (songRecording || pendingRecording?.saving) return
   const pending = pendingRecording
   if (pending) {
@@ -5388,7 +5448,7 @@ function openSongRecorder(recovered, message = 'Recording stopped. You can use w
   let close
   const closed = new Promise((resolve) => { close = resolve })
   songRecording = { close, closed, capturing: false, result: recovered, cover: pending?.cover, message }
-  $('importTitle').textContent = 'Record'
+  $('importTitle').textContent = tr('Record')
   $('impSources').hidden = true
   $('impRecorder').hidden = false
   recordingLevel(0, 0)
@@ -5445,7 +5505,7 @@ async function startSongRecording() {
   stopAll()
   muteForMicrophone(true)
   recordingLevel(0, 0)
-  renderSongRecorder('starting', 'Waiting for the microphone')
+  renderSongRecorder('starting', tr('Waiting for the microphone'))
   $('impRecordCancel').focus()
   const result = IS_IOS
     ? await androidRequest('recordStart', {}, 0).catch((error) => ({ status: 'failed', reason: 'bridge ' + (error?.name || 'error') }))
@@ -5466,7 +5526,7 @@ async function startSongRecording() {
   }
   if (!IS_IOS) session.browser = result
   session.started = true
-  renderSongRecorder('recording', 'Recording')
+  renderSongRecorder('recording', tr('Recording'))
   $('impRecordStop').focus()
 }
 
@@ -5480,7 +5540,7 @@ async function finishSongRecording(result, reason) {
   const session = songRecording
   if (!session || session.finishing || !result) return
   session.finishing = true
-  renderSongRecorder('finishing', 'Finishing recording')
+  renderSongRecorder('finishing', tr('Finishing recording'))
   const stopped = await Promise.resolve(result).catch(() => ({ status: 'failed' }))
   // An interruption can stage the file immediately before a tap on Stop reaches the host.
   const outcome = session.interruption?.result ?? stopped
@@ -5495,7 +5555,7 @@ async function finishSongRecording(result, reason) {
   if (session.closeAfterStop) {
     if (outcome.status === 'saved') session.result = outcome
     closeSongRecorder()
-    status(session.result ? 'Recording kept. Open Add a song to use it before leaving Keylight.'
+    status(session.result ? tr('Recording kept. Open Add a song to use it before leaving Keylight.')
       : recordingMessages[outcome.status] || recordingMessages.failed)
     return
   }
@@ -5507,8 +5567,8 @@ async function finishSongRecording(result, reason) {
   session.result = outcome
   if (reason) {
     renderSongRecorder('review', reason === 'limit'
-      ? 'Recording reached 10 minutes.'
-      : 'Recording stopped. You can use what you recorded.')
+      ? tr('Recording reached 10 minutes.')
+      : tr('Recording stopped. You can use what you recorded.'))
     $('impRecordUse').focus()
   } else await useSongRecording()
 }
@@ -5527,14 +5587,14 @@ async function useSongRecording(cover) {
   $('impRecordingKind').hidden = true
   $('impRecorder').hidden = false
   session.finishing = true
-  renderSongRecorder('finishing', 'Opening recording')
+  renderSongRecorder('finishing', tr('Opening recording'))
   const incoming = globalThis.keylightIncomingFile
   let file
   try { file = IS_IOS ? await incoming.readRecording(info) : info }
   catch {
     if (songRecording === session) {
       session.finishing = false
-      renderSongRecorder('review', 'Could not open the recording. Try again.')
+      renderSongRecorder('review', tr('Could not open the recording. Try again.'))
       $('impRecordUse').focus()
     }
     return
@@ -5555,9 +5615,9 @@ async function useSongRecording(cover) {
     // Cancel stops processing. Even a failed or unconfirmed cover attempt
     // is retryable without recording again or releasing a staged native file.
     pending.saving = false
-    pending.message = 'Could not save the recording. Try again.'
+    pending.message = tr('Could not save the recording. Try again.')
     if (!$('importSheet').classList.contains('hidden')) openSongRecorder()
-    else status('Recording not saved. Open Add a song to try again before leaving Keylight.')
+    else status(tr('Recording not saved. Open Add a song to try again before leaving Keylight.'))
   }
 }
 
@@ -5644,7 +5704,7 @@ function wireSongRecorder() {
 
 const handleImportFile = (file, options) => enqueueImport(file, file && isLyricsFile(file)
   ? { ...options, lyricTarget: lyricAttachment() } : options)
-const enqueueImport = serializeSongImports(importSongFile, () => status('Wait for the current song to finish importing'))
+const enqueueImport = serializeSongImports(importSongFile, () => status(tr('Wait for the current song to finish importing')))
 
 // A delayed read, share or storage operation must never retarget an LRC to a new song.
 function lyricAttachment() {
@@ -5662,22 +5722,22 @@ async function importSongFile(file, { importId, microphone = false, coverRecordi
   if (!recovered && !premium() && (!await openPaywall() || !premium())) return 'discarded'
   if (isLyricsFile(file)) {
     const refuse = (message) => { status(message); return 'discarded' }
-    if (!target) return refuse('Open a song first, then add its .lrc lyrics')
-    if (importId && !target.id) return refuse('Open a song you added before adding shared lyrics')
+    if (!target) return refuse(tr('Open a song first, then add its .lrc lyrics'))
+    if (importId && !target.id) return refuse(tr('Open a song you added before adding shared lyrics'))
     const original = () => {
       const now = lyricAttachment()
       return now && now.sheet === target.sheet && now.result === target.result &&
         (target.result ? now.id === target.id : now.record === target.record) && now.fingerprint === target.fingerprint
     }
-    const changed = 'The song or lyrics changed. Open the song and add the file again.'
-    const editing = 'Finish editing the lyrics before adding another file.'
+    const changed = tr('The song or lyrics changed. Open the song and add the file again.')
+    const editing = tr('Finish editing the lyrics before adding another file.')
     if (lyricsEditor.hasUnsavedChanges) return refuse(editing)
     let lines
     try {
       checkImportSize(file)
       lines = parseLrc(await file.text())
-    } catch { return refuse('Could not read these lyrics. Check the file size, timestamps and line lengths.') }
-    if (!lines.some(line => line.text)) return refuse('That file has no timed lyric lines ([mm:ss] stamps), so nothing was changed')
+    } catch { return refuse(tr('Could not read these lyrics. Check the file size, timestamps and line lengths.')) }
+    if (!lines.some(line => line.text)) return refuse(tr('That file has no timed lyric lines ([mm:ss] stamps), so nothing was changed'))
     if (!original()) return refuse(changed)
     if (lyricsEditor.hasUnsavedChanges) return refuse(editing)
     const fields = { lyricWords: null, lyrics: { synced: lines }, lyricsFromFile: true }
@@ -5694,7 +5754,7 @@ async function importSongFile(file, { importId, microphone = false, coverRecordi
         })
       } catch (error) {
         if (error.message === LIBRARY_READ_ERROR || error.message === LIBRARY_WRITE_ERROR) return
-        return refuse('Could not find the saved song for these lyrics')
+        return refuse(tr('Could not find the saved song for these lyrics'))
       }
       if (conflict) return refuse(lyricsEditor.hasUnsavedChanges ? editing : changed)
     }
@@ -5710,9 +5770,9 @@ async function importSongFile(file, { importId, microphone = false, coverRecordi
           syncLyricEditorButton()
         }
       }
-      status(lines.length === 1 ? 'One line of lyrics added' : lines.length + ' lines of lyrics added')
+      status(lines.length === 1 ? tr('One line of lyrics added') : tr('{0} lines of lyrics added', lines.length))
     } catch (error) {
-      status('Could not display the lyrics: ' + error.message)
+      status(tr('Could not display the lyrics: {0}', error.message))
     }
     return 'saved'
   }
@@ -5743,7 +5803,7 @@ async function importSongFile(file, { importId, microphone = false, coverRecordi
     $('impSources').hidden = true
     $('impProgress').classList.remove('hidden')
     const difficulty = ['some', 'experienced'].includes(settings.experience) ? 'medium' : 'easy'
-    $('impBusyTitle').textContent = isNotation ? 'Reading your music' : makingCover ? 'Piano cover' : 'Turning your song into notes'
+    $('impBusyTitle').textContent = isNotation ? tr('Reading your music') : makingCover ? tr('Piano cover') : tr('Turning your song into notes')
     $('impWait').hidden = isNotation
     const setStage = (text, frac) => {
       if (signal.aborted) return
@@ -5780,7 +5840,7 @@ async function importSongFile(file, { importId, microphone = false, coverRecordi
       console.log('IMPORT cover cancel unconfirmed: keeping the staged file')
       $('impProgress').classList.add('hidden')
       $('impSources').hidden = false
-      if (!signal.aborted && e.name !== 'CoverTimeoutError') status('Could not add that song: ' + e.message)
+      if (!signal.aborted && e.name !== 'CoverTimeoutError') status(tr('Could not add that song: {0}', e.message))
       return 'unconfirmed'
     }
     if (signal.aborted) return 'discarded'
@@ -5790,11 +5850,11 @@ async function importSongFile(file, { importId, microphone = false, coverRecordi
     if (saved) return 'saved'
     if (e.message === LIBRARY_READ_ERROR || e.message === LIBRARY_WRITE_ERROR) {
       if (microphone) status(e.message === LIBRARY_READ_ERROR
-        ? 'Could not open your songs. Keep Keylight open and try the recording again.'
-        : 'Recording not saved. Keep Keylight open while you free up space and try again.')
+        ? tr('Could not open your songs. Keep Keylight open and try the recording again.')
+        : tr('Recording not saved. Keep Keylight open while you free up space and try again.'))
       return
     }
-    if (e.name !== 'CoverTimeoutError') status(e.name === 'CoverBusyError' ? e.message : 'Could not add that song: ' + e.message)
+    if (e.name !== 'CoverTimeoutError') status(e.name === 'CoverBusyError' ? e.message : tr('Could not add that song: {0}', e.message))
     return 'discarded'
   } finally {
     if (token && !IS_IOS && !keepStaged) desktopCover.release(token)
@@ -5826,13 +5886,13 @@ function updateImportResultMeta(rec) {
   const secs = Math.round(rec.duration || 0), mins = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0')
   // A piano cover can succeed with no artwork or online lookup.
   const media = []
-  if (rec.coverRaw) media.push('Piano cover')
+  if (rec.coverRaw) media.push(tr('Piano cover'))
   if (rec.cover) media.push('artwork')
-  if (rec.lyrics) media.push(rec.lyrics.synced ? 'synced lyrics' : 'lyrics (not timed)')
+  if (rec.lyrics) media.push(rec.lyrics.synced ? tr('synced lyrics') : tr('lyrics (not timed)'))
   const count = rec.notes.length
-  const lines = [`${count} ${count === 1 ? 'note' : 'notes'}${dot()}${mins}${dot()}${Math.round(rec.tempo)} bpm`]
+  const lines = [tr('{0}{1}{2}{3}{4} bpm', countText(count, '{0} note', '{0} notes'), dot(), mins, dot(), Math.round(rec.tempo))]
   if (media.length) lines.push(media.join(dot()))
-  if (rec.source === 'audio') lines.push('The recording plays along while you play.')
+  if (rec.source === 'audio') lines.push(tr('The recording plays along while you play.'))
   $('impMeta').innerHTML = lines.join('<br>')
 }
 
@@ -5841,7 +5901,7 @@ function renameImported(difficulty) {
   if (!id) return Promise.resolve(true)
   const title = $('impTitle').value.trim() || importedRecord.title
   const artist = $('impArtist').value.trim()
-  importResultSave = importResultSave.then(async () => {
+  importResultSave = holdPage(() => importResultSave.then(async () => {
     const rec = importedRecord
     if (rec?.id !== id) return false
     try {
@@ -5860,7 +5920,7 @@ function renameImported(difficulty) {
       status(error.message)
       return false
     }
-  })
+  }))
   return importResultSave
 }
 
@@ -5869,17 +5929,25 @@ function renameImported(difficulty) {
 // n semitones above the root), as documented by the GRAB project from ROLI
 // Dashboard's Scale.littlefoot.
 const SCALES = [
-  ['Major', 0xab5], ['Minor', 0x5ad], ['Harmonic minor', 0x9ad], ['Pentatonic neutral', 0x4a5],
-  ['Pentatonic major', 0x295], ['Pentatonic minor', 0x4a9], ['Blues', 0x4e9], ['Dorian', 0x6ad],
-  ['Phrygian', 0x5ab], ['Lydian', 0xad5], ['Mixolydian', 0x6b5], ['Locrian', 0x56b],
-  ['Whole tone', 0x555], ['Arabic A', 0xb6d], ['Arabic B', 0x575], ['Japanese', 0x8d1],
-  ['Ryukyu', 0x8b1], ['8-tone Spanish', 0x57b], ['Chromatic', 0xfff]
+  [tr('Major scale'), 0xab5], [tr('Minor scale'), 0x5ad], [tr('Harmonic minor'), 0x9ad], [tr('Pentatonic neutral'), 0x4a5],
+  [tr('Major pentatonic'), 0x295], [tr('Minor pentatonic'), 0x4a9], [tr('Blues'), 0x4e9], [tr('Dorian'), 0x6ad],
+  [tr('Phrygian'), 0x5ab], [tr('Lydian'), 0xad5], [tr('Mixolydian'), 0x6b5], [tr('Locrian'), 0x56b],
+  [tr('Whole tone'), 0x555], [tr('Arabic A'), 0xb6d], [tr('Arabic B'), 0x575], [tr('Japanese'), 0x8d1],
+  [tr('Ryukyu'), 0x8b1], [tr('8-tone Spanish'), 0x57b], [tr('Chromatic'), 0xfff]
 ]
-const NOTE_PCS = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B']
+const NOTE_PCS = EXERCISE_ROOTS
 let freeRoot = 0, freeScaleIdx = 0
 let held = new Set()
 const freeScalePcs = () => Array.from({ length: 12 }, (_, i) => i).filter((st) => (SCALES[freeScaleIdx][1] >> st) & 1).map((st) => (st + freeRoot) % 12)
-const freeScaleLabel = () => `${NOTE_PCS[freeRoot]} ${SCALES[freeScaleIdx][0].toLowerCase()}`
+function freeScaleLabel() {
+  const tonic = noteNames.symbol(NOTE_PCS[freeRoot])
+  const [name, pattern] = SCALES[freeScaleIdx]
+  if (pattern === 0xab5) return tr('{0} major', tonic)
+  if (pattern === 0x5ad) return tr('{0} minor', tonic)
+  if (pattern === 0x9ad) return tr('{0} harmonic minor', tonic)
+  // Keep the scale selector’s own spelling, including Arabic A and Arabic B.
+  return tonic + dot() + name
+}
 
 // Chord names. A template is a chord's notes above its root (a 12-bit mask), listed common
 // to rare, so a set that reads two ways with neither root in the bass takes the commoner
@@ -5890,8 +5958,8 @@ const CHORD_TEMPLATES = [
   ['m6', 0, 3, 7, 9], ['m7♭5', 0, 3, 6, 10], ['dim7', 0, 3, 6, 9], ['9', 0, 2, 4, 7, 10],
   ['add9', 0, 2, 4, 7], ['m(maj7)', 0, 3, 7, 11], ['5', 0, 7]
 ].map(([suffix, ...steps]) => ({ suffix, mask: steps.reduce((m, st) => m | (1 << st), 0) }))
-const INTERVAL_NAMES = ['octave', 'minor second', 'major second', 'minor third', 'major third', 'perfect fourth',
-  'tritone', 'perfect fifth', 'minor sixth', 'major sixth', 'minor seventh', 'major seventh']
+const INTERVAL_NAMES = [tr('octave'), tr('minor second'), tr('major second'), tr('minor third'), tr('major third'), tr('perfect fourth'),
+  tr('tritone'), tr('perfect fifth'), tr('minor sixth'), tr('major sixth'), tr('minor seventh'), tr('major seventh')]
 
 // Name what is held: one note by its name, two by their interval (C and the C above are an
 // octave), more as a chord with the lowest note as its root when that reads as a chord, else
@@ -5972,8 +6040,14 @@ function updateFreeplayChord(now) {
   const key = [...new Set(pitches)].sort((a, b) => a - b).join(',')
   if (key !== fpNotes.key) fpNotes = { key, since: now }
   if (!pitches.length || now - fpNotes.since >= CHORD_SETTLE_MS) {
-    const name = chordName(pitches, fpSpell)
-    if (name) fpChord = { name, at: 0 }
+    // A named interval has no spelled pitches. The first letter of a
+    // translated word cannot tell us whether this is a chord symbol.
+    let symbol = false
+    const name = chordName(pitches, pc => {
+      symbol = true
+      return noteNames.symbol(fpSpell(pc))
+    })
+    if (name) fpChord = { name, symbol, at: 0 }
     else if (fpChord.name && !fpChord.at) fpChord.at = now
   }
   if (fpChord.at && now - fpChord.at >= CHORD_FADE_MS) fpChord = { name: '', at: 0 }
@@ -6016,10 +6090,10 @@ function startFreeplay(root) {
   fpRinging.clear()
   showScreen('play')
   tvSyncLayout()
-  $('title').textContent = 'Playground'
+  $('title').textContent = tr('Playground')
   syncFreeplayBar()
   syncHudButtons()
-  status('The lit keys are in the scale. Play anything.')
+  status(tr('The lit keys are in the scale. Play anything.'))
   resize()
   maybeStartTake()
 }
@@ -6043,8 +6117,9 @@ function syncFreeplayBar() {
 // has been asked about).
 const MODE_BASE = (modeIndex) => 100 + 7 * modeIndex
 // Pressure (settings.expression) and pitch bend from rocking a key (settings.glide) are separate; MPE if either is on
-const exprStateText = () => !settings.expression && !settings.glide ? 'off'
-  : 'waiting for ' + [settings.glide && 'bend', settings.expression && 'pressure'].filter(Boolean).join('/') + '…'
+const exprStateText = () => !settings.expression && !settings.glide ? tr('off')
+  : settings.glide && settings.expression ? tr('waiting for bend/pressure…')
+    : settings.glide ? tr('waiting for bend…') : tr('waiting for pressure…')
 function desiredDeviceConfig() {
   const pressure = settings.expression ? 1 : 0, glide = settings.glide ? 1 : 0
   const bend = Math.max(1, Math.min(12, settings.bendRange || 12))
@@ -6142,9 +6217,9 @@ function ownedMidiLightPorts() {
 }
 // The Diagnostics line for how the keys are lit; generic MIDI key lights are named too when they drive an output of their own
 function diagTransport() {
-  const main = pageDrives() ? 'Full colour (in app)' : daemonFrames() ? 'Full colour frames' : partyBound() ? partyDetailText() : midiOutput || midiOutput2 ? 'MIDI notes' : ''
-  const generic = midiLightPortNow ? 'MIDI key lights (' + settings.midiLightMode + ') on ' + (midiLightPortNow.name || 'an output') : ''
-  return [main, generic].filter(Boolean).join(' + ') || 'No active transport'
+  const main = pageDrives() ? tr('Full colour (in app)') : daemonFrames() ? tr('Full colour frames') : partyBound() ? partyDetailText() : midiOutput || midiOutput2 ? tr('MIDI notes') : ''
+  const generic = midiLightPortNow ? tr('MIDI key lights ({0}) on {1}', settings.midiLightMode, midiLightPortNow.name || tr('an output')) : ''
+  return [main, generic].filter(Boolean).join(' + ') || tr('No active transport')
 }
 // A ROLI board (or its light service) is connected: it owns the colour-light settings
 function isRoliConnected() {
@@ -6167,10 +6242,10 @@ function midiLightPortRefused() {
 // What the Key lights line says while the generic lights are the path: on, or exactly why not
 function genericLightsStatus() {
   if (!genericLightsOwnState()) return ''
-  if (midiLightPortNow) return 'On: ' + ((MIDI_LIGHT_MODES.find((m) => m.id === settings.midiLightMode) || {}).label || 'MIDI key lights')
-  if (midiLightPortRefused()) return 'Off: this output is already lit by Keylight'
-  if (settings.midiLightPort) return 'Off: saved output not connected'
-  return 'Off: choose a light output above'
+  if (midiLightPortNow) return tr('On: {0}', (MIDI_LIGHT_MODES.find((m) => m.id === settings.midiLightMode) || {}).label || tr('MIDI key lights'))
+  if (midiLightPortRefused()) return tr('Off: this output is already lit by Keylight')
+  if (settings.midiLightPort) return tr('Off: saved output not connected')
+  return tr('Off: choose a light output above')
 }
 function resolveMidiLightPort() {
   return resolveLightPort({
@@ -6265,8 +6340,8 @@ async function runGenericLightTest() {
   lightTestActive = true
   genericTestOn = true
   btn.disabled = true
-  btn.textContent = 'Testing…'
-  status('Testing the lights: a chord lights for a moment')
+  btn.textContent = tr('Testing…')
+  status(tr('Testing the lights: a chord lights for a moment'))
   let res = null
   try {
     if (port.open && port.connection !== 'open') await port.open()      // a closed port would drop the chord, as in the wizard's probe
@@ -6278,9 +6353,9 @@ async function runGenericLightTest() {
   if (!lightTestActive) { deviceSupport?.paintLights?.(); return true }       // cancelLightTest already put everything back
   lightTestActive = false
   btn.disabled = false
-  btn.textContent = 'Test lights'
+  btn.textContent = tr('Test lights')
   deviceSupport?.paintLights?.()                       // the wizard's Lights check button comes back too
-  status(res && res.ok ? 'Sent three notes and their releases. Did the keys light up and turn off?' : 'Could not send to that output. Is it switched on and free?')
+  status(res && res.ok ? tr('Sent three notes and their releases. Did the keys light up and turn off?') : tr('Could not send to that output. Is it switched on and free?'))
   return true
 }
 // "Use this for my key lights" in the wizard: the same two settings the rows in Settings change
@@ -6295,8 +6370,8 @@ function fillMidiLightPorts() {
   const sel = $('midiLightPort')
   if (!sel) return
   const outs = midiLightOutputs()
-  const options = [['', 'Same as keyboard'], ...outs.map((p) => [p.id, p.name || 'Unnamed output'])]
-  if (settings.midiLightPort && !outs.some((p) => p.id === settings.midiLightPort)) options.push([settings.midiLightPort, 'Saved output (not connected)'])
+  const options = [['', tr('Same as keyboard')], ...outs.map((p) => [p.id, p.name || tr('Unnamed output')])]
+  if (settings.midiLightPort && !outs.some((p) => p.id === settings.midiLightPort)) options.push([settings.midiLightPort, tr('Saved output (not connected)')])
   const sig = JSON.stringify(options)
   if (sel.dataset.sig !== sig) {
     sel.dataset.sig = sig
@@ -6415,11 +6490,11 @@ const partyColorMode = () => (['one', 'hands', 'rgb'].includes(settings.partyCol
 
 function partyProblemText() {
   if (!partyBound()) return ''
-  if (partyStatus.state === 'error') return 'Key lights stopped: ' + (partyStatus.detail || 'a send failed') + '. Try reconnecting the keyboard.'
+  if (partyStatus.state === 'error') return tr('Key lights stopped: {0}. Try reconnecting the keyboard.', partyStatus.detail || tr('a send failed'))
   if (partyPlanNow && !partyPlanNow.available) return partyPlanNow.message
   return ''
 }
-const partyStateText = () => (!partyBound() ? '' : partyProblemText() || (!partyLights ? 'Key lights unavailable' : partyUsable() ? 'On: keys to play (beta)' : 'Starting key lights…'))
+const partyStateText = () => (!partyBound() ? '' : partyProblemText() || (!partyLights ? tr('Key lights unavailable') : partyUsable() ? tr('On: keys to play (beta)') : tr('Starting key lights…')))
 
 // What the report and the Settings line say: what was detected and why the lights are or aren't on.
 function partyDiagnostics() {
@@ -6433,9 +6508,9 @@ function partyDiagnostics() {
 }
 function partyDetailText() {
   const d = partyDiagnostics()
-  const keys = d.low == null ? '' : 'keys ' + noteName(d.low) + ' to ' + noteName(d.high) + (d.units > 1 ? ' (' + d.units + ' units)' : '')
-  return ['Detected: ' + (midiOutput?.name || 'keyboard'), 'lights ' + d.profile + (d.mode !== 'one' && d.profile !== 'none' ? ' / ' + d.mode : ''), keys,
-    'SysEx ' + (d.sysex ? 'on' : 'off'), 'input ' + (d.paired ? 'paired' : d.profile === 'popu' ? 'not needed' : 'not paired'), 'status ' + d.state].filter(Boolean).join(' · ')
+  const keys = d.low == null ? '' : tr('keys {0} to {1}{2}', noteName(d.low), noteName(d.high), d.units > 1 ? tr(' ({0} units)', d.units) : '')
+  return [tr('Detected: {0}', midiOutput?.name || 'keyboard'), tr('lights {0}{1}', d.profile, d.mode !== 'one' && d.profile !== 'none' ? ' / ' + d.mode : ''), keys,
+    'SysEx ' + (d.sysex ? tr('on') : tr('off')), tr('input {0}', d.paired ? tr('paired') : d.profile === 'popu' ? tr('not needed') : tr('not paired')), tr('status {0}', d.state)].filter(Boolean).join(' · ')
 }
 
 function disposeParty() {
@@ -6445,7 +6520,7 @@ function disposeParty() {
     cancelPartyTest(false)
     lightTestActive = false
     const btn = $('testLights')
-    if (btn) { btn.disabled = false; btn.textContent = 'Test lights' }
+    if (btn) { btn.disabled = false; btn.textContent = tr('Test lights') }
   }
   cancelPartyTest()
   if (partyLights) { try { partyLights.dispose() } catch (_e) { /* a dying port */ } }
@@ -6490,7 +6565,7 @@ function partyStatusChanged(state, detail) {
   const next = { state, detail: detail || '' }
   if (partyStatus.state === next.state && partyStatus.detail === next.detail) return
   partyStatus = next
-  if (state === 'error') { console.log('PARTY lights error: ' + next.detail); recordDiagnosticFailure('MIDI', 'Key lights', new Error(next.detail || 'send failed'), true); if (partyTestOn) cancelLightTest() }   // a failed test must not report "done"
+  if (state === 'error') { console.log('PARTY lights error: ' + next.detail); recordDiagnosticFailure('MIDI', 'Key lights', new Error(next.detail || tr('send failed')), true); if (partyTestOn) cancelLightTest() }   // a failed test must not report "done"
   refreshPartyUi()
 }
 // The keyboard said where its keys are (units spliced together, octave button): the screen follows, like a ROLI keyboard's octave does.
@@ -6645,7 +6720,7 @@ function partyClear() {
 // Test lights and "Show the lights again": C, E, G, C one key at a time through the controller, then off and the song's lights come back.
 const PARTY_TEST_STEP_MS = 450
 function runPartyLightTest() {
-  if (!partyUsable()) { status(lightFallbackMessage() || partyStateText() || 'Key lights are unavailable'); return }
+  if (!partyUsable()) { status(lightFallbackMessage() || partyStateText() || tr('Key lights are unavailable')); return }
   cancelPartyTest()
   const { low, high } = partyLights.status().range
   const demo = [60, 64, 67, 72]
@@ -6656,7 +6731,7 @@ function runPartyLightTest() {
   partyUsedAt = performance.now() + 150 + notes.length * PARTY_TEST_STEP_MS
   lightTestActive = true
   const btn = $('testLights')
-  if (btn) { btn.disabled = true; btn.textContent = 'Testing…' }
+  if (btn) { btn.disabled = true; btn.textContent = tr('Testing…') }
   // Full colour: red, green, blue, white, so a person can tell at a glance whether the keyboard shows the colours it is sent
   const probe = partyLights.status().profile === 'rgb15' ? [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]] : null
   notes.forEach((pitch, i) => {
@@ -6669,11 +6744,11 @@ function runPartyLightTest() {
     partyTestTimers = []
     partyLights?.off()
     partySig = '\0'
-    if (btn) { btn.disabled = false; btn.textContent = 'Test lights' }
+    if (btn) { btn.disabled = false; btn.textContent = tr('Test lights') }
     syncPartySettings()
-    status('Light test done: every key should have lit up, one after the other')
+    status(tr('Light test done: every key should have lit up, one after the other'))
   }, 150 + notes.length * PARTY_TEST_STEP_MS + 150))
-  status(probe ? 'Full colour test: you should see red, green, blue, then white' : 'Testing the lights: four keys light one after the other')
+  status(probe ? tr('Full colour test: you should see red, green, blue, then white') : tr('Testing the lights: four keys light one after the other'))
 }
 function cancelPartyTest(sendOff = true) {
   for (const t of partyTestTimers) clearTimeout(t)
@@ -6712,8 +6787,8 @@ function syncPartySettings() {
   if (detail) { detail.classList.toggle('hidden', !bound); if (bound) setText(detail, partyDetailText()) }
   const test = $('testLights')
   if (test && !lightTestActive) {
-    if (bound && !partyUsable()) { test.disabled = true; test.title = 'The key lights are not ready: see the line above'; partyTestDisabled = true }
-    else if (partyTestDisabled) { test.disabled = false; test.title = 'A light runs across every key and back, then any light left on goes off'; partyTestDisabled = false }
+    if (bound && !partyUsable()) { test.disabled = true; test.title = tr('The key lights are not ready: see the line above'); partyTestDisabled = true }
+    else if (partyTestDisabled) { test.disabled = false; test.title = tr('A light runs across every key and back, then any light left on goes off'); partyTestDisabled = false }
   }
 }
 // </party-lights>
@@ -6970,8 +7045,8 @@ document.addEventListener('visibilitychange', () => {
 let blocksKeysSeen = null      // the row's key count last time, to say when it changes
 let twiceRow = null            // a second port that only repeats the first one's row (joined blocks, both on Bluetooth)
 const snapMessage = (from, to, n) => (to > from
-  ? (n === 2 ? 'Second keyboard attached: ' : 'Another keyboard attached: ') + to + ' keys'
-  : (n === 1 ? 'Second keyboard removed: ' : 'A keyboard was removed: ') + to + ' keys')
+  ? (n === 2 ? tr('Second keyboard attached: ') : tr('Another keyboard attached: ')) + to + tr(' keys')
+  : (n === 1 ? tr('Second keyboard removed: ') : tr('A keyboard was removed: ')) + to + tr(' keys'))
 // Joined blocks pulled apart while both stay on (each has its own Bluetooth link): two keyboards side by side, until one
 // is switched off (then the one left is a single keyboard). Said after the "removed" line the first link's topology gave.
 // Said only once the ports have settled (a block switched off drops its Bluetooth link a moment after the row splits)
@@ -6981,8 +7056,7 @@ function rowSeparated() {
   if (midi) bindMidiPorts()
   setTimeout(() => {
     if (!midiInput2 || twiceRow) return
-    status('Keyboards separated: still playing on both. Switch one off to play on just one.' +
-      (pairUnknown ? ' Tell Keylight which one is on the left in Settings > Your keyboard.' : ''))
+    status(tr('Keyboards separated: still playing on both. Switch one off to play on just one.{0}', pairUnknown ? tr(' Tell Keylight which one is on the left in Settings > Your keyboard.') : ''))
   }, 3000)
 }
 function onBlocksChange(slot, info, why) {
@@ -7049,7 +7123,7 @@ function keyboardInfo() {
   return {
     connected: !!midiInput,
     family: midiInput ? (roli ? 'roli' : party ? 'partykeys' : 'midi') : null,
-    name: midiInput ? (midiInput.name || 'Keyboard') + (two ? ' + ' + (midiInput2.name || 'Keyboard') : '') : '',
+    name: midiInput ? (midiInput.name || tr('Keyboard')) + (two ? ' + ' + (midiInput2.name || tr('Keyboard')) : '') : '',
     keys: midiInput ? kbKeys() : 0,
     blocks,
     joined: !two && blocks >= 2,
@@ -7186,14 +7260,14 @@ function cancelLightTest() {
   litNotes.clear(); litRoutes.clear()
   lightSink.resend()
   const btn = $('testLights')
-  if (btn) { btn.disabled = false; btn.textContent = 'Test lights' }
+  if (btn) { btn.disabled = false; btn.textContent = tr('Test lights') }
   syncPartySettings()      // a key-light keyboard whose lights are off keeps Test lights greyed out
   return true
 }
 function runMidiLightTest() {
   if (partyBound()) { runPartyLightTest(); return }
-  if (!hasNoteLightPort()) { if (!midiInput) { status('No keyboard found: ' + (IS_IOS ? 'connect it with a USB adapter or over Bluetooth' : 'plug it in over USB') + ' and switch it on. ' + noKeyboardNextStep(), keyboardSettingsAction()); return }
-    status(lightFallbackMessage() || (canChooseLights() ? 'Choose your keyboard by name in Settings to light its keys' : 'Keylight doesn’t recognise this keyboard, so its keys stay unlit'), canChooseLights() ? undefined : supportDeviceAction()); return }
+  if (!hasNoteLightPort()) { if (!midiInput) { status(tr('No keyboard found: {0} and switch it on. {1}', IS_IOS ? tr('connect it with a USB adapter or over Bluetooth') : tr('plug it in over USB'), noKeyboardNextStep()), keyboardSettingsAction()); return }
+    status(lightFallbackMessage() || (canChooseLights() ? tr('Choose your keyboard by name in Settings to light its keys') : tr('Keylight doesn’t recognise this keyboard, so its keys stay unlit')), canChooseLights() ? undefined : supportDeviceAction()); return }
   if (midiOutput && !isPartyOut(midiOutput)) clearLights(midiOutput)
   if (midiOutput2 && !isPartyOut(midiOutput2)) clearLights(midiOutput2)
   litNotes.clear()
@@ -7201,17 +7275,17 @@ function runMidiLightTest() {
   const ms = midiLightSweep()
   const btn = $('testLights')
   btn.disabled = true
-  btn.textContent = 'Testing…'
+  btn.textContent = tr('Testing…')
   lightTestActive = true
   lightTestTimers.push(setTimeout(() => {
     lightTestActive = false
     if (midiOutput && !isPartyOut(midiOutput)) { clearLights(midiOutput); litNotes.clear(); litRoutes.clear() }
     if (midiOutput2 && !isPartyOut(midiOutput2)) clearLights(midiOutput2)
     btn.disabled = false
-    btn.textContent = 'Test lights'
-    status('Light test done: every key should have lit up, and stuck lights are cleared')
+    btn.textContent = tr('Test lights')
+    status(tr('Light test done: every key should have lit up, and stuck lights are cleared'))
   }, ms + 150))
-  status('Testing the lights: a light runs across every key')
+  status(tr('Testing the lights: a light runs across every key'))
 }
 
 /* ============================== backing track sync ============================== */
@@ -7260,16 +7334,19 @@ function restartSong(autoPlay = false) {
 // where the canvas may draw at its top: below the player's top bar, which floats over the notes when no sheet sits between
 // (iPhone on its side, iPad with notation off). In canvas pixels; 0 when the bar is not there.
 // The bar's content bottom (without its 22 px fade padding), so a wrapped second row (TV remote) is cleared too. Measured at
-// most every 250 ms: this runs every frame of a Wait pause.
-const pillTop = { at: -1e9, v: 0 }
-function waitPillTop() {
+// most every 250 ms while waiting or playing freely. A new Playground notice
+// immediately reserves its own space as well as the current scale selectors.
+const pillTop = { at: -1e9, v: 0, notice: null }
+function waitPillTop(notice = null) {
   const t = performance.now()
-  if (t - pillTop.at < 250) return pillTop.v
+  if (pillTop.notice === notice && t - pillTop.at < 250) return pillTop.v
   pillTop.at = t
+  pillTop.notice = notice
   const bar = $('topbar')
   if (!bar || bar.offsetParent === null || getComputedStyle(bar).display === 'none') return (pillTop.v = 0)
   const pad = parseFloat(getComputedStyle(bar).paddingBottom) || 0
-  return (pillTop.v = Math.max(0, bar.getBoundingClientRect().bottom - pad - canvas.getBoundingClientRect().top + 8))
+  const bottom = Math.max(bar.getBoundingClientRect().bottom - pad, notice?.getBoundingClientRect().bottom || 0)
+  return (pillTop.v = Math.max(0, bottom - canvas.getBoundingClientRect().top + 8))
 }
 function waitArmed() {
   return !!(player && song && !freeplay && screen === 'play' && player.armed && $('results').classList.contains('hidden') &&
@@ -7282,8 +7359,8 @@ function setMode(mode, { guide = true } = {}) {
   player.setMode(mode)
   stopBacking()
   if (mode === 'PRACTISE') player.setAdvancement(settings.waitMode || 'pauseAndSnap')
-  if (mode === 'PRACTISE') status('Wait mode. The song waits for you on every note.', null, 'wait')
-  else status(mode === 'WATCH' ? 'Watch. Listen and follow the keys.' : 'Play. Keep up with the song. Every note is scored.')
+  if (mode === 'PRACTISE') status(tr('Wait mode. The song waits for you on every note.'), null, 'wait')
+  else status(mode === 'WATCH' ? tr('Watch. Listen and follow the keys.') : tr('Play. Keep up with the song. Every note is scored.'))
   if (mode === 'WATCH' && handGuideRun && handGuideRun.kind === 'song') endHandGuide('cancel')
   else if (mode === 'PRACTISE' && handGuideRun && handGuideRun.kind === 'song') handGuideRun.then = null   // Wait stays armed after it
   else if (guide && mode === 'PRACTISE' && player.armed) maybeGuideHands()   // armed Wait mode: the first key would start it
@@ -7299,7 +7376,7 @@ function setSpeed(value) {
     if (player.mode === 'PRACTISE') setMode('PLAY')
     player.setRate(settings.rate)
     syncBacking()
-    status(settings.rate === 1 ? 'Full speed' : `${rateText(settings.rate)} speed`, null, 'speed')
+    status(settings.rate === 1 ? tr('Full speed') : tr('{0} speed', rateText(settings.rate)), null, 'speed')
   }
   syncHudButtons()
 }
@@ -7331,7 +7408,7 @@ function cycleLabels() {
 // skips it and says why.
 // On a long keyboard the part may be there, just off the keys where they are now
 const noHandPart = (hand) => (song && keysStayAt() != null && song.notes.some((n) => n.hand === hand)
-  ? `The ${hand}-hand part is off your keys: use the octave buttons on your keyboard` : `This song has no ${hand}-hand part`)
+  ? tr('The {0}-hand part is off your keys: use the octave buttons on your keyboard', handSide(hand)) : tr('This song has no {0}-hand part', handSide(hand)))
 function cycleHands() {
   reguideAfterChange()
   const order = ['both', 'left', 'right']
@@ -7352,18 +7429,18 @@ function cycleHands() {
 // Note view picker: a popover under the View button
 // with each view, a glyph and a line describing it.
 const VIEW_INFO = {
-  CASCADE: { name: 'Cascade', desc: '3D perspective', glyph: '<path d="M3.5 20.5 9 3.5M20.5 20.5 15 3.5M12 3.5v17" opacity=".5"/><rect x="9.3" y="7" width="2" height="5" rx="1" fill="currentColor" stroke="none"/><rect x="12.9" y="11.5" width="2.6" height="6.5" rx="1.3" fill="currentColor" stroke="none"/>' },
-  RAINBOW: { name: 'Rainbow', desc: 'A colour per note', glyph: '<rect x="3.5" y="9" width="3.2" height="10" rx="1.6" fill="#ff6b6b" stroke="none"/><rect x="8" y="4.5" width="3.2" height="9" rx="1.6" fill="#ffce48" stroke="none"/><rect x="12.6" y="11" width="3.2" height="8.5" rx="1.6" fill="#3dbe74" stroke="none"/><rect x="17.2" y="5.5" width="3.2" height="8" rx="1.6" fill="#3d8bff" stroke="none"/>' },
-  COLORNOTE: { name: 'Colornote', desc: 'Note names on the notes', glyph: '<rect x="6.5" y="3" width="11" height="18" rx="5.5" fill="#f47676" stroke="none"/><text x="12" y="15.4" text-anchor="middle" font-size="9" font-weight="700" fill="' + (STUDIO && !IS_IOS ? '#0a0b0f' : '#151245') + '" stroke="none" font-family="' + (STUDIO ? 'Segoe UI Variable Text, Segoe UI, system-ui, sans-serif' : 'Outfit, sans-serif') + '">C</text>' },
-  CLASSIC: { name: 'Classic', desc: 'Flat lanes', glyph: '<path d="M4.5 3.5v17M9.5 3.5v17M14.5 3.5v17M19.5 3.5v17" opacity=".4"/><rect x="5.6" y="6" width="2.8" height="6.5" rx="1" fill="currentColor" stroke="none"/><rect x="15.6" y="10.5" width="2.8" height="8" rx="1" fill="currentColor" stroke="none"/>' },
-  SHEET: { name: 'Sheet only', desc: 'Full sheet music and guiding key lights', glyph: '<use href="#i-sheet"/>' }
+  CASCADE: { name: tr('Cascade'), desc: tr('3D perspective'), glyph: '<path d="M3.5 20.5 9 3.5M20.5 20.5 15 3.5M12 3.5v17" opacity=".5"/><rect x="9.3" y="7" width="2" height="5" rx="1" fill="currentColor" stroke="none"/><rect x="12.9" y="11.5" width="2.6" height="6.5" rx="1.3" fill="currentColor" stroke="none"/>' },
+  RAINBOW: { name: tr('Rainbow'), desc: tr('A colour per note'), glyph: '<rect x="3.5" y="9" width="3.2" height="10" rx="1.6" fill="#ff6b6b" stroke="none"/><rect x="8" y="4.5" width="3.2" height="9" rx="1.6" fill="#ffce48" stroke="none"/><rect x="12.6" y="11" width="3.2" height="8.5" rx="1.6" fill="#3dbe74" stroke="none"/><rect x="17.2" y="5.5" width="3.2" height="8" rx="1.6" fill="#3d8bff" stroke="none"/>' },
+  COLORNOTE: { name: tr('Colornote'), desc: tr('Colours and note names'), glyph: '<rect x="6.5" y="3" width="11" height="18" rx="5.5" fill="#f47676" stroke="none"/><text x="12" y="15.4" text-anchor="middle" font-size="9" font-weight="700" fill="' + (STUDIO && !IS_IOS ? '#0a0b0f' : '#151245') + '" stroke="none" font-family="' + (STUDIO ? 'Segoe UI Variable Text, Segoe UI, system-ui, sans-serif' : 'Outfit, sans-serif') + '"' + (noteNames.scale[0].length > 1 ? ' textLength="10" lengthAdjust="spacingAndGlyphs"' : '') + '>' + escapeHtml(noteNames.scale[0]) + '</text>' },
+  CLASSIC: { name: tr('Classic'), desc: tr('Flat lanes'), glyph: '<path d="M4.5 3.5v17M9.5 3.5v17M14.5 3.5v17M19.5 3.5v17" opacity=".4"/><rect x="5.6" y="6" width="2.8" height="6.5" rx="1" fill="currentColor" stroke="none"/><rect x="15.6" y="10.5" width="2.8" height="8" rx="1" fill="currentColor" stroke="none"/>' },
+  SHEET: { name: tr('Sheet only'), desc: tr('Full sheet music and guiding key lights'), glyph: '<use href="#i-sheet"/>' }
 }
 const viewMenuOpen = () => !$('viewMenu').classList.contains('hidden')
 function buildViewMenu() {
   const menu = $('viewMenu')
   menu.innerHTML = NOTE_VIEWS.map((v) => `<button class="vm-item" role="menuitemradio" aria-checked="false" data-view="${v}">
     <span class="vm-glyph"><svg viewBox="0 0 24 24" aria-hidden="true">${VIEW_INFO[v].glyph}</svg></span>
-    <span><span class="vm-name">${VIEW_INFO[v].name}</span><span class="vm-desc">${VIEW_INFO[v].desc}</span></span>
+    <span><span class="vm-name">${escapeHtml(VIEW_INFO[v].name)}</span><span class="vm-desc">${escapeHtml(VIEW_INFO[v].desc)}</span></span>
     <svg class="vm-check" aria-hidden="true"><use href="#i-check"/></svg></button>`).join('')
   for (const b of menu.querySelectorAll('.vm-item')) b.onclick = () => { chooseView(b.dataset.view); closeViewMenu(); $('btnView').focus() }
 }
@@ -7372,7 +7449,7 @@ function syncViewMenu() {
     b.setAttribute('aria-checked', String(b.dataset.view === settings.view))
     const unavailable = b.dataset.view === 'SHEET' && !songHasSheet()
     b.setAttribute('aria-disabled', String(unavailable))
-    b.querySelector('.vm-desc').textContent = unavailable ? 'Open a song with sheet music' : VIEW_INFO[b.dataset.view].desc
+    b.querySelector('.vm-desc').textContent = unavailable ? tr('Open a song with sheet music') : VIEW_INFO[b.dataset.view].desc
   }
 }
 // below the button, centred on it but kept inside the window; the nub points at the button
@@ -7382,13 +7459,14 @@ function placeViewMenu() {
   if (!r.width && !r.height) { closeViewMenu(); return }   // the button left a narrow bar for More (player-hud.js fitBar)
   const w = menu.offsetWidth || 300
   const left = Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2))
-  menu.style.left = left + 'px'
+  menu.style.left = `clamp(calc(12px + var(--sal, 0px)), ${left}px, calc(100% - ${w + 12}px - var(--sar, 0px)))`
   // under the button; above it when that would leave the screen (the button is in the More sheet at the bottom)
   const h = menu.offsetHeight || 290
   const above = r.bottom + 10 + h > window.innerHeight - 12 && r.top - 10 - h >= 12
   menu.classList.toggle('above', above)
-  menu.style.top = Math.round(above ? r.top - 10 - h : Math.max(12, Math.min(r.bottom + 10, window.innerHeight - h - 12))) + 'px'
-  menu.style.setProperty('--nub', Math.round(r.left + r.width / 2 - left) + 'px')
+  const top = Math.round(above ? r.top - 10 - h : r.bottom + 10)
+  menu.style.top = `clamp(calc(12px + var(--sat, 0px)), ${top}px, calc(100% - ${h + 12}px - var(--sab, 0px)))`
+  menu.style.setProperty('--nub', Math.round(r.left + r.width / 2 - menu.offsetLeft) + 'px')
 }
 function openViewMenu() {
   const menu = $('viewMenu')
@@ -7397,7 +7475,10 @@ function openViewMenu() {
   $('btnView').setAttribute('aria-expanded', 'true')
   placeViewMenu()
   const current = menu.querySelector('[aria-checked="true"]') || menu.querySelector('.vm-item')
-  if (current) current.focus({ preventScroll: true })
+  if (current) {
+    current.focus({ preventScroll: true })
+    current.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
 }
 function closeViewMenu() {
   if (!viewMenuOpen()) return
@@ -7422,7 +7503,7 @@ function handleViewMenuKey(e) {
 $('sheetMissingBack').onclick = () => chooseView('CASCADE')
 function chooseView(view) {
   if (!NOTE_VIEWS.includes(view)) return
-  if (view === 'SHEET' && !songHasSheet()) { status('Sheet only is available for songs with sheet music'); return }
+  if (view === 'SHEET' && !songHasSheet()) { status(tr('Sheet only is available for songs with sheet music')); return }
   settings.view = view; saveSettings()
   if (player) player.setView(settings.view)
   if (view === 'SHEET' && player.clockRunning && sheet.score !== song.score) togglePlay()
@@ -7456,23 +7537,23 @@ function recentLoopSpan(pos, from, end) {
 }
 // why Retry 8s is not offered right now ('' = it is): only a song being played freely, with nothing else on top of it
 function retryRecentBlock() {
-  if (!player || !song) return 'No song is playing'
-  if (screen !== 'play' || freeplay) return 'Not available here'
-  if (gameMeta || exerciseMeta || courseExerciseRun || practiceRun || courseExamRun()) return 'Not available in games, exams and exercises'
-  if (guided.running()) return 'Not available during guided practice'
-  if (handGuideRun || tourIsOpen() || setup.open || $('app').inert || viewMenuOpen() || document.querySelector('dialog[open], #tvCalib:not(.hidden), #speedTrack.open, #loopPanel.is-sheet:not([hidden]), #importSheet:not(.hidden)')) return 'Close what is open first'
-  if (!$('results').classList.contains('hidden')) return 'Close the results first'
-  if (rollEditor.isOpen() || lyricsEditor.isOpen()) return 'Not available while editing'
-  if (player.finished) return 'The song has finished. Press Restart'
-  return player.end > (player.sectionStart || 0) ? '' : 'Not enough song to loop'
+  if (!player || !song) return tr('No song is playing')
+  if (screen !== 'play' || freeplay) return tr('Not available here')
+  if (gameMeta || exerciseMeta || courseExerciseRun || practiceRun || courseExamRun()) return tr('Not available in games, exams and exercises')
+  if (guided.running()) return tr('Not available during guided practice')
+  if (handGuideRun || tourIsOpen() || setup.open || $('app').inert || viewMenuOpen() || document.querySelector('dialog[open], #tvCalib:not(.hidden), #speedTrack.open, #loopPanel.is-sheet:not([hidden]), #importSheet:not(.hidden)')) return tr('Close what is open first')
+  if (!$('results').classList.contains('hidden')) return tr('Close the results first')
+  if (rollEditor.isOpen() || lyricsEditor.isOpen()) return tr('Not available while editing')
+  if (player.finished) return tr('The song has finished. Press Restart')
+  return player.end > (player.sectionStart || 0) ? '' : tr('Not enough song to loop')
 }
 // The Loop & speed panel is there whenever a song is played freely, also while a menu lies over it (unlike Retry, it stays open)
 function loopPanelBlock() {
-  if (!player || !song || screen !== 'play' || freeplay) return 'No song is playing'
-  if (gameMeta || exerciseMeta || courseExerciseRun || practiceRun || courseExamRun()) return 'Not available in games, exams and exercises'
-  if (guided.running()) return 'Not available during guided practice'
-  if (document.body.classList.contains('tv-on')) return 'The TV remote has its own Loop and speed'
-  return rollEditor.isOpen() || lyricsEditor.isOpen() ? 'Not available while editing' : ''
+  if (!player || !song || screen !== 'play' || freeplay) return tr('No song is playing')
+  if (gameMeta || exerciseMeta || courseExerciseRun || practiceRun || courseExamRun()) return tr('Not available in games, exams and exercises')
+  if (guided.running()) return tr('Not available during guided practice')
+  if (document.body.classList.contains('tv-on')) return tr('The TV remote has its own Loop and speed')
+  return rollEditor.isOpen() || lyricsEditor.isOpen() ? tr('Not available while editing') : ''
 }
 // A loop set by hand (null: none). A song playing past the new end goes back to the loop's start by itself (player.tick).
 function commitLoop(loop) {
@@ -7503,7 +7584,7 @@ function syncRetryButton() {
   const why = retryRecentBlock()
   retry.disabled = !!why
   retry.classList.toggle('hidden', freeplay)
-  retry.title = why || 'Repeat up to 8 seconds around this note (L). To stop, choose Loop off in Loop and speed.'
+  retry.title = why || tr('Repeat up to 8 seconds around this note (L). To stop, choose Loop off in Loop and speed.')
 }
 function retryRecent() {
   if (retryRecentBlock()) return false
@@ -7515,7 +7596,7 @@ function retryRecent() {
   syncBacking()
   if (playerHud) playerHud.closeMore()
   syncHudButtons()
-  status('Looping ' + clock(span.a) + ' to ' + clock(span.b) + '. Loop off is in Loop and speed.')
+  status(tr('Looping {0} to {1}. Loop off is in Loop and speed.', clock(span.a), clock(span.b)))
   return true
 }
 // the L key, in the player only: not while typing, held down, or with a modifier (true: it was Retry's key and was used)
@@ -7578,7 +7659,7 @@ function syncStartCues() {
     const chord = new Set(notes.map((n) => n.pitch)).size > 1
     // keys light up two seconds ahead: only then is "the lit key" true
     const lit = notes.length && notes[0].start - player.position <= 2
-    const text = player.finished || !notes.length ? 'Play a key to start again' : lit ? (chord ? 'Play the lit keys to start' : 'Play the lit key to start') : (chord ? 'Play the first notes to start' : 'Play the first note to start')
+    const text = player.finished || !notes.length ? tr('Play a key to start again') : lit ? (chord ? tr('Play the lit keys to start') : tr('Play the lit key to start')) : (chord ? tr('Play the first notes to start') : tr('Play the first note to start'))
     if (text !== handCue.armText) { handCue.armText = text; $('armPillText').textContent = text }
     const r = canvas.getBoundingClientRect()
     const kbH = keyboardGeometry && keyboardGeometry.kbH ? keyboardGeometry.kbH : 110
@@ -7593,8 +7674,8 @@ function syncPlayHint() {
   const hands = player ? player.handFilter : settings.hands
   const sheetOnly = real && settings.view === 'SHEET' && $('screen-play').classList.contains('sheet-only')
   const parts = []
-  if (real && hands !== 'both') parts.push(hands === 'left' ? 'Left hand only' : 'Right hand only')
-  if (sheetOnly) parts.push('Sheet only, no keys')
+  if (real && hands !== 'both') parts.push(hands === 'left' ? tr('Left hand only') : tr('Right hand only'))
+  if (sheetOnly) parts.push(tr('Sheet only, no keys'))
   const key = parts.join(' + ')
   const show = !!key && key !== playHintDismissed && !(player && player.active)
   el.classList.toggle('hidden', !show)
@@ -7614,24 +7695,24 @@ function syncHudButtons() {
   if ($('voiceCount')) $('voiceCount').textContent = String(activeVoiceCount())
   syncLyricEditorButton()
   setToggle('btnMetro', settings.metronome)
-  setLbl('lblMetro', settings.metronome ? 'On' : 'Off')
-  $('btnMetro').setAttribute('aria-label', settings.metronome ? 'Metronome on' : 'Metronome off')
+  setLbl('lblMetro', settings.metronome ? tr('On') : tr('Off'))
+  $('btnMetro').setAttribute('aria-label', settings.metronome ? tr('Metronome on') : tr('Metronome off'))
   setToggle('btnSheet', settings.sheet || settings.view === 'SHEET')
-  const labelMode = settings.labels === 'names' ? 'Names' : settings.labels === 'fingers' ? 'Fingers' : 'Off'
+  const labelMode = settings.labels === 'names' ? tr('Names') : settings.labels === 'fingers' ? tr('Fingers') : tr('Off')
   setLbl('lblLabels', labelMode)
-  $('btnLabels').setAttribute('aria-label', 'Note labels ' + labelMode.toLowerCase())
+  $('btnLabels').setAttribute('aria-label', tr('Note labels {0}', language === 'en' ? labelMode.toLowerCase() : labelMode))
   setToggle('btnLabels', settings.labels !== 'off')
   // the hand actually in use: a lesson, a game or a song without that part plays both
   const hands = player ? player.handFilter : settings.hands
-  setLbl('lblHands', hands === 'both' ? 'Both' : hands === 'left' ? 'Left' : 'Right')
-  setLbl('lblHandsWord', hands === 'both' ? ' hands' : ' hand')
+  setLbl('lblHands', hands === 'both' ? tr('Both') : hands === 'left' ? tr('Left') : tr('Right'))
+  setLbl('lblHandsWord', hands === 'both' ? tr('Both hands') : hands === 'left' ? tr('Left hand') : tr('Right hand'))
   setToggle('btnHands', hands !== 'both')
   $('btnHands').dataset.hand = hands
-  $('btnHands').setAttribute('aria-label', hands === 'both' ? 'Both hands' : hands === 'left' ? 'Left hand only' : 'Right hand only')
+  $('btnHands').setAttribute('aria-label', hands === 'both' ? tr('Both hands') : hands === 'left' ? tr('Left hand only') : tr('Right hand only'))
   syncPlayHint()
   const viewLabel = (VIEW_INFO[settings.view] || VIEW_INFO.CASCADE).name
   setLbl('lblView', viewLabel)
-  $('btnView').setAttribute('aria-label', 'Note view ' + viewLabel)
+  $('btnView').setAttribute('aria-label', tr('Note view {0}', viewLabel))
   syncViewMenu()
   setToggle('btnLoop', !!(player && player.loop.on))
   loopPanel?.sync()
@@ -7648,7 +7729,7 @@ function syncHudButtons() {
   }
   $('speedTrack').dataset.rate = speedChipLabel(sel === 'wait' ? 1 : (player ? player.rate : settings.rate))   // the compact chip shows this when no button is selected (a custom rate)
   $('customSpeed').hidden = !!onBtn
-  $('customSpeed').textContent = onBtn ? '' : Math.round((player ? player.rate : settings.rate) * 100) + '% speed'
+  $('customSpeed').textContent = onBtn ? '' : tr('{0}% speed', Math.round((player ? player.rate : settings.rate) * 100))
   $('selCountIn').value = String(settings.countIn)
   if ($('waitMode')) $('waitMode').value = settings.waitMode || 'pauseAndSnap'
   if ($('backingState') && backingName) $('backingState').textContent = backingName
@@ -7674,7 +7755,7 @@ function setPlayIcon(playing) {
 }
 function syncKbRange() {
   const el = $('kbRange')
-  if (el) el.textContent = noteName(kbBase()) + ' – ' + noteName(kbBase() + kbKeys() - 1)
+  if (el) el.textContent = noteRange(kbBase(), kbBase() + kbKeys() - 1, ' – ')
 }
 
 /* ============================== takes ============================== */
@@ -7695,7 +7776,7 @@ function takeMeta(trigger) {
   const kind = freeplay ? 'playground' : exerciseMeta ? 'exercise' : lessonMeta ? 'lesson' : gameMeta ? 'game' : 'song'
   const meta = {
     trigger, kind,
-    song: freeplay ? { id: 'playground', title: 'Playground', artist: '' }
+    song: freeplay ? { id: 'playground', title: tr('Playground'), artist: '' }
       : song ? { id: song.importedId || song.file || null, title: song.title || '', artist: song.artist || '' } : null,
     mode: freeplay ? 'FREE' : player ? player.mode : null,
     rate: player ? player.rate : 1,
@@ -7720,7 +7801,7 @@ function beginTake(trigger) {
   const run = freeplay ? 'playground' : player
   const stem = startTake({ canvas, meta: takeMeta(trigger), save: takeSave, onStop })
   if (stem) takeRun = run
-  else if (trigger === 'switch') status('This take could not be recorded')
+  else if (trigger === 'switch') status(tr('This take could not be recorded'))
   return stem
 }
 
@@ -7730,7 +7811,7 @@ function endTake(reason) {
   if (!isRecording()) return
   stopTake(reason).then((r) => {
     trackTake(r)
-    if (r && !r.saved && r.blob && r.blob.size) status('Take saved to ' + TAKES_FOLDER)   // the self-test keeps its takes in memory
+    if (r && !r.saved && r.blob && r.blob.size) status(tr('Take saved to {0}', TAKES_FOLDER))   // the self-test keeps its takes in memory
     maybeStartTake()
   })
 }
@@ -7747,7 +7828,7 @@ let closingWindow = false             // keylightSaveTake is running: main asks 
 function trackTake(r) {
   if (!r || !r.saved || typeof r.whenSaved !== 'function' || settledTakes.has(r)) return
   settledTakes.add(r)
-  if (window.keylightNative && window.keylightNative.takes) status('Saving take...')
+  if (window.keylightNative && window.keylightNative.takes) status(tr('Saving take...'))
   const limit = !!(r.sidecar && r.sidecar.stopReason === 'time limit')
   watchSave(r.whenSaved(), r, limit)
 }
@@ -7761,12 +7842,12 @@ function watchSave(promise, r, limit = false) {
   const tracked = promise.then((res) => {
     if (res && res.ok) {
       settle(true)
-      status(limit ? 'Takes stop after 15 minutes: this one is saved in ' + TAKES_FOLDER : 'Take saved to ' + TAKES_FOLDER)
+      status(limit ? tr('Takes stop after 15 minutes: this one is saved in {0}', TAKES_FOLDER) : tr('Take saved to {0}', TAKES_FOLDER))
       return
     }
     const next = settle(false)
     if (next.ignored) return   // discarded while this try was running: it stays gone
-    status(next.replaced ? 'This take could not be saved. The earlier unsaved take was dropped.' : 'This take could not be saved')
+    status(next.replaced ? tr('This take could not be saved. The earlier unsaved take was dropped.') : tr('This take could not be saved'))
     offerUnsavedTake()
   }).catch(() => {
     if (settle(false).ignored) return
@@ -7796,11 +7877,11 @@ function syncUnsavedBar() {
     bar.id = 'takeUnsavedBar'
     bar.className = 'toast has-action show take-unsaved-bar'
     bar.setAttribute('role', 'region')
-    bar.setAttribute('aria-label', 'Unsaved take')
-    const text = document.createElement('span'); text.textContent = 'This take is not saved yet'
-    const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'toast-action'; retry.textContent = 'Try again'
+    bar.setAttribute('aria-label', tr('Unsaved take'))
+    const text = document.createElement('span'); text.textContent = tr('This take is not saved yet')
+    const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'toast-action'; retry.textContent = tr('Try again')
     retry.onclick = () => { retryUnsavedTake() }
-    const drop = document.createElement('button'); drop.type = 'button'; drop.className = 'toast-action'; drop.textContent = 'Discard take'
+    const drop = document.createElement('button'); drop.type = 'button'; drop.className = 'toast-action'; drop.textContent = tr('Discard take')
     drop.onclick = () => { discardUnsavedTake() }
     bar.append(text, retry, drop)
     document.body.append(bar)
@@ -7813,7 +7894,7 @@ async function retryUnsavedTake() {
   const u = unsavedTake
   if (!u) return 0
   const tried = u.result.failed ? u.result.failed.length : 0
-  status('Saving take...')
+  status(tr('Saving take...'))
   await watchSave(retrySave(u.result), u.result)
   return tried
 }
@@ -7821,7 +7902,7 @@ async function retryUnsavedTake() {
 function discardUnsavedTake() {
   unsavedTake = discard(unsavedTake, discardedTakes)
   syncUnsavedBar()
-  status('Take discarded')
+  status(tr('Take discarded'))
 }
 
 // A small dialog (the same look as the confirm dialog) with the two choices. Escape leaves the take in memory
@@ -7836,17 +7917,17 @@ function offerUnsavedTake() {
     dlg.className = 'support-dialog confirm-dialog'
     dlg.setAttribute('aria-labelledby', 'takeUnsavedTitle')
     dlg.setAttribute('aria-describedby', 'takeUnsavedText')
-    const title = document.createElement('h2'); title.id = 'takeUnsavedTitle'; title.tabIndex = -1; title.textContent = 'Take not saved'
+    const title = document.createElement('h2'); title.id = 'takeUnsavedTitle'; title.tabIndex = -1; title.textContent = tr('Take not saved')
     const text = document.createElement('p'); text.id = 'takeUnsavedText'
     const actions = document.createElement('div'); actions.className = 'support-actions'
-    const retry = document.createElement('button'); retry.id = 'takeUnsavedRetry'; retry.type = 'button'; retry.className = 'primary'; retry.textContent = 'Try again'
-    const drop = document.createElement('button'); drop.id = 'takeUnsavedDiscard'; drop.type = 'button'; drop.className = 'ghost'; drop.textContent = 'Discard take'
+    const retry = document.createElement('button'); retry.id = 'takeUnsavedRetry'; retry.type = 'button'; retry.className = 'primary'; retry.textContent = tr('Try again')
+    const drop = document.createElement('button'); drop.id = 'takeUnsavedDiscard'; drop.type = 'button'; drop.className = 'ghost'; drop.textContent = tr('Discard take')
     actions.append(retry, drop)
     dlg.append(title, text, actions)
     document.body.append(dlg)
   }
   if (dlg.open) return
-  document.getElementById('takeUnsavedText').textContent = 'The take could not be saved to ' + TAKES_FOLDER + '. Check that the folder is free to write to and the disk has room, then try again.'
+  document.getElementById('takeUnsavedText').textContent = tr('The take could not be saved to {0}. Check that the folder is free to write to and the disk has room, then try again.', TAKES_FOLDER)
   const back = document.activeElement
   document.getElementById('takeUnsavedRetry').onclick = () => { dlg.close(); retryUnsavedTake() }
   document.getElementById('takeUnsavedDiscard').onclick = () => { dlg.close(); discardUnsavedTake() }
@@ -7953,7 +8034,7 @@ function tvOnEvent(ev) {
   }
   if (ev.event === 'failed' || ev.event === 'songFailed') {
     tvDiagnostics.failure = { message: 'TV: ' + (ev.reason || 'song transfer failed'), code: ev.code }
-    status(ev.event === 'failed' ? 'The TV view could not open. You can keep playing on this device.' : 'The song could not load on the TV. You can keep playing on this device.')
+    status(ev.event === 'failed' ? tr('The TV view could not open. You can keep playing on this device.') : tr('The song could not load on the TV. You can keep playing on this device.'))
   }
   if (ev.event === 'ready' && tvLink.isReady() && !settings.tvCalibOffered && tvSetup() === 'airplay') tvOfferCalibration()
   tvRefreshSettings()
@@ -7993,7 +8074,7 @@ function tvSyncRemote() {
   if (!document.body.classList.contains('tv-on')) return
   const pressed = (el) => (el && el.getAttribute('aria-pressed') === 'true' ? 'true' : 'false')
   const wait = document.querySelector('#speedTrack [data-speed="wait"]')
-  $('tvHands').textContent = 'Hands: ' + $('lblHands').textContent
+  $('tvHands').textContent = tr('Hands: {0}', $('lblHands').textContent)
   $('tvHands').setAttribute('aria-pressed', pressed($('btnHands')))
   $('tvLoop').setAttribute('aria-pressed', pressed($('btnLoop')))
   $('tvWait').setAttribute('aria-pressed', wait && wait.classList.contains('on') ? 'true' : 'false')
@@ -8005,7 +8086,7 @@ function tvSyncLive() {
   if (!el || !player || !player.score) return
   const s = summarize(player.score, player.mode)
   const judged = s.perfect + s.good + s.early + s.late + s.missed + s.cold + s.hinted
-  el.textContent = judged ? 'Accuracy ' + Math.round(s.overallAccuracy * 100) + '%, streak ' + player.score.streak : 'Your score starts when you play'
+  el.textContent = judged ? tr('Accuracy {0}%, streak {1}', Math.round(s.overallAccuracy * 100), player.score.streak) : tr('Your score starts when you play')
 }
 function tvDeviceName() {
   const ua = navigator.userAgent
@@ -8022,11 +8103,11 @@ function tvDelay() {
 function tvAudioPortName(port) {
   if (port === 'Speaker' || port === 'Receiver') return tvDeviceName()
   if (/AirPlay|HDMI/i.test(port)) return 'TV'
-  if (/Bluetooth/i.test(port)) return 'Wireless audio'
-  if (/Headphones/i.test(port)) return 'Headphones'
-  if (/USB/i.test(port)) return 'USB audio'
-  if (/LineOut/i.test(port)) return 'Audio output'
-  return 'External audio'
+  if (/Bluetooth/i.test(port)) return tr('Wireless audio')
+  if (/Headphones/i.test(port)) return tr('Headphones')
+  if (/USB/i.test(port)) return tr('USB audio')
+  if (/LineOut/i.test(port)) return tr('Audio output')
+  return tr('External audio')
 }
 // Settings > TV: the delay, the sync button, the sound route and what the TV reports.
 function tvRefreshSettings() {
@@ -8047,10 +8128,10 @@ function tvRefreshSettings() {
   const snd = tvLink.sound()
   const ports = snd?.portTypes || []
   let text = ''
-  if (settings.tvSound === 'muted') text = 'Use the keyboard’s own sound while a TV is connected.'
+  if (settings.tvSound === 'muted') text = tr('Use the keyboard’s own sound while a TV is connected.')
   else if (tvOn() && ports.length) {
-    text = 'Playing on: ' + [...new Set(ports.map(tvAudioPortName))].join(', ')
-    if (settings.tvSound === 'phone' && ports.some((type) => /AirPlay|HDMI/i.test(type))) text += '. Sound still goes to the TV.'
+    text = tr('Playing on: {0}', [...new Set(ports.map(tvAudioPortName))].join(', '))
+    if (settings.tvSound === 'phone' && ports.some((type) => /AirPlay|HDMI/i.test(type))) text += tr('. Sound still goes to the TV.')
   }
   $('tvSoundStatus').textContent = text
 }
@@ -8092,12 +8173,12 @@ function tvFlashPhone() {
 function tvOfferCalibration() {
   settings.tvCalibOffered = true; saveSettings()
   const cancel = $('confirmCancel'), was = cancel.textContent
-  cancel.textContent = 'Later'
-  askConfirm('Sync with your TV?', 'Tap the screen each time a dot on the TV reaches a line, so the picture and the sound line up. It takes about 20 seconds.', 'Sync with TV', false)
+  cancel.textContent = tr('Later')
+  askConfirm(tr('Sync with your TV?'), tr('Tap the screen each time a dot on the TV reaches a line, so the picture and the sound line up. It takes about 20 seconds.'), tr('Sync with TV'), false)
     .then((yes) => { cancel.textContent = was; if (yes) tvCalStart() })
 }
 function tvCalStart() {
-  if (!tvLink.isReady()) { status('Connect a TV first'); return }
+  if (!tvLink.isReady()) { status(tr('Connect a TV first')); return }
   tvStopPreview()
   const schedule = makeSchedule(tvNow())
   const dots = Array.from({ length: schedule.count }, () => { const d = document.createElement('span'); d.className = 'tv-dot'; return d })
@@ -8128,13 +8209,13 @@ function tvCalFinish() {
   const res = resultFromTaps(tvCal.schedule, tvCal.taps)
   if (res.ok) {
     tvSaveDelay(res.delayMs)
-    $('tvCalibResult').textContent = 'Your TV shows the picture ' + res.delayMs + ' ms late. Saved.'
+    $('tvCalibResult').textContent = tr('Your TV shows the picture {0} ms late. Saved.', res.delayMs)
   } else {
     const retry = {
-      'too-few': 'Not enough taps. Tap each time the dot reaches the line, then try again.',
-      duplicate: 'Tap once each time the dot reaches the line, then try again.',
-      'out-of-range': 'The delay was outside the supported range. Try again or adjust it by hand.',
-      uneven: 'The taps were uneven. Try again.'
+      'too-few': tr('Not enough taps. Tap each time the dot reaches the line, then try again.'),
+      duplicate: tr('Tap once each time the dot reaches the line, then try again.'),
+      'out-of-range': tr('The delay was outside the supported range. Try again or adjust it by hand.'),
+      uneven: tr('The taps were uneven. Try again.')
     }
     $('tvCalibResult').textContent = retry[res.reason]
   }
@@ -8160,7 +8241,7 @@ function tvInitIOS() {
       if (search.value) search.dispatchEvent(new Event('input'))
     }, 0)
   })
-  if (tvDeviceName() === 'iPad') $('tvSoundPhone').textContent = 'This iPad'
+  if (tvDeviceName() === 'iPad') $('tvSoundPhone').textContent = tr('This iPad')
   androidEvents((ev) => tvLink.onNative(ev))
   for (const b of document.querySelectorAll('[data-tv-sound]')) {
     b.onclick = () => {
@@ -8259,11 +8340,11 @@ function onFinish(summary) {
     setTimeout(() => {
       if (screen === 'play' && player === finishedPlayer && player.finished) {
         const stars = summary.starRating
-        announcePlayer(`Song finished, ${stars} ${stars === 1 ? 'star' : 'stars'}`)
+        announcePlayer(tr('Song finished, {0}', countText(stars, '{0} star', '{0} stars')))
       }
     }, Math.ceil(delay))
   }
-  if (guided.onFinish(summary)) { endTake('guided step finished'); syncHudButtons(); return }
+  if (guided.onFinish(summary)) { endTake(tr('guided step finished')); syncHudButtons(); return }
   // the mode the run was scored in (a mode change part way through carries the score over)
   const mode = summary.mode || (player ? player.mode : 'PLAY')
   if (mode === 'WATCH') {
@@ -8281,7 +8362,7 @@ function onFinish(summary) {
   }
   // None of the song was on a long keyboard's keys: that says nothing about your playing
   if (!summary.totalNotes && keysStayAt() != null) {
-    status('None of this song’s notes were on your keys. Use the octave buttons on your keyboard, or − and + if the screen is off')
+    status(tr('None of this song’s notes were in range. Change octave on your keyboard, or use − and + if the on-screen keys don’t match.'))
     syncHudButtons()
     return
   }
@@ -8320,7 +8401,7 @@ function onFinish(summary) {
     const hand = player ? player.handFilter : 'both'
     if (hand !== 'both' && hand !== requiredHand(courseRun.item)) {
       courseRun.filtered = true; courseRun.passed = false; courseRun.lessonDone = false
-      status('Not counted: switch Hands to Both for this task')
+      status(tr('Not counted: switch Hands to Both for this task'))
     } else {
       courseRun.filtered = false
       const r = course.record(courseRun.ownerId, courseRun.item, { accuracy: summary.overallAccuracy, stars: practise ? undefined : summary.starRating, seconds: Math.round(song ? song.duration : 0) })
@@ -8405,7 +8486,7 @@ let goalFresh = false
 function goalReached() {
   goalFresh = true
   haptic('success')
-  status('Daily goal reached: ' + settings.goalMin + ' minutes today. Nicely done.')
+  status(tr('Daily goal reached: {0} minutes today. Nicely done.', settings.goalMin))
 }
 function updateGoal() {
   const ring = $('goalRing')
@@ -8413,19 +8494,19 @@ function updateGoal() {
   const g = goalProgress(store.get('lumi.days', {})[todayKey()] || 0, settings.goalMin)
   $('goalNow').textContent = g.mins
   $('goalTotal').textContent = g.goal
-  $('goalNote').textContent = g.done ? 'Goal reached' : g.mins ? g.left + ' min to go' : 'today’s goal'
+  $('goalNote').textContent = g.done ? tr('Goal reached') : g.mins ? tr('{0} min to go', g.left) : tr('today’s goal')
   ring.classList.toggle('done', g.done)
   // Keep the entire visible label for voice control, including the streak
   // in Studio and the remaining minutes on the classic Home screen.
-  const minutes = g.mins + ' of ' + g.goal + ' min'
+  const minutes = tr('{0} of {1} min', g.mins, g.goal)
   let visible = minutes + ' ' + $('goalNote').textContent
   if (STUDIO) {
     const streak = Number($('streakChip').textContent) || 0
-    visible = (streak ? streak + (streak === 1 ? ' day' : ' days') + ' in a row' : 'Start a streak') + dot() + minutes
+    visible = (streak ? tr('{0} in a row', countText(streak, '{0} day', '{0} days')) : tr('Start a streak')) + dot() + minutes
     $('todayLine').textContent = visible
-    if (g.done) visible += '. Goal reached'
+    if (g.done) visible += tr('. Goal reached')
   }
-  ring.setAttribute('aria-label', visible + '. Change daily goal in Settings.')
+  ring.setAttribute('aria-label', tr('{0}. Change daily goal in Settings.', visible))
   const arc = $('goalArc')
   const target = (g.frac * 100).toFixed(1) + ' 100'
   const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -8480,7 +8561,7 @@ function refreshProgressUI() {
   const days = store.get('lumi.days', {})
   const secs = days[todayKey()] || 0
   const el = $('playedToday')
-  if (el) el.textContent = Math.round(secs / 60) + ' min' + dot() + 'streak ' + store.get('lumi.streak.count', 0) + 'd'
+  if (el) el.textContent = tr('{0} min{1}streak {2}d', Math.round(secs / 60), dot(), store.get('lumi.streak.count', 0))
 }
 
 /* ============================== results ============================== */
@@ -8525,7 +8606,7 @@ function openResults(primary) {
 }
 
 const lowerFirst = (t) => t.charAt(0).toLowerCase() + t.slice(1)
-const speedName = (rate) => (rate >= 0.999 && rate < 1.005 ? 'full speed' : Math.round(rate * 100) + '% speed')
+const speedName = (rate) => (rate >= 0.999 && rate < 1.005 ? tr('full speed') : tr('{0}% speed', Math.round(rate * 100)))
 // Where the results lead on: the next step or lesson in a lesson, the next level in a
 // game, otherwise the next song in the library. primary: it is the way forward.
 function resultsNext(s) {
@@ -8535,17 +8616,17 @@ function resultsNext(s) {
     if (i < 0) return null
     if (lastMode !== 'PLAY') {
       const step = LESSON_STEPS[LESSON_STEPS.indexOf(lastMode) + 1]
-      return step ? { label: 'Next step: ' + stepLabel(step), go: () => startLessonStep(LESSONS[i], step), primary: true } : null
+      return step ? { label: tr('Next step: {0}', stepLabel(step)), go: () => startLessonStep(LESSONS[i], step), primary: true } : null
     }
     const after = LESSONS[i + 1]
-    return after && lessonComplete(LESSONS[i]) ? { label: 'Next lesson', go: () => startLessonStep(after, nextLessonStep(after)), primary: s.starRating >= 2 } : null
+    return after && lessonComplete(LESSONS[i]) ? { label: tr('Next lesson'), go: () => startLessonStep(after, nextLessonStep(after)), primary: s.starRating >= 2 } : null
   }
   if (gameMeta) {
     const i = GAMES.findIndex((g) => g.id === gameMeta.id)
-    return s.game && s.game.passed && GAMES[i + 1] ? { label: 'Next level', go: () => startGame(GAMES[i + 1]), primary: true } : null
+    return s.game && s.game.passed && GAMES[i + 1] ? { label: tr('Next level'), go: () => startGame(GAMES[i + 1]), primary: true } : null
   }
   const idx = song && !exerciseMeta ? LIBRARY.findIndex((l) => l.file === song.file) : -1
-  return idx >= 0 && idx < LIBRARY.length - 1 ? { label: 'Next song', go: () => openLibrary(LIBRARY[idx + 1].file), primary: STUDIO && !s.watched && starsShown(s.starRating) >= 2 } : null
+  return idx >= 0 && idx < LIBRARY.length - 1 ? { label: tr('Next song'), go: () => openLibrary(LIBRARY[idx + 1].file), primary: STUDIO && !s.watched && starsShown(s.starRating) >= 2 } : null
 }
 
 // A song's results by bar: which bars need work, a chart of all of them, your timing for each hand, and one button that loops the weak
@@ -8569,7 +8650,7 @@ function syncResultBars(s) {
   if (!plain) { barChart.show(null); return false }
   const r = resultBars(player.score, song, { from: player.sectionStart || 0, end: player.end }, wait)
   lastBars = { key: runKey(), r }
-  $('rbTitle').textContent = song.title || 'Your song'
+  $('rbTitle').textContent = song.title || tr('Your song')
   const t = wait ? null : timingOf(player.score)
   $('resTiming').textContent = timingText(t)
   $('resTiming').classList.toggle('hidden', !t)
@@ -8579,7 +8660,7 @@ function syncResultBars(s) {
   if (!r.weak) return false
   const [x, y] = r.weak, rate = wait ? null : coachRate(player.rate, !!song.audio)
   weakPick = { a: r.cells[x].a, b: r.cells[y].b, rate }
-  $('resTimingGo').textContent = 'Loop ' + spanName(r) + (rate == null ? '' : ' at ' + rateText(rate))
+  $('resTimingGo').textContent = rate == null ? tr('Loop {0}', spanName(r)) : tr('Loop {0} at {1}', spanName(r), rateText(rate))
   $('resTimingGo').classList.remove('hidden')
   return true
 }
@@ -8650,7 +8731,9 @@ function practiceWeakSpan() {
   player.seek(pick.a)          // before the loop is set: a jump past its end would go round first
   commitLoop({ a: pick.a, b: pick.b })
   playFresh()
-  status('Looping ' + clock(pick.a) + ' to ' + clock(pick.b) + (pick.rate == null ? '' : ' at ' + rateText(pick.rate)) + '. Loop off is in Loop and speed.')
+  status(pick.rate == null
+    ? tr('Looping {0} to {1}. Loop off is in Loop and speed.', clock(pick.a), clock(pick.b))
+    : tr('Looping {0} to {1} at {2}. Loop off is in Loop and speed.', clock(pick.a), clock(pick.b), rateText(pick.rate)))
 }
 
 function showResults(s) {
@@ -8673,27 +8756,27 @@ function showResults(s) {
   for (const c of ['playing', 'played', 'skipped', 'tone-warm']) $('results').classList.remove(c)
   $('results').classList.toggle('watched', !!s.watched)
   if (s.watched) {
-    $('resKicker').textContent = STUDIO ? 'Watched' : 'WATCHED'
-    $('resHead').textContent = 'Now try it yourself'
-    practiceBtn.textContent = courseRun?.item.params.watchFirst ? 'Play it in Wait mode' : 'Practice it'
-    $('resAgain').textContent = 'Watch again'
+    $('resKicker').textContent = STUDIO ? tr('Watched') : tr('WATCHED')
+    $('resHead').textContent = tr('Now try it yourself')
+    practiceBtn.textContent = courseRun?.item.params.watchFirst ? tr('Play it in Wait mode') : tr('Practice it')
+    $('resAgain').textContent = tr('Watch again')
     watchBtn.classList.add('hidden')
-    $('resAcc').textContent = 'Wait mode waits for you on every note. The other speeds keep time and score you.'
+    $('resAcc').textContent = tr('Wait mode waits for you on every note. The other speeds keep time and score you.')
     $('resLead').textContent = ''
     syncResultBars(null)
     $('celebrate').replaceChildren()
     openResults(courseRun?.item.params.watchFirst ? practiceBtn : primary)
     return
   }
-  $('resAgain').textContent = STUDIO ? 'Play again' : 'Try again'
+  $('resAgain').textContent = STUDIO ? tr('Play again') : tr('Try again')
   const practise = lastMode === 'PRACTISE'
   const acc = Math.round(s.overallAccuracy * 100)
   const game = s.game
-  const kick = (t) => (STUDIO ? t[0] + t.slice(1).toLowerCase() : t)   // the Studio look sets labels in sentence case
-  $('resKicker').textContent = kick(game ? (game.passed ? 'LEVEL COMPLETE' : 'GAME OVER') : lastMode === 'WATCH' ? 'WATCH COMPLETE' : practise ? 'PRACTICE COMPLETE' : 'SONG COMPLETE')
+  const kick = (t) => (STUDIO && language === 'en' ? t[0] + t.slice(1).toLowerCase() : t)
+  $('resKicker').textContent = kick(game ? (game.passed ? tr('LEVEL COMPLETE') : tr('GAME OVER')) : lastMode === 'WATCH' ? tr('WATCH COMPLETE') : practise ? tr('PRACTICE COMPLETE') : tr('SONG COMPLETE'))
   $('resHead').textContent = game
-    ? (game.passed ? 'Level passed!' : game.slow ? 'Pass it at ' + speedName(game.rate || 1) : STUDIO ? 'So close, try again' : 'So close. Try again.')
-    : s.starRating >= 4 ? 'Beautiful!' : s.starRating >= 2 ? 'Nicely done' : 'Keep going'
+    ? (game.passed ? tr('Level passed!') : game.slow ? tr('Pass it at {0}', speedName(game.rate || 1)) : STUDIO ? tr('So close, try again') : tr('So close. Try again.'))
+    : s.starRating >= 4 ? tr('Beautiful!') : s.starRating >= 2 ? tr('Nicely done') : tr('Keep going')
   const earnedStars = starsShown(s.starRating)
   $('resStars').setAttribute('role', 'img'); $('resStars').setAttribute('aria-label', starsOffer(s.starRating))
   $('resStars').innerHTML = Array.from({ length: STAR_SLOTS }, (_, i) => STUDIO
@@ -8719,19 +8802,21 @@ function showResults(s) {
   // Practise is rated by the share right first time: in time, or found with no wrong
   // key and no long wait
   const firstTime = s.firstTimeHits ?? s.totalNotesHit
-  $('resSub').textContent = practise ? (STUDIO ? `${firstTime} of ${s.totalNotes} notes` : 'right first time') : `${s.totalNotesHit} of ${s.totalNotes} notes`
+  $('resSub').textContent = practise ? (STUDIO ? tr('{0} of {1} notes', firstTime, s.totalNotes) : tr('right first time')) : tr('{0} of {1} notes', s.totalNotesHit, s.totalNotes)
   $('resAcc').textContent = game
-    ? `pass mark ${Math.round(game.threshold * 100)}%${game.slow ? ' at ' + speedName(game.rate || 1) : ''}${dot()}your accuracy ${acc}%`
+    ? game.slow
+      ? tr('pass mark {0}% at {1}{2}your accuracy {3}%', Math.round(game.threshold * 100), speedName(game.rate || 1), dot(), acc)
+      : tr('pass mark {0}%{1}your accuracy {2}%', Math.round(game.threshold * 100), dot(), acc)
     : practise
-      ? `${firstTime} of ${s.totalNotes} notes right first time` + (lessonMeta || exerciseMeta || game || courseRun ? dot() + 'the Challenge keeps your stars' : '')
-      : `note accuracy ${Math.round(s.noteAccuracy * 100)}%${dot()}rhythm accuracy ${Math.round(s.rhythmAccuracy * 100)}%`
-  if (courseRun && courseRun.filtered) $('resAcc').textContent += dot() + 'not counted for the course: switch Hands to Both for this task'
-  else if (courseRun) $('resAcc').textContent += `${dot()}${courseRun.passed ? 'course item passed' : 'aim for ' + passText(courseRun.item) + ' to pass it'}${courseRun.lessonDone ? dot() + 'lesson complete' : ''}`
+      ? tr('{0} of {1} notes right first time', firstTime, s.totalNotes) + (lessonMeta || exerciseMeta || game || courseRun ? tr('{0}the Challenge keeps your stars', dot()) : '')
+      : tr('note accuracy {0}%{1}rhythm accuracy {2}%', Math.round(s.noteAccuracy * 100), dot(), Math.round(s.rhythmAccuracy * 100))
+  if (courseRun && courseRun.filtered) $('resAcc').textContent += tr('{0}not counted for the course: switch Hands to Both for this task', dot())
+  else if (courseRun) $('resAcc').textContent += `${dot()}${courseRun.passed ? tr('course item passed') : tr('aim for {0} to pass it', passText(courseRun.item))}${courseRun.lessonDone ? tr('{0}lesson complete', dot()) : ''}`
   // Practise has no timing to judge: its cards count notes right first time, notes
   // found after a hint and wrong keys instead of the five timings
   const cards = practise
-    ? { 'k-perfect': ['First time', firstTime], 'k-good': ['With a hint', s.hinted], 'k-missed': ['Wrong keys', s.wrong], 'k-streak': ['Best streak', s.longestStreak] }
-    : { 'k-perfect': ['Perfect', s.perfect], 'k-good': ['Good', s.good], 'k-early': ['Early', s.early], 'k-late': ['Late', s.late], 'k-missed': ['Missed', s.missed], 'k-streak': ['Best streak', s.longestStreak] }
+    ? { 'k-perfect': [tr('First time'), firstTime], 'k-good': [tr('With a hint'), s.hinted], 'k-missed': [tr('Wrong keys'), s.wrong], 'k-streak': [tr('Best streak'), s.longestStreak] }
+    : { 'k-perfect': [tr('Perfect'), s.perfect], 'k-good': [tr('Good'), s.good], 'k-early': [tr('Early'), s.early], 'k-late': [tr('Late'), s.late], 'k-missed': [tr('Missed'), s.missed], 'k-streak': [tr('Best streak'), s.longestStreak] }
   let shown = 0
   for (const card of document.querySelectorAll('#results .rcard')) {
     const v = cards[[...card.classList].find((c) => c.startsWith('k-'))]
@@ -8746,14 +8831,14 @@ function showResults(s) {
   if (grid) grid.style.gridTemplateColumns = practise ? `repeat(${shown}, 1fr)` : ''
   const hands = resultHands(player?.score, lastMode)
   const hAcc = (h) => { const n = h.hit + h.miss; return n ? Math.round((100 * h.hit) / n) : 0 }
-  $('resHands').innerHTML = `<span class="lh">Left hand</span> ${hands.left.hit + hands.left.miss ? hAcc(hands.left) + '%' : 'N/A'}${dot().trim() === ',' ? ', ' : ' &nbsp;·&nbsp; '}<span class="rh">Right hand</span> ${hands.right.hit + hands.right.miss ? hAcc(hands.right) + '%' : 'N/A'}`
+  $('resHands').innerHTML = `<span class="lh">${trHtml('Left hand')}</span> ${hands.left.hit + hands.left.miss ? hAcc(hands.left) + '%' : 'N/A'}${dot().trim() === ',' ? ', ' : ' &nbsp;·&nbsp; '}<span class="rh">${trHtml('Right hand')}</span> ${hands.right.hit + hands.right.miss ? hAcc(hands.right) + '%' : 'N/A'}`
   const loopWeak = syncResultBars(s), byBar = $('results').classList.contains('by-bar')
-  if (byBar && lastMode !== 'WATCH') $('resAgain').textContent = 'Play again'
+  if (byBar && lastMode !== 'WATCH') $('resAgain').textContent = tr('Play again')
   // mode-specific next steps
   watchBtn.classList.toggle('hidden', lastMode === 'WATCH')
-  watchBtn.textContent = STUDIO ? 'Watch' : 'Watch again'
+  watchBtn.textContent = STUDIO ? tr('Watch') : tr('Watch again')
   watchBtn.onclick = () => { hideResults(); setMode('WATCH'); if (player) { player.restart(false); playFresh() } }
-  practiceBtn.textContent = lastMode === 'WATCH' ? 'Try yourself' : practise ? 'Challenge' : 'Practice'
+  practiceBtn.textContent = lastMode === 'WATCH' ? tr('Try yourself') : practise ? tr('Challenge') : tr('Practice')
   const best = $('resBest')
   best.classList.toggle('hidden', !(s.newBest || s.bestBefore))
   best.classList.toggle('is-new', !!s.newBest)
@@ -8762,18 +8847,18 @@ function showResults(s) {
   const bi = s.bestInfo || (s.bestBefore ? bestInfo(null, { prev: s.bestBefore, now: acc, isNew: !!s.newBest }) : null)
   best.textContent = bi ? bestChip(bi, dot()) : ''
   // the one serif line under the ring in the Studio look: "86% accurate, up from 71%", or the first-time line
-  const lead = game ? `${acc}% accurate, pass mark ${Math.round(game.threshold * 100)}%`
-    : practise ? `${firstTime} of ${s.totalNotes} right first time`
+  const lead = game ? tr('{0}% accurate, pass mark {1}%', acc, Math.round(game.threshold * 100))
+    : practise ? tr('{0} of {1} right first time', firstTime, s.totalNotes)
     : bestLead(bi, acc, s.bestMain !== false)
   // the Studio look: the ring carries the score, so the serif line under it is the caption only ("Up from 71%"); the live region keeps the full line
-  const caption = game ? `Pass mark ${Math.round(game.threshold * 100)}%`
-    : practise ? 'Right first time'
+  const caption = game ? tr('Pass mark {0}%', Math.round(game.threshold * 100))
+    : practise ? tr('Right first time')
     : bestCaption(bi, s.bestMain !== false)
   // by bar there is no ring to hold the count, so the line carries it: "55 of 64 notes, up from 71%"
-  $('resLead').textContent = byBar ? (practise ? `${firstTime} of ${s.totalNotes} notes right first time` : `${s.totalNotesHit} of ${s.totalNotes} notes, ${lowerFirst(caption)}`) : STUDIO ? caption : lead
+  $('resLead').textContent = byBar ? (practise ? tr('{0} of {1} notes right first time', firstTime, s.totalNotes) : tr('{0} of {1} notes, {2}', s.totalNotesHit, s.totalNotes, lowerFirst(caption))) : STUDIO ? caption : lead
   // the stats shown by default are Perfect, Missed and Best streak; the rest sits behind Details. N/A hands are left out.
   if (STUDIO) {
-    const hs = [['Left hand', hands.left], ['Right hand', hands.right]].filter(([, h]) => h.hit + h.miss)
+    const hs = [[tr('Left hand'), hands.left], [tr('Right hand'), hands.right]].filter(([, h]) => h.hit + h.miss)
     $('resHands').innerHTML = hs.map(([n, h]) => `<span class="${n[0] === 'L' ? 'lh' : 'rh'}">${n}</span> ${hAcc(h)}%`).join(', ')
     $('resHands').classList.toggle('hidden', !hs.length)
   } else $('resHands').classList.remove('hidden')
@@ -8919,18 +9004,18 @@ const mpeFor = (channelBase) => mpeStates[channelBase >= 16 ? 1 : 0]
 // Diagnostics: a live view of what the keyboard sends, whatever the expression setting. Values are kept on every message;
 // the rows are drawn at most once a frame and only while Settings shows with the fold open (pressure streams are fast).
 const diagIn = { count: 0, note: '', ctl: '', expr: '', raf: 0 }
-const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+const NOTE_NAMES = noteNames.names
 function diagFeed(status, d1, d2, channelBase) {
   diagIn.count++
   const type = status & 0xf0
-  const ch = 'channel ' + ((status & 0x0f) + 1) + (channelBase >= 16 ? ' (keyboard 2)' : '')
-  if (type === 0x90 && d2 > 0) diagIn.note = `${NOTE_NAMES[d1 % 12]}${Math.floor(d1 / 12) - 1} (note ${d1}) · velocity ${d2} · ${ch}`
-  else if (type === 0xB0) diagIn.ctl = `Control ${d1} = ${d2} · ${ch}`
+  const ch = tr('channel {0}{1}', (status & 0x0f) + 1, channelBase >= 16 ? tr(' (keyboard 2)') : '')
+  if (type === 0x90 && d2 > 0) diagIn.note = tr('{0}{1} (note {2}) · velocity {3} · {4}', NOTE_NAMES[d1 % 12], Math.floor(d1 / 12) - 1, d1, d2, ch)
+  else if (type === 0xB0) diagIn.ctl = tr('Control {0} = {1} · {2}', d1, d2, ch)
   else if (type === 0xE0 || type === 0xD0 || type === 0xA0) {
-    const what = type === 0xE0 ? 'Pitch bend' : 'Pressure'
+    const what = type === 0xE0 ? tr('Pitch bend') : tr('Pressure')
     diagIn.ctl = `${what} · ${ch}`
     const on = type === 0xE0 ? settings.glide : settings.expression
-    diagIn.expr = on ? '' : what + ' received, but ' + what + ' is off in Settings'
+    diagIn.expr = on ? '' : tr('{0} received, but {1} is off in Settings', what, what)
   }
   if (!diagIn.raf && screen === 'settings' && $('setDiagnostics')?.open) diagIn.raf = requestAnimationFrame(diagDraw)
 }
@@ -8944,8 +9029,8 @@ function diagDraw() {
 document.getElementById('setDiagnostics')?.addEventListener('toggle', (e) => { if (e.target.open) diagDraw() })   // opening shows what came in meanwhile
 function diagPortText() {
   const el = $('diagPort'); if (!el) return
-  const names = [midiInput, midiInput2].filter(Boolean).map((p) => p.name || 'Keyboard')
-  el.textContent = names.length ? names.join(' + ') : 'Nothing connected'
+  const names = [midiInput, midiInput2].filter(Boolean).map((p) => p.name || tr('Keyboard'))
+  el.textContent = names.length ? names.join(' + ') : tr('Nothing connected')
 }
 
 function handleMidiMessage(data, channelBase = 0, fed = false, portId = null) {
@@ -9289,9 +9374,9 @@ function fillKbPorts() {
   const names = [...new Set(ports.map((p) => p.name))]
   const pick = keyboardChoice()
   const inputs = ports.length
-  const options = [['', !pick && midiInput2 ? 'Automatic (two keyboards)' : !pick && midiInput ? 'Automatic (' + midiInput.name + ')' : 'Automatic'], ...names.map((n) => [n, n])]
-  if (inputs >= 2 || pick === TWO_KEYBOARDS) options.push([TWO_KEYBOARDS, 'Two keyboards as one'])
-  if (pick && pick !== TWO_KEYBOARDS && !names.includes(pick)) options.push([pick, pick + ' (not connected)'])
+  const options = [['', !pick && midiInput2 ? tr('Automatic (two keyboards)') : !pick && midiInput ? tr('Automatic ({0})', midiInput.name) : tr('Automatic')], ...names.map((n) => [n, n])]
+  if (inputs >= 2 || pick === TWO_KEYBOARDS) options.push([TWO_KEYBOARDS, tr('Two keyboards as one')])
+  if (pick && pick !== TWO_KEYBOARDS && !names.includes(pick)) options.push([pick, tr('{0} (not connected)', pick)])
   const sig = JSON.stringify(options)
   for (const id of ['kbPort', 'obKbPort']) {
     const sel = $(id)
@@ -9313,14 +9398,13 @@ let midiOutputFailure = null
 let midiAccessFailed = false
 
 function midiConnectionStatus() {
-  if (midiOpening) return 'Connecting...'
-  if (midiOpenFailure) return 'Could not connect to ' + (midiOpenFailure.port.name || 'your keyboard') + '. ' +
-    (IS_WIN ? 'Close other apps using the keyboard, then retry.' : 'Try again.')
-  if (midiAccessFailed) return 'MIDI is unavailable. Reconnect your keyboard and try again.'
-  if (midiInput2) return 'Two keyboards connected'
-  if (midiInput) return 'Keyboard connected'
-  if (kbAsk) return 'Several MIDI inputs found. Choose your keyboard.'
-  return IS_IOS ? 'No keyboard found. Connect your keyboard.' : 'No keyboard found. Plug in your keyboard.'
+  if (midiOpening) return tr('Connecting...')
+  if (midiOpenFailure) return tr('Could not connect to {0}. {1}', midiOpenFailure.port.name || tr('your keyboard'), IS_WIN ? tr('Close other apps using the keyboard, then retry.') : tr('Try again.'))
+  if (midiAccessFailed) return tr('MIDI is unavailable. Reconnect your keyboard and try again.')
+  if (midiInput2) return tr('Two keyboards connected')
+  if (midiInput) return tr('Keyboard connected')
+  if (kbAsk) return tr('Several MIDI inputs found. Choose your keyboard.')
+  return IS_IOS ? tr('No keyboard found. Connect your keyboard.') : tr('No keyboard found. Plug in your keyboard.')
 }
 
 function retryMidiOpen() {
@@ -9338,9 +9422,9 @@ async function openMidiPort(port) {
   try {
     await Promise.race([
       port.open(),
-      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('MIDI port did not open in time')), 2500) })
+      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error(tr('MIDI port did not open in time'))), 2500) })
     ])
-    if (port.state === 'disconnected' || port.connection === 'pending') throw new Error('MIDI port is unavailable')
+    if (port.state === 'disconnected' || port.connection === 'pending') throw new Error(tr('MIDI port is unavailable'))
   } finally {
     clearTimeout(timeout)
   }
@@ -9360,7 +9444,7 @@ function bindMidiPorts() {
     if (output2 && output2 !== ports.output) ports.output = rowOutput(ports.output, output2)
   }
   const { input, input2 = null, ask = false } = ports
-  if (ask && !kbAsk) status('Several MIDI inputs found: choose your keyboard in Settings')
+  if (ask && !kbAsk) status(tr('Several MIDI inputs found: choose your keyboard in Settings'))
   kbAsk = ask
   const inputs = [input, input2, ports.rowInput]
   const outputs = [...portsBehind(ports.output), ports.output2].filter(Boolean)
@@ -9431,7 +9515,7 @@ function bindMidiPorts() {
     if (failedInputs.length) {
       midiOpenFailure = { ...attempt, port: failedInputs[0], failed: failedInputs }
       bindRemaining()
-      status(midiConnectionStatus(), { label: 'Retry', run: retryMidiOpen })
+      status(midiConnectionStatus(), { label: tr('Retry'), run: retryMidiOpen })
     } else {
       applyMidiPorts(usablePorts())
     }
@@ -9465,7 +9549,7 @@ function applyMidiPorts({ input, output, input2 = null, output2 = null, rowInput
     if (midiInput2) {
       midiInput2.onmidimessage = (ev) => pairMessage(1, ev.data)   // the port is read from midiInput/midiInput2 for the device report
       pairUnknown = !loadPair()
-      if (pairUnknown) status('Two keyboards found. Tell Keylight which one is on the left in Settings > Your keyboard.')
+      if (pairUnknown) status(tr('Two keyboards found. Tell Keylight which one is on the left in Settings > Your keyboard.'))
       holdPairOctave()
     }
     if (midiInput) {
@@ -9551,7 +9635,7 @@ function updateKbChip() {
   if (help) {
     const none = !connected && !kbAsk && !midiOpening && !midiOpenFailure && !!midi
     help.classList.toggle('hidden', !none)
-    help.textContent = none ? (IS_IOS ? 'No keyboard found. Connect one with a USB adapter or over Bluetooth, and switch it on. ' : 'No keyboard found. Check it is plugged in over USB and switched on. ') + noKeyboardNextStep() : ''
+    help.textContent = none ? (IS_IOS ? tr('No keyboard found. Connect one with a USB adapter or over Bluetooth, and switch it on. ') : tr('No keyboard found. Check it is plugged in over USB and switched on. ')) + noKeyboardNextStep() : ''
   }
   const helpSupport = $('kbHelpSupportRow')
   if (helpSupport) helpSupport.classList.toggle('hidden', connected || kbAsk || !!midiOpening || !!midiOpenFailure || !midi)
@@ -9562,7 +9646,7 @@ function updateKbChip() {
   const partyFailed = partyBound() && partyStatus.state === 'error'
   $('kbRetryRow').classList.toggle('hidden', !(failed || (midiOutputFailure && !framesDrive()) || partyFailed))
   $('kbRetryMessage').textContent = failed ? midiConnectionStatus() : midiOutputFailure || partyFailed ? lightFallbackMessage() : ''
-  $('kbStatusText').textContent = failed ? 'Connection failed' : midiOpening || connected ? midiConnectionStatus() : kbAsk ? 'Choose a keyboard' : 'No keyboard'
+  $('kbStatusText').textContent = failed ? tr('Connection failed') : midiOpening || connected ? midiConnectionStatus() : kbAsk ? tr('Choose a keyboard') : tr('No keyboard')
   chip.setAttribute('aria-label', failed ? midiConnectionStatus() : $('kbStatusText').textContent)
   if (!(IS_WIN || IS_NATIVE_HOST)) showDaemonState()
   else showLightState()
@@ -9572,30 +9656,30 @@ function lightFallbackMessage() {
   if (framesDrive()) return ''
   const partyProblem = partyProblemText()
   if (partyProblem) return partyProblem
-  if (midiOutputFailure) return (midiOutput || midiOutput2 ? 'Some key lights are unavailable.' : 'Key lights are unavailable.') +
-    (IS_WIN ? ' Close other apps using the keyboard, then retry.' : ' Try reconnecting the keyboard.')
+  if (midiOutputFailure) return (midiOutput || midiOutput2 ? tr('Some key lights are unavailable.') : tr('Key lights are unavailable.')) +
+    (IS_WIN ? tr(' Close other apps using the keyboard, then retry.') : tr(' Try reconnecting the keyboard.'))
   const missing = [[midiInput, midiOutput], [midiInput2, midiOutput2]].some(([input, output]) =>
     input && !output && (KB_PORT.test(portLabel(input)) || KB_MAKER.test(portLabel(input)) || isPartyPort(input) ||
       (settings.kbPort && KB_UNNAMED.test(portLabel(input)))))
   if (missing) {
-    return (midiOutput || midiOutput2 ? 'Some key lights are unavailable.' : 'The keyboard plays, but its light port is unavailable.') +
-      (IS_WIN ? ' Close other apps using the keyboard, then reconnect it.' : '')
+    return (midiOutput || midiOutput2 ? tr('Some key lights are unavailable.') : tr('The keyboard plays, but its light port is unavailable.')) +
+      (IS_WIN ? tr(' Close other apps using the keyboard, then reconnect it.') : '')
   }
   if (!hasNoteLightPort()) return ''
-  if (midi?.sysexEnabled === false) return 'Full-colour lights need MIDI SysEx access. Using MIDI note lights.'
+  if (midi?.sysexEnabled === false) return tr('Full-colour lights need MIDI SysEx access. Using MIDI note lights.')
   const noReply = [...blockLinks.values()].some(({ link, port }) => link.noReply && KB_PORT.test(portLabel(port)))
-  return pageLights.gaveUp || noReply ? 'Full-colour lights did not start. Using MIDI note lights.' : ''
+  return pageLights.gaveUp || noReply ? tr('Full-colour lights did not start. Using MIDI note lights.') : ''
 }
 
 // Settings light status for in-app frames and MIDI-note fallback.
 function showLightState() {
   const ready = framesDrive()
   const el = $('daemonState')
-  if (el) el.textContent = daemonIssue() || (typeof genericLightsStatus === 'function' ? genericLightsStatus() : '') || lightFallbackMessage() || (partyBound() ? partyStateText() : '') || (ready ? (pageDrives() ? 'Full colour (in app)' : 'Full colour (blocksd)') : midiOutput ? 'On: only the keys to play' : midiInput ? (canChooseLights() ? 'Off: choose your keyboard below' : 'Off for this keyboard') : midi ? (kbAsk ? 'Choose your keyboard below' : 'No keyboard found') : 'checking…')
+  if (el) el.textContent = daemonIssue() || (typeof genericLightsStatus === 'function' ? genericLightsStatus() : '') || lightFallbackMessage() || (partyBound() ? partyStateText() : '') || (ready ? (pageDrives() ? tr('Full colour (in app)') : tr('Full colour (blocksd)')) : midiOutput ? tr('On: only the keys to play') : midiInput ? (canChooseLights() ? tr('Off: choose your keyboard below') : tr('Off for this keyboard')) : midi ? (kbAsk ? tr('Choose your keyboard below') : tr('No keyboard found')) : tr('checking…'))
   const b = $('brightness')
   if (b) {
     b.disabled = !ready
-    b.title = ready ? '' : 'The keyboard sets its own brightness'
+    b.title = ready ? '' : tr('The keyboard sets its own brightness')
   }
   // these two styles only exist on full-colour frames, so they are hidden without them (syncLightStyleRow also hides them for generic lights)
   for (const id of ['waitStyleRow', 'nextStyleRow', 'lightStyleHint']) if ($(id)) $(id).classList.toggle('hidden', !ready)
@@ -9619,7 +9703,7 @@ function applyIOSPage() {
   settings.recordTakes = false   // recording a take saves a video and a file per run: not offered here
   const mission = document.querySelector('.about-mission')
   if (mission) mission.textContent = mission.textContent.replace(/^Free, open-source piano/, 'Piano')
-  say('aboutLine', 'Piano lessons with falling notes, sheet music and glowing keys.')
+  say('aboutLine', tr('Piano lessons with falling notes, sheet music and glowing keys.'))
   for (const id of ['replayTour', 'openHelpPage']) byId(id)?.classList.remove('hidden')
   // Keyboard shortcuts are for a hardware keyboard: no row for them on a touch device
   for (const el of document.querySelectorAll('#openShortcuts, #aboutShortcuts')) hide(el)
@@ -9628,27 +9712,27 @@ function applyIOSPage() {
   // A video reaches the app through the share sheet.
   const importFile = byId('importFile')
   if (importFile) importFile.setAttribute('accept', '.mp3,.m4a,.aac,.wav,.flac,.ogg,.aif,.aiff,.caf,.mid,.midi,.kar,.xml,.musicxml,.mxl')
-  say('importPrivacy', 'Keylight works out the notes on this device. Keylight does not upload the file. MIDI and MusicXML play note for note.')
+  say('importPrivacy', tr('Keylight works out the notes on this device. Keylight does not upload the file. MIDI and MusicXML play note for note.'))
   // Add a song rows (Illuminated Studio copy)
-  for (const [sel, text] of [['#impRecord .imp-source-detail', 'Record a song or a tune'], ['#impShare .imp-source-detail', 'Send audio or video from Voice Memos or Files']]) {
+  for (const [sel, text] of [['#impRecord .imp-source-detail', tr('Record a song or a tune')], ['#impShare .imp-source-detail', tr('Send audio or video from Voice Memos or Files')]]) {
     const el = document.querySelector(sel)
     if (el) el.textContent = text
   }
-  say('impShareText', 'Open a recording in Voice Memos or Files, tap Share, then choose Keylight. For a video in Photos, choose Save to Files first, then share it from Files.')
-  say('impWait', 'Keep Keylight open while this finishes.')
-  say('advancedSummary', 'Pitch bend and MIDI output')
-  if (IS_IOS_BETA) say('betaReportHint', 'Send it to support@keylightpiano.app, or attach it to your beta feedback in TestFlight.')
+  say('impShareText', tr('Open a recording in Voice Memos or Files, tap Share, then choose Keylight. For a video in Photos, choose Save to Files first, then share it from Files.'))
+  say('impWait', tr('Keep Keylight open while this finishes.'))
+  say('advancedSummary', tr('Pitch bend and MIDI output'))
+  if (IS_IOS_BETA) say('betaReportHint', tr('Send it to support@keylightpiano.app, or attach it to your beta feedback in TestFlight.'))
   byId('betaReportHint')?.classList.remove('hidden')
   const hapticsRow = byId('hapticsRow')
   if (hapticsRow) hapticsRow.classList.remove('hidden')    // vibration feedback is an iPhone/iPad setting
-  say('kbAutoHint', 'Automatic reads the size from the keyboard you connect.')
-  say('fxHint', 'Lite keeps the colours and drops the background blur, soft shadows and slow drift, so older iPhones and iPads stay smooth.')
+  say('kbAutoHint', tr('Automatic reads the size from the keyboard you connect.'))
+  say('fxHint', tr('Lite keeps the colours and drops the background blur, soft shadows and slow drift, so older iPhones and iPads stay smooth.'))
   // No keyboard? The setup's connect step has the Bluetooth list, a new scan and the on-screen keys; the "No keyboard" chip opens it
   const chip = byId('kbStatus')
   if (chip) {
     chip.setAttribute('role', 'button')
     chip.setAttribute('tabindex', '0')
-    chip.setAttribute('aria-label', 'Keyboard connection')
+    chip.setAttribute('aria-label', tr('Keyboard connection'))
     chip.style.cursor = 'pointer'
     const open = () => {
       if (midiOpenFailure || midiAccessFailed) retryMidiOpen()
@@ -9668,7 +9752,7 @@ function applyMobileInstrumentNames() {
   const names = new Map(instrumentList().map(i => [i.id, i.short]))
   for (const option of $('btnInst').options) option.textContent = names.get(option.value) || option.textContent
   const sampled = $('instrument').querySelector('option[value="sampled-piano"]')
-  if (sampled) sampled.textContent = 'Sampled piano'
+  if (sampled) sampled.textContent = tr('Sampled piano')
 }
 
 // The iPhone, iPad and Android apps have no camera, hand tracking, Airwave sensor or gesture input (the MediaPipe runtime and its model are
@@ -9680,17 +9764,17 @@ function applyMobileExclusions() {
   for (const el of document.querySelectorAll('#btnCamera, #setCamera, #airCard, #setExperimental, #settingsJump [data-jump="setCamera"], #settingsJump [data-jump="setExperimental"], #airwaveNote, #gestureRow, #gestureStatus')) hide(el)
   const fingerSource = document.getElementById('fingerSource')
   if (fingerSource) hide(fingerSource.closest('label'))
-  say('aboutAck', 'Thanks to the open-source music community, whose tools, research and recordings made this app possible.')
-  say('aboutNotices', 'Keylight includes open-source software and recordings: Basic Pitch and TensorFlow.js (Apache 2.0), music-metadata (MIT), OpenSheetMusicDisplay (BSD 3-Clause), the Outfit font (SIL OFL 1.1) and the Salamander Grand Piano recordings (CC BY 3.0). Their full licence texts are under Licences and acknowledgements, below.')
+  say('aboutAck', tr('Thanks to the open-source music community, whose tools, research and recordings made this app possible.'))
+  say('aboutNotices', tr('Keylight includes open-source software and recordings: Basic Pitch and TensorFlow.js (Apache 2.0), music-metadata (MIT), OpenSheetMusicDisplay (BSD 3-Clause), the Outfit font (SIL OFL 1.1) and the Salamander Grand Piano recordings (CC BY 3.0). Their full licence texts are under Licences and acknowledgements, below.'))
 }
 
 // Windows wording on the page (index.html is written for the Mac)
 function applyWindowsPage() {
   document.documentElement.classList.add('win')
   const set = (id, text) => { const el = $(id); if (el) el.textContent = text }
-  set('lightsLabel', 'Key lights')
-  set('recordTakesNote', 'Saves each run in the player as a video with Keylight’s sound to ' + TAKES_FOLDER + ', for making videos.')
-  set('camHelp', 'Point a camera down at the keyboard. Keylight then shows which finger is over which key, before you press it.')
+  set('lightsLabel', tr('Key lights'))
+  set('recordTakesNote', tr('Saves each run in the player as a video with Keylight’s sound to {0}, for making videos.', TAKES_FOLDER))
+  set('camHelp', tr('Point a camera down at the keyboard. Keylight then shows which finger is over which key, before you press it.'))
   showLightState()
 }
 
@@ -9731,7 +9815,7 @@ const lightKeys = () => (kbKeys() === 48 ? 48 : 24)     // how many keys a frame
 const noteLightsOnly = () => !framesDrive()
 const daemonOwnsKeyboard = () => !!daemon?.ready
 const daemonIssue = () => daemonOwnsKeyboard() && !daemon.frameCapable
-  ? (daemon.unsupportedFrames || daemon.device?.keyCount == null ? OLD_DAEMON_MESSAGE : 'The light service holds this keyboard. Quit it to use in-app lights.')
+  ? (daemon.unsupportedFrames || daemon.device?.keyCount == null ? OLD_DAEMON_MESSAGE : tr('The light service holds this keyboard. Quit it to use in-app lights.'))
   : ''
 // The service sends 24-key frames and needs to reach both keyboards on a 48-key row.
 function daemonFrames() {
@@ -9771,7 +9855,7 @@ function hintOffKeys(s, stay) {
   const n = low + high
   if (!n) return
   setTimeout(() => {
-    if (song === s) status((n === s.notes.length ? 'This whole song sits ' : n === 1 ? '1 note sits ' : n + ' notes sit ') + (high > low ? 'above' : 'below') + ' your keys. Use the octave buttons on your keyboard to reach ' + (n === 1 ? 'it' : 'them'))
+    if (song === s) status((n === s.notes.length ? tr('This whole song sits ') : n === 1 ? tr('1 note sits ') : tr('{0} notes sit ', n)) + (high > low ? tr('above') : tr('below')) + tr(' your keys. Use the octave buttons on your keyboard to reach ') + (n === 1 ? tr('it') : tr('them')))
   }, 1600)
 }
 // The window moved on a long keyboard: a hand left with nothing on the keys falls back to both.
@@ -9817,7 +9901,7 @@ function learnLengthFromNotes(pitch) {
   const lo = Math.min(pitch, ...far), hi = Math.max(pitch, ...far)
   if (lo < kbBase() || hi >= kbBase() + 49) recalibrate(Math.floor(lo / 12) * 12 - kbBase(), 'notes ' + lo + ' and ' + hi + ' together')
   rememberKeysAt()
-  status('Your keyboard has more than 24 keys, so the screen now shows 49. Settings can change this')
+  status(tr('Your keyboard has more than 24 keys, so the screen now shows 49. Settings can change this'))
 }
 
 // Everything that follows the number of keys: the keyboard on screen and in the setup, the
@@ -9856,12 +9940,12 @@ function applyKeyCount() {
     const option = document.createElement('option')
     option.dataset.measured = ''
     option.value = keyValue
-    option.textContent = keyValue + ' keys'
+    option.textContent = tr('{0} keys', keyValue)
     keySelect.append(option)
   }
   keySelect.value = keyValue
   keySelect.disabled = !!midiInput2
-  keySelect.options[0].textContent = 'Automatic (' + keysAuto() + ' keys)'
+  keySelect.options[0].textContent = tr('Automatic ({0} keys)', keysAuto())
   $('swapRow').classList.toggle('hidden', !canSwapLights())
   for (const id of ['exactRow', 'exactHint']) if ($(id)) $(id).classList.toggle('hidden', !noteLightsOnly() || daemonOwnsKeyboard() || partyBound())
   syncOctaveUI()
@@ -9895,20 +9979,20 @@ function setKeyboardWindow(start) {
 function shiftOctave(delta) {
   reguideAfterChange()
   if (screen === 'play' && player && player.windowKeys > kbKeys() && usesScreenKeys()) {
-    status('The on-screen keys already cover this piece')
+    status(tr('The on-screen keys already cover this piece'))
     return
   }
   // two keyboards on two cables: the row moves here, and an octave button that also moved a
   // keyboard is put back
   if (midiInput2) {
     const to = kbBase() + 12 * delta
-    if (to < 0 || to + kbKeys() - 1 > 127) { status('The keys are already at their ' + (delta < 0 ? 'lowest' : 'highest') + ' octave'); return }
+    if (to < 0 || to + kbKeys() - 1 > 127) { status(tr('The keys are already at their {0} octave', delta < 0 ? tr('lowest') : tr('highest'))); return }
     holdPairOctave()
     setKeyboardWindow(to)
     if (song) song.fitStart = kbBase()
     octaveSweepAt = performance.now()
     octaveSweepDir = Math.sign(delta)
-    status('Keys now play ' + keysRange())
+    status(tr('Keys now play {0}', keysRange()))
     return
   }
   // without the light service the app can't move the keyboard's octave, only follow it
@@ -9916,27 +10000,27 @@ function shiftOctave(delta) {
     // a long keyboard seldom plays a note off the screen, so this is how to line the screen up with it
     if (kbKeys() > 24 || genericRange()) {
       const to = kbBase() + 12 * delta
-      if (to < 0 || to + kbKeys() - 1 > 127) { status('The screen is already at its ' + (delta < 0 ? 'lowest' : 'highest') + ' octave'); return }
+      if (to < 0 || to + kbKeys() - 1 > 127) { status(tr('The screen is already at its {0} octave', delta < 0 ? tr('lowest') : tr('highest'))); return }
       const hand = player && player.handFilter
-      recalibrate(12 * delta, 'octave ' + (delta < 0 ? 'down' : 'up') + ' on the screen')
+      recalibrate(12 * delta, tr('octave {0} on the screen', delta < 0 ? tr('down') : tr('up')))
       if (song) song.fitStart = kbBase()
       // (if your hand just went off the keys, recheckHands has said so)
-      if (!player || player.handFilter === hand) status('The screen now shows ' + keysRange() + '. To move the keys themselves, use the octave buttons on your keyboard')
+      if (!player || player.handFilter === hand) status(tr('The screen now shows {0}. To move the keys themselves, use the octave buttons on your keyboard', keysRange()))
       return
     }
     // one LUMI Keys / Piano M that answers: its octave is a setting Keylight can write
     const link = blocksLinkFor(0) || blocksLinkFor(2)
     if (link?.octave != null && link.info?.models.length && link.info.models.every((m) => m === 'keys24')) { stepBlocksOctave(link, delta); return }
-    status('Use the octave buttons on your keyboard to move the keys: Keylight follows them')
+    status(tr('Use the octave buttons on your keyboard to move the keys: Keylight follows them'))
     return
   }
   const from = kbBase()
   setKeyboardWindow(from + 12 * delta)
-  if (kbBase() === from) { status('The keys are already at their ' + (delta < 0 ? 'lowest' : 'highest') + ' octave'); return }
+  if (kbBase() === from) { status(tr('The keys are already at their {0} octave', delta < 0 ? tr('lowest') : tr('highest'))); return }
   if (song) song.fitStart = kbBase()
   octaveSweepAt = performance.now()
   octaveSweepDir = Math.sign(delta)
-  status('Keys now play ' + keysRange())
+  status(tr('Keys now play {0}', keysRange()))
 }
 
 // Move a ROLI keyboard's octave through its link (its own buttons in API mode, or − and + here):
@@ -9944,13 +10028,13 @@ function shiftOctave(delta) {
 // is off the keys now).
 let lastOctaveButtonAt = -Infinity
 function stepBlocksOctave(link, delta) {
-  if (link.octave == null || !link.info) { status('Keylight is still reading your keyboard: try again in a moment'); return }
+  if (link.octave == null || !link.info) { status(tr('Keylight is still reading your keyboard: try again in a moment')); return }
   const hand = player?.handFilter
-  if (!link.stepOctave(delta)) { status('The keys are already at their ' + (delta < 0 ? 'lowest' : 'highest') + ' octave'); return }
+  if (!link.stepOctave(delta)) { status(tr('The keys are already at their {0} octave', delta < 0 ? tr('lowest') : tr('highest'))); return }
   octaveSweepAt = performance.now()
   octaveSweepDir = Math.sign(delta)
   // recheckHands may have changed the hand and said why, or the song may now be off the keys
-  if ((player?.handFilter ?? hand) === hand && !songOffKeys()) status('Keys now play ' + keysRange())
+  if ((player?.handFilter ?? hand) === hand && !songOffKeys()) status(tr('Keys now play {0}', keysRange()))
 }
 
 // The keys followed to where they really are and none of the song is left on them: the screen
@@ -9965,8 +10049,8 @@ function songOffKeys() {
   const notes = song.notes.filter((n) => hand === 'both' || (hand === 'left' ? n.hand === 'left' : n.hand !== 'left'))
   if (!notes.length) return null
   const above = notes.filter((n) => n.pitch >= player.windowStart + player.windowKeys).length * 2 >= notes.length
-  const part = hand === 'both' ? 'This song' : 'The ' + hand + '-hand part'
-  return part + ' sits ' + (above ? 'above' : 'below') + ' your keys: press octave ' + (above ? 'up' : 'down')
+  const part = hand === 'both' ? tr('This song') : tr('The {0}-hand part', handSide(hand))
+  return tr('{0} sits {1} your keys: press octave {2}', part, above ? tr('above') : tr('below'), above ? tr('up') : tr('down'))
 }
 function hintSongOffKeys() {
   const text = songOffKeys()
@@ -10034,9 +10118,9 @@ function checkOctaveMismatch(pitch, need) {
   // keyboard has an octave-off key within easy reach of a plain slip, so it takes one press more.
   const more = kbKeys() > 24 ? 1 : 0
   if ((octaveMiss.pitches.length >= 2 && octaveMiss.presses >= 2 + more) || (need.size === 1 && octaveMiss.presses >= 3 + more)) {
-    status(canMoveOctave() ? 'Your keys seemed an octave off, so I moved them' : 'Your keys seemed an octave off, so I moved the screen to match')
+    status(canMoveOctave() ? tr('Your keys seemed an octave off, so I moved them') : tr('Your keys seemed an octave off, so I moved the screen to match'))
     octaveMiss = { offset: 0, pitches: [] }
-    recalibrate(offset, 'two different notes played an octave ' + (offset > 0 ? 'above' : 'below') + ' the target')
+    recalibrate(offset, tr('two different notes played an octave {0} the target', offset > 0 ? tr('above') : tr('below')))
   }
 }
 
@@ -10051,8 +10135,8 @@ function showDaemonState() {
   }
   const el = $('daemonState'), state = daemonState
   // a refused frame still means the service is there
-  if (el) el.textContent = state === 'connected' || state === 'rejected' ? 'Connected' : state === 'no-device' ? 'Running, no keyboard found'
-    : state === 'unavailable' || state === 'disconnected' ? 'Not running: the light service did not answer' : state === 'checking' ? 'checking…' : state
+  if (el) el.textContent = state === 'connected' || state === 'rejected' ? tr('Connected') : state === 'no-device' ? tr('Running, no keyboard found')
+    : state === 'unavailable' || state === 'disconnected' ? tr('Not running: the light service did not answer') : state === 'checking' ? tr('checking…') : state
   if (retry) retry.classList.toggle('hidden', IS_WIN || IS_NATIVE_HOST || !['unavailable', 'disconnected', 'no-device'].includes(state))
 }
 function retryDaemon() {
@@ -10145,21 +10229,21 @@ function showKeyboardInfo() {
     }))
   }
   const text = all
-    .map((d, i) => d && d.battery != null ? (all.length > 1 ? 'Keyboard ' + (i + 1) + ': ' : '') + d.battery + '%' + (d.charging ? dot() + 'charging' : '') : '')
+    .map((d, i) => d && d.battery != null ? (all.length > 1 ? tr('Keyboard {0}: ', i + 1) : '') + d.battery + '%' + (d.charging ? tr('{0}charging', dot()) : '') : '')
     .filter(Boolean)
     .join(STUDIO ? '; ' : '  ·  ')
   const row = $('batteryRow')
   if (row) { row.classList.toggle('hidden', !text); $('kbBattery').textContent = text }
   const chip = $('kbStatus')
-  if (chip) chip.title = text ? 'Battery ' + text : ''
+  if (chip) chip.title = text ? tr('Battery {0}', text) : ''
   if (!lowBatteryWarned) {
     const at = all.findIndex((d) => d && d.battery != null && d.battery <= 15 && !d.charging)
     if (at < 0) return
     lowBatteryWarned = true
     const level = all[at].battery
     status(all.length > 1
-      ? 'Keyboard ' + (at + 1) + ' battery is low (' + level + '%): plug it in to keep playing'
-      : 'Your keyboard battery is low (' + level + '%): plug it in to keep playing')
+      ? tr('Keyboard {0} battery is low ({1}%): plug it in to keep playing', at + 1, level)
+      : tr('Your keyboard battery is low ({0}%): plug it in to keep playing', level))
   }
 }
 
@@ -10199,7 +10283,7 @@ function handleKeyButton(id, action, at = null) {
     if (!buttonIdWarned) {
       buttonIdWarned = true
       console.log('BUTTON event without button_id: the light service needs the button patch')
-      status('Keyboard buttons need the updated light service (see Hardware buttons on github.com/scizerss/keylight-piano)')
+      status(tr('Keyboard buttons need the updated light service (see Hardware buttons on github.com/scizerss/keylight-piano)'))
     }
     return
   }
@@ -10227,7 +10311,7 @@ function handleKeyButton(id, action, at = null) {
   else if (what === 'scale-next' || what === 'scale-prev') {
     freeScaleIdx = (freeScaleIdx + (what === 'scale-next' ? 1 : SCALES.length - 1)) % SCALES.length
     syncFreeplayBar()
-    status('Scale: ' + freeScaleLabel())
+    status(tr('Scale: {0}', freeScaleLabel()))
   } else if (what === 'loop-later' || what === 'loop-earlier') walkLoop(what === 'loop-later' ? 1 : -1)
   else if (what === 'play-pause') togglePlay()
   else if (what === 'restart') restartSong()
@@ -10250,12 +10334,12 @@ function loopWalkRange(a, b, bars, dir, from, end) {
 }
 function walkLoop(dir) {
   const r = loopWalkRange(player.loop.a, player.loop.b, loopSections(), dir, player.sectionStart || 0, player.end)
-  if (!r) { status(dir > 0 ? 'The loop is already at the end' : 'The loop is already at the start'); return }
+  if (!r) { status(dir > 0 ? tr('The loop is already at the end') : tr('The loop is already at the start')); return }
   player.setLoop(r.a, r.b, true)
   player.seek(r.a)
   syncBacking()
   syncHudButtons()
-  status(dir > 0 ? 'Loop moved one section later' : 'Loop moved one section earlier')
+  status(dir > 0 ? tr('Loop moved one section later') : tr('Loop moved one section earlier'))
 }
 
 /* ============================== light styles ============================== */
@@ -10267,7 +10351,7 @@ function walkLoop(dir) {
 //   User   your own colour for everything
 // Pro and User mark every C faintly (in its hand's colour / yours) so you can find your place.
 const LIGHT_STYLES = ['Piano', 'Pro', 'Stage', 'User']
-const STYLE_LABELS = { Piano: 'Piano: white', Pro: 'Pro: hand colours', Stage: 'Stage: a colour per note', User: 'User: your own colour' }
+const STYLE_LABELS = { Piano: tr('Piano: white'), Pro: tr('Pro: hand colours'), Stage: tr('Stage: a colour per note'), User: tr('User: your own colour') }
 const lightStyle = () => (LIGHT_STYLES.includes(settings.keyboardMode) ? settings.keyboardMode : 'Pro')
 let stylePreviewAt = 0          // a new style sweeps across the keys once
 const letGoAt = new Map()       // pitch -> when the key came up (its light fades out)
@@ -10278,7 +10362,7 @@ function setLightStyle(style, announce = true) {
   saveSettings()
   stylePreviewAt = performance.now()
   syncHudButtons()
-  if (announce) status('Light style: ' + STYLE_LABELS[style])
+  if (announce) status(tr('Light style: {0}', STYLE_LABELS[style]))
 }
 function cycleLightStyle() {
   setLightStyle(LIGHT_STYLES[(LIGHT_STYLES.indexOf(lightStyle()) + 1) % LIGHT_STYLES.length])
@@ -10553,6 +10637,7 @@ function resize() {
   canvas.width = w
   canvas.height = h
   stageDpr = dpr
+  pillTop.at = -1e9    // rotation can move the scale selectors onto a second row
   lastStageDraw = 0     // the resize cleared the canvas: the light stage's 30 fps draws this frame
   ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0)
 }
@@ -10581,13 +10666,16 @@ function idleNoteLights() {
 }
 
 function freeplayScene(chordAlpha) {
+  const notice = $('status')
+  const visible = notice?.classList.contains('show')
   return {
     position: 0, notes: [], activeNotes: [], upcomingNotes: [],
     view: settings.view, noteLabels: 'off', windowStart: kbBase(),
     waiting: false, needPitches: new Set(), playing: false,
     countInUntil: 0, countInSeconds: 0, tempo: 120, now: performance.now() / 1000,
     handFilter: 'both', loop: {}, held: fpDemo ? new Set([...held, ...fpDemo]) : held, feedback,
-    scale: freeScalePcs(), scaleRoot: freeRoot, chordName: fpChord.name, chordAlpha,
+    scale: freeScalePcs(), scaleRoot: freeRoot, chordName: fpChord.name, chordSymbol: fpChord.symbol, chordAlpha,
+    noticeVisible: visible, hudTop: waitPillTop(visible ? notice : null),
     sustain: sustainDown(), heldVel: noteVel
   }
 }
@@ -10763,19 +10851,19 @@ function frame(ts) {
   setText($('timeLabel'), clockNow + ' / ' + fmt(secLen))
   if (progress.dataset.at !== percent + barNow) {      // spoken when the slider moves a step, not every frame
     progress.dataset.at = percent + barNow
-    progress.setAttribute('aria-valuetext', (barNow >= 0 ? whereText(hudBars.spans, barNow) + ', ' : '') + clockNow + ' of ' + fmt(secLen))
+    progress.setAttribute('aria-valuetext', (barNow >= 0 ? whereText(hudBars.spans, barNow) + ', ' : '') + tr('{0} of {1}', clockNow, fmt(secLen)))
   }
   setPlayIcon(snap.playing || snap.waiting)
   syncStartCues()
   $('playhead').style.left = (pct * 100).toFixed(2) + '%'
-  if (player.mode === 'WATCH') setText($('scoreHud'), 'Watching')
+  if (player.mode === 'WATCH') setText($('scoreHud'), tr('Watching'))
   else if (player.score) {
     const s = summarize(player.score, player.mode)
     const total = player.score.total, all = player.song.notes.length
     // The title counts both hands. The score covers only this section, the
     // selected hand and notes inside the player's keyboard range.
-    const count = total < all ? `${total} of ${all} to play` : total === 1 ? '1 note' : `${total} notes`
-    setText($('scoreHud'), player.score.hits + s.missed + s.skipped ? `${Math.round(s.overallAccuracy * 100)}%${dot()}${s.totalNotesHit} hit` : count)
+    const count = total < all ? tr('{0} of {1} to play', total, all) : countText(total, '{0} note', '{0} notes')
+    setText($('scoreHud'), player.score.hits + s.missed + s.skipped ? tr('{0}%{1}{2} hit', Math.round(s.overallAccuracy * 100), dot(), s.totalNotesHit) : count)
   }
 }
 
@@ -10795,8 +10883,8 @@ function status(msg, action, cue) {
   const el = $('status')
   if (!el || !msg) return
   // the Results sheet is modal: the player's "Ready..." cue would sit on top of its stars; other notices still show
-  if (!action && msg.startsWith('Ready') && !$('results')?.classList.contains('hidden')) return
-  const ready = !action && (msg === 'Ready. Press Play.' || msg.startsWith('Ready: play the lit key'))
+  const ready = cue === 'ready'
+  if ((ready || cue === 'audio-ready') && !$('results')?.classList.contains('hidden')) return
   if ((ready || cue === 'speed' || cue === 'wait') && el.classList.contains('show') && el.classList.contains('has-action')) return
   el.classList.toggle('ready-cue', ready)
   el.classList.toggle('speed-cue', cue === 'speed')
@@ -10817,7 +10905,7 @@ function status(msg, action, cue) {
 
 // Cancel is the default for confirmations. A failed read can be retried
 // with Return, and navigation cancels that prompt along with its request.
-function askConfirm(title, text, ok = 'OK', danger = true, retrySignal) {
+function askConfirm(title, text, ok = tr('OK'), danger = true, retrySignal) {
   const dlg = $('confirmDialog')
   if (!retrySignal) songRequests.cancel()
   if (retrySignal?.aborted) return Promise.resolve(false)
@@ -10861,12 +10949,12 @@ function askConfirm(title, text, ok = 'OK', danger = true, retrySignal) {
 
 // What to try when no keyboard shows up
 function noKeyboardNextStep() {
-  return IS_WIN ? 'Close other apps that use the keyboard, then unplug it and plug it back in.'
-    : IS_IOS ? 'You can also tap the keys on the screen to play.'
-    : 'Try another cable or USB port, then replug it.'
+  return IS_WIN ? tr('Close other apps that use the keyboard, then unplug it and plug it back in.')
+    : IS_IOS ? tr('You can also tap the keys on the screen to play.')
+    : tr('Try another cable or USB port, then replug it.')
 }
-function supportDeviceAction() { return deviceSupport ? { label: 'Support my device', run: () => deviceSupport.open(0) } : undefined }   // every platform: on iPhone/iPad it emails or shares the report
-function keyboardSettingsAction() { return { label: 'Keyboard settings', run: () => jumpSettings('setKeyboard', true) } }
+function supportDeviceAction() { return deviceSupport ? { label: tr('Support my device'), run: () => deviceSupport.open(0) } : undefined }   // every platform: on iPhone/iPad it emails or shares the report
+function keyboardSettingsAction() { return { label: tr('Keyboard settings'), run: () => jumpSettings('setKeyboard', true) } }
 let paintJump = null, jumpLock = '', jumpLockTill = 0   // the chip you clicked stays lit until you scroll yourself
 function jumpSettings(id, open) {
   if (open && screen !== 'settings') showScreen('settings')
@@ -10897,12 +10985,14 @@ function paintRange(r) {
 document.addEventListener('input', (e) => { if (e.target && e.target.type === 'range') paintRange(e.target) }, true)
 new MutationObserver(() => { for (const r of document.querySelectorAll('input[type="range"]')) paintRange(r) })
   .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['value', 'min', 'max'] })
-window.addEventListener('load', () => { for (const r of document.querySelectorAll('input[type="range"]')) paintRange(r) })
+const paintRanges = () => { for (const r of document.querySelectorAll('input[type="range"]')) paintRange(r) }
+if (document.readyState === 'complete') paintRanges()
+else window.addEventListener('load', paintRanges)
 setInterval(() => { if (screen === 'settings') for (const r of document.querySelectorAll('#screen-settings input[type="range"]')) paintRange(r) }, 700)
 
 // The jump chip for the card being read lights up as Settings scrolls
 if ($('screen-settings') && $('settingsJump')) {
-  const order = ['setKeyboard', 'setSound', 'setLights', 'setPlaying', 'setPractice', 'setDisplay', 'setCamera', 'setProgress', 'setAdvanced', 'setExperimental', 'airCard']
+  const order = ['setLanguage', 'setKeyboard', 'setSound', 'setLights', 'setPlaying', 'setPractice', 'setDisplay', 'setCamera', 'setProgress', 'setAdvanced', 'setExperimental', 'airCard']
   const chipFor = id => id === 'airCard' ? 'setExperimental' : id
   let queued = false, jumpRestOff = null
   const paint = () => {
@@ -13774,20 +13864,25 @@ async function runSelfTest() {
   // reopens with the new note and the grid settings, and the normal player has the edited notes
   {
     const check = (what, ok, got) => console.log('SELFTEST roll ' + what + ': ' + (ok ? 'ok' : 'FAIL') + (got !== undefined ? ' (' + got + ')' : ''))
+    const openFromButton = async () => {
+      $('editSong').click()
+      // Imported songs are read asynchronously. Wait for the real button to finish opening the editor.
+      for (let i = 0; i < 250 && !rollEditor.isOpen(); i++) await sleep(20)
+    }
     let savedId = null
     try {
       const notes = [60, 62, 64, 65, 67].map((pitch, i) => ({ pitch, start: i * 0.6, dur: 0.5, vel: 90, hand: 'right', finger: i + 1 }))
       const rec = await saveImported({ title: 'selftest roll', notes, duration: 3, tempo: 100, source: 'score' })
       savedId = rec.id
       await loadImportedLibrary(); await openImported(rec.id)
-      $('editSong').click(); await sleep(150)
+      await openFromButton()
       const ui = rollEditor.controller
       check('Edit notes opens the piano roll on the song', rollEditor.isOpen() && !!ui && ui.model.notes.length === 5 && !!document.querySelector('.rl-overlay canvas'), ui && ui.model.notes.length)
       const btn = [...document.querySelectorAll('.rl-overlay button')].filter((b) => b.getClientRects().length)
       check('toolbar buttons are at least 44 points', btn.length > 8 && btn.every((b) => b.getBoundingClientRect().width >= 43.5 && b.getBoundingClientRect().height >= 43.5), btn.filter((b) => b.getBoundingClientRect().height < 43.5).length)
       nav.back(); await sleep(50)
       check('back closes the unchanged editor', !rollEditor.isOpen() && !document.querySelector('.rl-overlay'))
-      $('editSong').click(); await sleep(150)
+      await openFromButton()
       const edit = rollEditor.controller
       const first = edit.model.notes[0]
       edit.model.select([first.key]); edit.model.moveNotes([first.key], 0, 2)
@@ -13800,13 +13895,17 @@ async function runSelfTest() {
       check('the editor closed and the song reopened with the edit', !rollEditor.isOpen() && screen === 'play' && !!song && !!song.notes.find((n) => n.start === 0 && n.pitch === 62), screen)
       const p = new Player({ getCtx: audioContext }); p.load(song)
       check('the player plays the edited notes', p.song && p.song.notes.some((n) => n.start === 0 && n.pitch === 62), p.song && p.song.notes.length)
-      $('editSong').click(); await sleep(150)
+      await openFromButton()
       check('reopening restores the grid', rollEditor.isOpen() && rollEditor.controller.model.division === 4 && Math.abs(rollEditor.controller.model.gridOffset - 0.05) < 1e-6)
       rollEditor.close(); await sleep(50)
       check('close removes the editor', !rollEditor.isOpen() && !document.querySelector('.rl-overlay'))
+      const opening = rollEditor.open()
+      nav.back()
+      await opening
+      check('Back during a read leaves the player without opening a stale editor', screen !== 'play' && !rollEditor.isOpen() && !document.querySelector('.rl-overlay'), screen)
     } catch (e) { check('ran to the end', false, e && e.message) }
     finally {
-      if (rollEditor.isOpen()) rollEditor.close()
+      rollEditor.close()
       if (savedId) await deleteImported(savedId)
       await loadImportedLibrary(); showScreen('home'); hideResults()
     }
@@ -14362,4 +14461,9 @@ async function runPerfProbe() {
   out('done')
 }
 
+// Ask for the current host state only once the TV, audio and keyboard listeners
+// are in place. Navigation completion can precede both the locale and BLE imports.
 boot()
+if (IS_IOS) void wireBle().then(() => {
+  if (globalThis.KeylightNative) void androidRequest('pageReady').catch(() => {})
+})

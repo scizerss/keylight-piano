@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // What the results say about your timing: early or late, by how much and in which hand, and the bars worth another go.
 // Only notes played against the running song have a timing (scoring.js stores it as `ms`, real time, so a slow run reads
 // the same as a full-speed one). Notes found while the song waited have none. No page, no player.
@@ -40,26 +41,26 @@ export function timingOf(score) {
 }
 
 const about = (ms) => Math.max(5, Math.round(Math.abs(ms) / 5) * 5) + ' ms'
-const side = (ms) => (ms < 0 ? 'early' : 'late')
+const side = (ms) => (ms < 0 ? tr('early') : tr('late'))
 function habit(t) {
   const { left, right } = t
   // the hands pull apart, and each has a habit of its own: that says more than the two together
   if (left && right && !left.bothWays && !right.bothWays && Math.abs(left.ms - right.ms) >= HAND_GAP) {
     const gap = Math.abs(left.ms) - Math.abs(right.ms), far = gap > 0 ? left.ms : right.ms, near = gap > 0 ? right.ms : left.ms
-    if (Math.abs(near) >= CENTRED && Math.sign(near) !== Math.sign(far)) return `your left hand plays about ${about(left.ms)} ${side(left.ms)} and your right hand about ${about(right.ms)} ${side(right.ms)}.`
-    if (Math.abs(gap) >= HAND_GAP) return `your ${gap > 0 ? 'left' : 'right'} hand plays about ${about(far)} ${side(far)}. Your other hand is closer to the beat.`
+    if (Math.abs(near) >= CENTRED && Math.sign(near) !== Math.sign(far)) return tr('your left hand plays about {0} {1} and your right hand about {2} {3}.', about(left.ms), side(left.ms), about(right.ms), side(right.ms))
+    if (Math.abs(gap) >= HAND_GAP) return tr('your {0} hand plays about {1} {2}. Your other hand is closer to the beat.', gap > 0 ? tr('left') : tr('right'), about(far), side(far))
   }
-  if (t.bothWays) return `some notes come early and others late, often by about ${about(t.off)}.`
+  if (t.bothWays) return tr('some notes come early and others late, often by about {0}.', about(t.off))
   if (Math.abs(t.ms) >= CENTRED) {
     const delay = t.ms >= DELAY_FROM && t.far <= DELAY_FAR && t.caught >= MOST
-    return `you play about ${about(t.ms)} ${side(t.ms)}.` + (delay ? ' It is very even, so it may be sound delay, for example from Bluetooth.' : '')
+    return tr('you play about {0} {1}.', about(t.ms), side(t.ms)) + (delay ? tr(' It is very even, so it may be sound delay, for example from Bluetooth.') : '')
   }
-  return t.spread <= EVEN && t.far <= EVEN_FAR ? 'your timing is mostly even and on the beat.' : `you are close to the beat overall, but some notes are off by about ${about(t.far)}.`
+  return t.spread <= EVEN && t.far <= EVEN_FAR ? tr('your timing is mostly even and on the beat.') : tr('you are close to the beat overall, but some notes are off by about {0}.', about(t.far))
 }
 export function timingText(t) {
   if (!t) return ''
   const said = habit(t)
-  return t.caught < MOST ? 'On the notes you hit, ' + said : said[0].toUpperCase() + said.slice(1)
+  return t.caught < MOST ? tr('On the notes you hit, {0}', said) : said[0].toUpperCase() + said.slice(1)
 }
 
 // How much trouble a note was, 0 to 1. Timing counts from your own middle, so a steady delay does not mark every bar. After a Wait

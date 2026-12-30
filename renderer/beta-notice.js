@@ -1,15 +1,16 @@
+import { tr } from './i18n.js'
 export const BETA_NOTICE_SEEN_KEY = 'lumi.betaNoticeSeen'
 
 // The old notice flag travels in backups. It can offer help but it can never
 // grant access. Keep the dismissal local so a backup has no purchase state.
 export const UPGRADE_SEEN_KEY = 'keylight.betaUpgradeSeen'
-const UPGRADE = 'Thanks for testing Keylight. Your beta access has ended. You can still play songs you added, starter songs and Level 1. Premium unlocks the rest of the course and song library, new imports and TV mode.'
-const RECOVERY = 'Missing songs or progress? Choose your Keylight backup below or go to Settings, then Data and backup. Restore purchases only checks for a paid plan.'
+const UPGRADE = tr('Thanks for testing Keylight. Your beta access has ended. You can still play songs you added, starter songs and Level 1. Premium unlocks the rest of the course and song library, new imports and TV mode.')
+const RECOVERY = tr('Missing songs or progress? Choose your Keylight backup below or go to Settings, then Data and backup. Restore purchases only checks for a paid plan.')
 
 const FOUNDER_PRICES = { yearly: '29.99 USD', monthly: '4.99 USD', lifetime: '89.99 USD' }
-const NOTICE = 'Thanks for testing Keylight. When the beta ends, Keylight for iPhone and iPad becomes a subscription. '
-  + `Early supporters get the founder price: ${FOUNDER_PRICES.yearly} a year or ${FOUNDER_PRICES.monthly} a month, kept for as long as you stay subscribed. `
-  + `Or pay once: ${FOUNDER_PRICES.lifetime} for Lifetime.`
+const NOTICE = tr('Thanks for testing Keylight. When the beta ends, Keylight for iPhone and iPad becomes a subscription. ')
+  + tr('Early supporters get the founder price: {0} a year or {1} a month, kept for as long as you stay subscribed. ', FOUNDER_PRICES.yearly, FOUNDER_PRICES.monthly)
+  + tr('Or pay once: {0} for Lifetime.', FOUNDER_PRICES.lifetime)
 
 export function mountBetaNotice({ beta, paid = false, store, restore }) {
   const upgrading = !beta && paid && store.get(BETA_NOTICE_SEEN_KEY, false) === true
@@ -19,8 +20,8 @@ export function mountBetaNotice({ beta, paid = false, store, restore }) {
   const dialog = document.getElementById('betaNotice')
   document.getElementById('betaNoticeText').textContent = upgrading ? UPGRADE : NOTICE
   if (upgrading) {
-    document.getElementById('betaNoticeTitle').textContent = 'Moving from the beta'
-    row.querySelector('span').textContent = 'Moving from the beta'
+    document.getElementById('betaNoticeTitle').textContent = tr('Moving from the beta')
+    row.querySelector('span').textContent = tr('Moving from the beta')
     const help = document.getElementById('betaRecovery')
     help.textContent = RECOVERY
     help.hidden = false

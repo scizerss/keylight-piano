@@ -108,6 +108,7 @@ async function selection() {
   }
   let selected = port
   const context = vm.createContext({
+    ...require('./renderer-copy.cjs'),
     midi: { inputs: new Map([['keys', port], ['pedal', { id: 'pedal', name: 'Airwave Pedal' }]]), outputs: new Map() }, midiInput: null, midiInput2: null,
     airwavePort: (await load('airwave.js')).airwavePort,
     performanceControls: null, settings: { kbPort: '', kbChoice: '' }, normalizeChoice: (c) => c || '', IS_IOS: true, IS_WIN: false, IS_NATIVE_HOST: true,
@@ -156,11 +157,13 @@ async function selection() {
 
 async function exports() {
   const { exportBlob, safeName } = await load('ios-export.js')
+  const { pageHeld } = await load('page-hold.js')
+  assert.equal(pageHeld(), false)
   const transfers = new Map(), saved = []
   respond = (message) => {
     switch (message.op) {
       case 'exportBegin': assert.match(message.name, /^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$/); assert.match(message.mime, /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/); transfers.set(String(message.id), { ...message, chunks: [] }); return String(message.id)
-      case 'exportChunk': { const bytes = Buffer.from(message.data, 'base64'); assert.ok(bytes.length <= 32768); transfers.get(message.token).chunks.push(bytes); return true }
+      case 'exportChunk': { assert.equal(pageHeld(), true); const bytes = Buffer.from(message.data, 'base64'); assert.ok(bytes.length <= 32768); transfers.get(message.token).chunks.push(bytes); return true }
       case 'exportFinish': { const t = transfers.get(message.token); saved.push({ name: t.name, mime: t.mime, bytes: Buffer.concat(t.chunks) }); return true }
       default: return true
     }
@@ -176,6 +179,7 @@ async function exports() {
   const before = log.length
   await assert.rejects(exportBlob(new Blob(['x']), 'a.bin'), /Invalid export data/)
   assert.equal(log.at(-1).op, 'exportAbort'); assert.ok(log.length > before)
+  assert.equal(pageHeld(), false, 'aborting an iOS export releases the page')
   respond = (message) => (message.op === 'list' ? ports : true)
   console.log('iOS export: chunked delivery, name and MIME tidying, size limit and abort on failure passed')
 }
@@ -279,7 +283,11 @@ function bundle() {
     for (const f of ['support.js', 'support-reminder.js']) assert.ok(!fs.existsSync(path.join(web, f)), `${f} stays out of the iOS bundle`)
     for (const f of ['support.css', 'device-support.js', 'device-support.css']) assert.ok(fs.existsSync(path.join(web, f)), `${f} is in the iOS bundle`)
     assert.doesNotMatch(page, /desktop-support:|ko-fi|donat|data-support|supportReminder|supportDialog|support-card|home-support|aboutSupport|support(-reminder)?\.js/i, 'no donation entry point in the iOS page')
-    for (const kept of ['href="support.css"', 'id="deviceDialog"', 'id="diagnosticsDialog"', 'data-go="achievements"', 'id="setHelp"', 'id="aboutShortcuts"', 'src="app.js"']) assert.ok(page.includes(kept), `${kept} stays in the iOS page`)
+    for (const kept of ['href="support.css"', 'id="deviceDialog"', 'id="diagnosticsDialog"', 'data-go="achievements"', 'id="setHelp"', 'id="aboutShortcuts"', 'src="start.js"']) assert.ok(page.includes(kept), `${kept} stays in the iOS page`)
+    const start = fs.readFileSync(path.join(web, 'start.js'), 'utf8')
+    for (const module of ['motion.js', 'app.js']) {
+      assert.ok(fs.statSync(path.join(web, module)).size > 0 && start.includes(`import('./${module}')`), module + ' is bundled and loaded')
+    }
     const policy = fs.readFileSync(path.join(web, 'host-policy.js'), 'utf8')
     assert.ok(policy.includes('const DESKTOP_SUPPORT = new Set([])') && !/ko-fi/i.test(policy), 'the iOS host policy has no donation link')
     console.log(`iOS bundle copy: ${wanted.length} renderer files, ${covers.length} cover files, bootstrap added`)

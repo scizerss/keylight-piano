@@ -82,6 +82,34 @@ async function main() {
     assert.deepEqual(await run(base, true), [{ hour: 7, minute: 30, skipToday: true }])
   })
 
+  await t('changing the app language updates existing reminders without changing their time or asking again', async () => {
+    const { activateLanguage } = await load('i18n.js')
+    const reminder = { on: true, hour: 18, minute: 5 }
+    const calls = []
+    let scheduled = { authorized: true, scheduled: true, hour: 18, minute: 5, skipping: false }
+    const request = async (op, args) => {
+      if (op === 'reminderStatus') return scheduled
+      assert.equal(op, 'reminderSet')
+      calls.push(args)
+      scheduled = { ...scheduled, language: args.language }
+      return scheduled
+    }
+    const sync = () => r.syncReminder({ reminder, request, practised: false })
+    try {
+      for (const language of ['fr', 'sv', 'de', 'ar', 'pt-BR', 'es', 'en']) {
+        await activateLanguage(language, 'abc')
+        const before = calls.length
+        await sync()
+        assert.equal(calls.length, before + 1)
+        assert.equal(calls.at(-1).language ?? 'en', language)
+        assert.equal(calls.at(-1).hour, reminder.hour)
+        assert.equal(calls.at(-1).minute, reminder.minute)
+        await sync()
+        assert.equal(calls.length, before + 1)
+      }
+    } finally { await activateLanguage('en', 'abc') }
+  })
+
   await t('mountReminders stays out of the way outside iOS', async () => {
     const p = fakePage()
     assert.equal(await r.mountReminders({ settings: {}, save() {}, doc: p.doc, isIOS: false, request: async () => { throw new Error('no') } }), null)

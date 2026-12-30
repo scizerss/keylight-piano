@@ -11,7 +11,7 @@ const load = (f) => import(pathToFileURL(path.join(__dirname, '..', 'renderer', 
 async function testNoteGames(course, noteGameAccuracy) {
   const root = path.join(__dirname, '..', 'renderer')
   const games = await import(pathToFileURL(path.join(root, 'notegames.js')).href)
-  const { noteName } = await import(pathToFileURL(path.join(root, 'views.js')).href)
+  const { noteName, spokenNote } = await import(pathToFileURL(path.join(root, 'views.js')).href)
   const exerciseUi = readFileSync(path.join(root, 'course', 'exercise-ui.js'), 'utf8')
   const { NOTE_GAMES, nextQuestion } = games
   const game = NOTE_GAMES[0]
@@ -44,8 +44,8 @@ async function testNoteGames(course, noteGameAccuracy) {
     }
   })
   $('quizPad').querySelectorAll = () => keys
-  const context = vm.createContext({ dot: () => ' \u00b7 ', starsShown: (n) => n, starSlots: () => 5, STAR_SLOTS: 5,
-    noteName, SCREEN_CHANNEL: -1,
+  const context = vm.createContext({ ...require('./renderer-copy.cjs'), dot: () => ' \u00b7 ', starsShown: (n) => n, starSlots: () => 5, STAR_SLOTS: 5,
+    noteName, spokenNote, SCREEN_CHANNEL: -1,
     handleNoteOn(p, vel, channel) { played.push(['on', p, channel]) },
     handleNoteOff(p, channel) { played.push(['off', p, channel]) },
     ...games, pc: games.pitchClass, noteGameAccuracy, $, settings: {}, screen: 'home', courseRun: null,

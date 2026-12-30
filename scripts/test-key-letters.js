@@ -51,6 +51,19 @@ async function main() {
     return list
   }
   const plates = (xs, more = {}) => xs.map((x) => ({ x, was: x, w: 18, h: 21, y: 100, min: 90, ...more }))
+  // Each member of a solfege chord must take part in the same placement.
+  // A short syllable printed directly on the key used to disappear under
+  // the wider plate on its neighbour.
+  for (const syllables of [['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'], ['دو', 'ري', 'مي', 'فا', 'صول', 'لا', 'سي']]) {
+    const labels = syllables.map((letter, i) => ({
+      ...K.nextLetter({ letter, black: false, keyW: 26, room: 50, syllables, widthOf }),
+      x: 30 + i * 26, y: 112, min: 40
+    }))
+    assert.ok(labels.every(l => l.plate), 'all the near neighbours use the stacking code')
+    apart(K.stackPlates(labels, 320), 320, 'syllables on narrow adjacent keys')
+    const wide = syllables.map(letter => K.nextLetter({ letter, black: false, keyW: 76, room: 80, syllables, widthOf }))
+    assert.ok(wide.every(l => !l.plate && widthOf(l.text, l.size) + 3 <= 76.001), 'syllables fit the wider keys')
+  }
   apart(K.stackPlates(plates([30, 42, 54, 66]), 320), 320, 'no room for a second row')
   { const l = apart(K.stackPlates(plates([160, 173, 186], { w: 25.7, min: 40 }), 320), 320, 'three black keys side by side on 88 keys (Astra review)'); assert.ok(l.every((p) => Math.abs(p.x - p.was) < 2), 'and none leaves its key') }
   apart(K.stackPlates(plates([14, 20, 26, 32, 38, 44], { w: 24, min: 40 }), 320), 320, 'at the left edge'); apart(K.stackPlates(plates([280, 288, 296, 304], { w: 24, min: 40 }), 320), 320, 'at the right edge')

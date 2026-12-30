@@ -1,5 +1,6 @@
 // Exercise the app's asynchronous import boundaries against a recording host,
 // a real LRC reader and a deterministic in-memory song store.
+import rendererCopy from './renderer-copy.cjs'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import test from 'node:test'
@@ -48,7 +49,7 @@ const songData = { title: 'Test', duration: 10, tempo: 120, notes: [{ pitch: 60,
 test('import results distinguish a generated piano cover from optional artwork and lyrics', () => {
   const $ = dom()
   const show = runInNewContext(slice('function updateImportResultMeta(', 'function renameImported(') + '\nupdateImportResultMeta',
-    { $, dot: () => ', ', itemCover: () => '', partsSummary: () => '' })
+    { ...rendererCopy, $, dot: () => ', ', itemCover: () => '', partsSummary: () => '' })
   const song = { ...songData, source: 'audio', coverRaw: { notes: songData.notes } }
   show(song)
   assert.match($('impMeta').innerHTML, /Piano cover/)
@@ -88,7 +89,7 @@ test('playback shows all chunks at a timestamp, both in the current line and in 
   const $ = dom()
   $('lyrics').classList.remove('hidden')
   const update = runInNewContext(slice('let lyricIndex = -2', '/* ============================== hand tracking') +
-    ';updateLyrics', { $, song, ...lyricsModel })
+    ';updateLyrics', { ...rendererCopy, $, song, ...lyricsModel })
   update(0)
   assert.equal($('lyNow').textContent, 'start')
   assert.equal($('lyNext').textContent, text)
@@ -184,7 +185,7 @@ for (const ios of [false, true]) {
   test((ios ? 'iOS' : 'desktop and Android') + ' retain the recording and arrangement choice after a library write fails', async () => {
     const file = new File([], 'capture.webm', { type: 'audio/webm' })
     let ack = 0, attempt = 0
-    const c = { IS_IOS: ios, canMakeCovers: () => true, $: dom(), songRecording: { result: { file }, close() {} },
+    const c = { ...rendererCopy, IS_IOS: ios, canMakeCovers: () => true, $: dom(), songRecording: { result: { file }, close() {} },
       renderSongRecorder() {}, recordingLevel() {}, keylightIncomingFile: {
         readRecording: async x => x, importId: () => 'id', acknowledge: async () => { ack++ }
       },
@@ -214,7 +215,7 @@ for (const ios of [false, true]) {
       const file = new File(['test'], 'take.m4a', { type: 'audio/mp4' })
       const info = ios ? { token: 'test-take' } : file
       let acknowledgements = 0, releases = 0, reads = 0, attempts = 0, cancellations = 0
-      const c = { IS_IOS: ios, $: dom(), document: {}, AbortController, serializeSongImports, isLyricsFile,
+      const c = { ...rendererCopy, IS_IOS: ios, $: dom(), document: {}, AbortController, serializeSongImports, isLyricsFile,
         songRequests: { cancel() { cancellations++ } },
         isAudioFile: () => true, premium: () => true, initAudio() {}, status() {}, settings: {}, performance,
         desktopCoverReady: true, desktopCoverChecked: Promise.resolve(), desktopCover: { stage: () => 'token', release() { releases++ } },
@@ -278,7 +279,7 @@ for (const ios of [false, true]) {
 
 function lyrics() {
   const writes = [], messages = []
-  const ctx = { $: dom(), document: {}, screen: 'play', premium: () => true, IS_IOS: false,
+  const ctx = { ...rendererCopy, $: dom(), document: {}, screen: 'play', premium: () => true, IS_IOS: false,
     song: { importedId: 'live' }, importedRecord: { id: 'hidden' }, isLyricsFile, parseLrc, checkImportSize, lyricsFingerprint,
     getImported: async id => ({ id }),
     updateStoredSong: async (id, apply) => {

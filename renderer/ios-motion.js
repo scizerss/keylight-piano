@@ -8,7 +8,7 @@
 // mScreenIn / mNavPop animations and the --sx tab slide are switched off under html.studio (studio.css, motion.js).
 //
 // P5, native-feeling navigation (all of it is a small hand-written stepper, no library):
-//   installBackSwipe(host)  an interactive back swipe from the left 24px edge on a phone. The current screen follows the finger 1:1,
+//   installBackSwipe(host)  an interactive back swipe from the leading 24px edge on a phone. The current screen follows the finger 1:1,
 //                           the screen below stays mounted and slides in with parallax, and on release the velocity projection picks
 //                           commit or cancel; a critically damped spring (response .34s) finishes it. The back navigation runs once,
 //                           on release. A cancel changes nothing: the screen is never re-rendered, so scroll and focus are kept.
@@ -18,6 +18,7 @@
 import { IS_IOS, STUDIO } from './platform.js'
 
 const root = document.documentElement
+const readingSign = () => root.dir === 'rtl' ? -1 : 1
 const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'
 const calm = () => root.classList.contains('reduce-motion') || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
 const still = () => root.classList.contains('shot') || document.hidden
@@ -30,8 +31,8 @@ export function enterScreen(el, kind = 'tab') {
   running.get(el)?.cancel()
   let frames, duration, easing = EASE
   if (calm()) { frames = [{ opacity: 0 }, { opacity: 1 }]; duration = 100; easing = 'linear' }
-  else if (kind === 'forward') { frames = [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }]; duration = 280 }
-  else if (kind === 'back') { frames = [{ opacity: 0, transform: 'translateX(-16px)' }, { opacity: 1, transform: 'none' }]; duration = 220 }
+  else if (kind === 'forward') { frames = [{ opacity: 0, transform: readingSign() < 0 ? 'translateX(-24px)' : 'translateX(24px)' }, { opacity: 1, transform: 'none' }]; duration = 280 }
+  else if (kind === 'back') { frames = [{ opacity: 0, transform: readingSign() < 0 ? 'translateX(16px)' : 'translateX(-16px)' }, { opacity: 1, transform: 'none' }]; duration = 220 }
   else { frames = [{ opacity: 0 }, { opacity: 1 }]; duration = 120; easing = 'linear' }
   const a = el.animate(frames, { duration, easing })
   running.set(el, a)
@@ -41,7 +42,7 @@ export function enterScreen(el, kind = 'tab') {
 
 /* ---------------------------------------------------------------- the stepper (pure maths, tested in scripts/test-back-swipe.js) */
 export const RESPONSE = 0.34          // seconds: how fast a spring reaches its target (not a duration)
-export const EDGE_PX = 24             // the back swipe starts this close to the left edge
+export const EDGE_PX = 24             // the back swipe starts this close to the leading edge
 export const DECEL = 0.998            // scroll-like deceleration for the momentum projection
 
 /** A critically damped spring (damping ratio 1): position and velocity at time t (s), from x0 with velocity v0 (px/s) towards `to`. */
@@ -91,6 +92,9 @@ function runSpring({ from, to, velocity = 0, response = RESPONSE, update, done }
 // or null (the Player, a sheet or dialog open, Results, the tab roots, anything that is not a drill-in).
 export function installBackSwipe(host) {
   if (!IS_IOS || typeof document === 'undefined') return { refresh() {}, get active() { return false } }
+  // Gesture velocity and distance are positive towards the page interior.
+  // Keep the spring in logical coordinates, converting only at its boundaries.
+  const sign = readingSign()
   const strip = document.createElement('div')
   strip.id = 'swipeEdge'
   strip.setAttribute('aria-hidden', 'true')
@@ -122,8 +126,8 @@ export function installBackSwipe(host) {
     root.classList.remove('back-swiping')
   }
   const frame = (cur, under, dx, W) => {
-    cur.style.transform = 'translate3d(' + dx.toFixed(1) + 'px,0,0)'
-    if (under) under.style.transform = 'translate3d(' + parallax(dx, W).toFixed(1) + 'px,0,0)'
+    cur.style.transform = 'translate3d(' + (sign * dx).toFixed(1) + 'px,0,0)'
+    if (under) under.style.transform = 'translate3d(' + (sign * parallax(dx, W)).toFixed(1) + 'px,0,0)'
   }
 
   strip.addEventListener('pointerdown', (e) => {
@@ -134,13 +138,13 @@ export function installBackSwipe(host) {
     let grabbed = 0
     if (anim) { anim.cancel(); anim = null; grabbed = st ? st.dx : 0 }
     const prev = st
-    st = { id: e.pointerId, x0: e.clientX - grabbed, y0: e.clientY, dx: grabbed, trail: [[e.timeStamp, e.clientX]], t, layers: prev ? prev.layers : null, locked: !!prev, W: t.cur.offsetWidth || innerWidth }
+    st = { id: e.pointerId, x0: sign * e.clientX - grabbed, y0: e.clientY, dx: grabbed, trail: [[e.timeStamp, sign * e.clientX]], t, layers: prev ? prev.layers : null, locked: !!prev, W: t.cur.offsetWidth || innerWidth }
     try { strip.setPointerCapture(e.pointerId) } catch { /* the pointer is already gone */ }
     e.preventDefault()
   })
   strip.addEventListener('pointermove', (e) => {
     if (!st || st.id !== e.pointerId) return
-    const dx = e.clientX - st.x0
+    const dx = sign * e.clientX - st.x0
     if (!st.locked) {
       if (Math.abs(e.clientY - st.y0) > 12 && Math.abs(e.clientY - st.y0) > Math.abs(dx)) { st = null; return }   // it is a vertical scroll, not a back swipe
       if (dx < 8) return
@@ -150,12 +154,12 @@ export function installBackSwipe(host) {
         root.classList.add('back-swiping')
         st.t.cur.style.willChange = 'transform'
         st.t.cur.style.zIndex = '3'
-        st.t.cur.style.boxShadow = '-14px 0 32px rgba(0, 0, 0, .5)'
+        st.t.cur.style.boxShadow = (-14 * sign) + 'px 0 32px rgba(0, 0, 0, .5)'
         if (st.layers?.under) { st.layers.under.style.zIndex = '2'; st.layers.under.style.willChange = 'transform' }
       }
     }
     st.dx = Math.max(0, dx)
-    st.trail.push([e.timeStamp, e.clientX]); if (st.trail.length > 8) st.trail.shift()
+    st.trail.push([e.timeStamp, sign * e.clientX]); if (st.trail.length > 8) st.trail.shift()
     if (!calm() && st.layers) frame(st.t.cur, st.layers.under, st.dx, st.W)
   })
   const release = (e, cancelled) => {
@@ -252,7 +256,8 @@ function scrub(box) {
       box._thumb.classList.add('jump')
     }
     const first = g.bs[0].offsetLeft, last = g.bs[g.bs.length - 1].offsetLeft
-    box._thumb.style.setProperty('--x', Math.max(first, Math.min(last, g.from + dx)) + 'px')
+    const min = Math.min(first, last), max = Math.max(first, last)
+    box._thumb.style.setProperty('--x', Math.max(min, Math.min(max, g.from + dx)) + 'px')
   })
   const end = (e, cancelled) => {
     if (!g || g.id !== e.pointerId) return
@@ -260,7 +265,8 @@ function scrub(box) {
     if (!s.moved) return
     try { box.releasePointerCapture(e.pointerId) } catch { /* released */ }
     box._thumb.classList.remove('jump')
-    const x = parseFloat(box._thumb.style.getPropertyValue('--x')) || s.from
+    const placed = parseFloat(box._thumb.style.getPropertyValue('--x'))
+    const x = Number.isFinite(placed) ? placed : s.from
     const pick = cancelled ? selected(box) : s.bs.reduce((a, b) => (Math.abs(b.offsetLeft - x) < Math.abs(a.offsetLeft - x) ? b : a))
     // apply the choice first; only then swallow the click the browser sends after the drag
     if (pick && pick !== selected(box) && !cancelled) pick.click()

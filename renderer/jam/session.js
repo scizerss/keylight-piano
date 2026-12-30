@@ -1,3 +1,4 @@
+import { countText, tr } from '../i18n.js'
 // Jam session (pure: no DOM, no audio). One small state container for the Jam screen:
 // tempo, key and scale, four tracks with four loop slots each, the screen's choices
 // (scale lock, quantise, effects ...) and the record state machine.
@@ -42,7 +43,11 @@ export function drumForPitch(pitch) {
 }
 
 export const barsOf = (clip) => Math.max(1, Math.round(clip.lengthBeats / BEATS_PER_BAR))
-const barsText = (clip) => { const n = barsOf(clip); return `${n} ${n === 1 ? 'bar' : 'bars'}` }
+// The session format keeps stable English defaults. Only default names are localized.
+const trackLabels = { Drums: tr('Drums'), Bass: tr('Bass'), Chords: tr('Chords'), Lead: tr('Lead') }
+export const trackLabel = t => t && Object.hasOwn(trackLabels, t.name) ? trackLabels[t.name] : t?.name
+
+const barsText = (clip) => countText(barsOf(clip), '{0} bar', '{0} bars')
 
 /* ---------- the unfinished-take draft ---------- */
 
@@ -70,8 +75,8 @@ export function parseDraft(raw) {
 // "Lead, slot 2, 4 bars" for the banner
 export function describeDraft(draft, tracks) {
   const t = tracks && tracks[draft.track]
-  const name = (t && t.name) || ['Drums', 'Bass', 'Chords', 'Lead'][draft.track] || 'Track'
-  return `${name}, slot ${draft.slot + 1}, ${barsText(draft.clip)}`
+  const name = trackLabel(t) || [tr('Drums'), tr('Bass'), tr('Chords'), tr('Lead')][draft.track] || tr('Track')
+  return tr('{0}, slot {1}, {2}', name, draft.slot + 1, barsText(draft.clip))
 }
 
 // Writes and clears the draft in a store ({ set(key, value), remove(key) }) for a session. `beat()` is the
@@ -304,7 +309,7 @@ export function createSession(raw) {
   function commitTake(track, slot, clip, before = st.tracks[track] && st.tracks[track].slots[slot]) {
     if (!isIndex(track, TRACK_COUNT) || !isIndex(slot, SLOT_COUNT) || !clip) return false
     pushUndo(track, slot, before || null)
-    emit(putClip(track, slot, clip), `Loop saved, ${barsText(clip)}`)
+    emit(putClip(track, slot, clip), tr('Loop saved, {0}', barsText(clip)))
     return true
   }
 
@@ -321,7 +326,7 @@ export function createSession(raw) {
     if (final) {
       log = []; takeCtx = null
       if (!empty) commitTake(r.track, r.slot, clip, ctx.onto)
-      patch({ rec: { ...IDLE } }, empty ? 'Nothing recorded' : undefined)
+      patch({ rec: { ...IDLE } }, empty ? tr('Nothing recorded') : undefined)
       return
     }
     // an empty take is judged only when the audio reaches the bar line (settle): notes can still come
@@ -344,7 +349,7 @@ export function createSession(raw) {
       next.tracks = st.tracks.map((t, k) => (k === r.track ? { ...t, active: [r.slot] } : t))
       next.queue = setQueue(r.track, null)
     }
-    emit(next, 'Recording')
+    emit(next, tr('Recording'))
   }
 
   const takeOpen = (beat) => {
@@ -368,7 +373,7 @@ export function createSession(raw) {
     },
     reset() {
       undoStack = []; log = []; preLog = []; takeCtx = null
-      emit(defaultState(), 'New session')
+      emit(defaultState(), tr('New session'))
     },
 
     // tempo, key, scale and screen choices
@@ -426,13 +431,13 @@ export function createSession(raw) {
       patch({
         rec: { ...IDLE, phase: 'armed', track, slot, skip: st.playing ? 0 : 1 },
         prefs: { ...st.prefs, track, slots: st.prefs.slots.map((s, k) => (k === track ? slot : s)) }
-      }, st.playing ? 'Armed. Recording starts at the next bar line' : 'Armed. One bar count-in, then recording')
+      }, st.playing ? tr('Armed. Recording starts at the next bar line') : tr('Armed. One bar count-in, then recording'))
       return true
     },
     cancelArm() {
       if (st.rec.phase !== 'armed') return false
       preLog = []
-      patch({ rec: { ...IDLE } }, 'Recording cancelled')
+      patch({ rec: { ...IDLE } }, tr('Recording cancelled'))
       return true
     },
     // end the take at the next bar line (a take that has not begun is just cancelled)
@@ -440,7 +445,7 @@ export function createSession(raw) {
       const p = st.rec.phase
       if (p === 'armed') return api.cancelArm()
       if (p !== 'recording') return false
-      patch({ rec: { ...st.rec, phase: 'stopping' } }, 'Stopping at the next bar line')
+      patch({ rec: { ...st.rec, phase: 'stopping' } }, tr('Stopping at the next bar line'))
       return true
     },
     recNoteOn(track, id, pitch, vel, beat) {
@@ -516,7 +521,7 @@ export function createSession(raw) {
       let text
       if (ctx && (!ctx.provisional || log.length !== ctx.logLength)) {
         const clip = buildClip(log, ctx.alignedStart, r.closeBeat, ctx.onto, st.prefs.quantise, ctx.realStart)
-        if (isEmptyTake(clip, ctx.onto)) text = 'Nothing recorded'
+        if (isEmptyTake(clip, ctx.onto)) text = tr('Nothing recorded')
         else if (!ctx.provisional) commitTake(r.track, r.slot, clip, ctx.onto)
         else if (st.tracks[r.track].slots[r.slot] === ctx.provisional) {
           emit({ ...st, tracks: st.tracks.map((x, k) => (k === r.track ? { ...x, slots: x.slots.map((c, m) => (m === r.slot ? clip : c)) } : x)) })
@@ -537,7 +542,7 @@ export function createSession(raw) {
       const r = st.rec
       if (r.phase === 'recording' || r.phase === 'stopping') finishTake(beat, { final: true })
       else if (r.phase === 'closing') api.settle(Infinity)
-      else if (r.phase === 'armed') patch({ rec: { ...IDLE } }, 'Recording cancelled')
+      else if (r.phase === 'armed') patch({ rec: { ...IDLE } }, tr('Recording cancelled'))
       const tracks = st.tracks.map((t, i) => (st.queue[i] === null ? t : { ...t, active: st.queue[i] < 0 ? [] : [st.queue[i]] }))
       emit({ ...st, playing: false, tracks, queue: [null, null, null, null] })
     },
@@ -553,7 +558,7 @@ export function createSession(raw) {
         ...st,
         queue: setQueue(i, st.queue[i] === j ? null : st.queue[i]),
         tracks: st.tracks.map((x, k) => (k === i ? { ...t, slots: t.slots.map((c, m) => (m === j ? null : c)), active: t.active.filter((a) => a !== j) } : x))
-      }, 'Cleared')
+      }, tr('Cleared'))
       return true
     },
     undo() {
@@ -564,7 +569,7 @@ export function createSession(raw) {
       emit({
         ...st,
         tracks: st.tracks.map((x, k) => (k === e.track ? { ...t, slots: t.slots.map((c, m) => (m === e.slot ? e.clip : c)), active: e.clip ? t.active : t.active.filter((a) => a !== e.slot) } : x))
-      }, 'Undone')
+      }, tr('Undone'))
       return true
     },
     // switch one step of the drum grid on or off (drum 0..7, step 0..16*bars-1)

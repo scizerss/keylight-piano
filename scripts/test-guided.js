@@ -302,6 +302,7 @@ const test = (name, fn) => tests.push({ name, fn })
       const button = {}
       let reloads = 0
       runInNewContext(source.slice(start, end), {
+        ...require('./renderer-copy.cjs'),
         $: () => button, localStorage, isProgressKey, askConfirm: async () => accept, THIS_COMPUTER: 'this computer', location: { reload: () => reloads++ }
       })
       await button.onclick()

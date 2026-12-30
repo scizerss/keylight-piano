@@ -14,6 +14,7 @@ async function testHomeExperience(app) {
   const saved = new Map()
   let hidden, refreshes = 0
   const context = vm.createContext({
+    ...require('./renderer-copy.cjs'),
     experienceDefaults, normalizeExperience, SETUP_STEPS,
     store: { get: (key, def) => saved.get(key) ?? def, set: (key, value) => saved.set(key, value) },
     $: () => ({ classList: { toggle: (_cls, show) => { hidden = show } } }),
@@ -105,7 +106,7 @@ async function testHomeExperience(app) {
 
   const app = readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8')
   await testHomeExperience(app)
-  const appTest = vm.createContext({ IS_IOS: false, HAS_COVERS: true, dot: () => ' \u00b7 ',
+  const appTest = vm.createContext({ ...require('./renderer-copy.cjs'), IS_IOS: false, HAS_COVERS: true, dot: () => ' \u00b7 ',
     Player, buildPieceSong, initAudio() {}, resetSession() {}, audioContext() {},
     onPlayerState() {}, onJudgement() {}, onFinish() {}, setKeyCount() {},
     showScreen() {}, syncHudButtons() {}, resize() {}, status() {}, setKeyboardWindow() {}, hintOffKeys() {},

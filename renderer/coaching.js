@@ -1,16 +1,24 @@
+import { tr } from './i18n.js'
 const MESSAGES = Object.freeze({
-  'no-suggestion': 'No fingering suggestion for this note',
-  'wrong-note': 'Played note does not match the suggested note',
-  inactive: 'Camera tracking is paused or stopped',
-  uncalibrated: 'Calibrate the camera key row first',
-  stale: 'Camera observation is missing or too old',
-  'missing-key': 'Played key is outside the camera keyboard geometry',
-  'missing-finger': 'No fingertip confidently located near the played key',
-  ambiguous: 'Multiple fingertips or neighbouring keys are plausible',
-  'low-confidence': 'Hand identity is uncertain',
-  match: 'Observed finger matches the suggestion',
-  mismatch: 'Right note, different observed finger'
+  'no-suggestion': tr('No fingering suggestion for this note'),
+  'wrong-note': tr('Played note does not match the suggested note'),
+  inactive: tr('Camera tracking is paused or stopped'),
+  uncalibrated: tr('Calibrate the camera key row first'),
+  stale: tr('Camera observation is missing or too old'),
+  'missing-key': tr('Played key is outside the camera keyboard geometry'),
+  'missing-finger': tr('No fingertip confidently located near the played key'),
+  ambiguous: tr('Multiple fingertips or neighbouring keys are plausible'),
+  'low-confidence': tr('Hand identity is uncertain'),
+  match: tr('Observed finger matches the suggestion'),
+  mismatch: tr('Right note, different observed finger')
 })
+
+const SENSOR_MESSAGES = {
+  inactive: tr('Airwave sensor tracking is paused or stopped'),
+  uncalibrated: tr('Calibrate the sensor key row first'),
+  stale: tr('Airwave sensor observation is missing or too old'),
+  'missing-key': tr('The key you played is outside the calibrated sensor range')
+}
 
 // Offsets are measured in whole row lengths. Keep roughly the same reach
 // across the keys when two boards are joined or the player uses a longer piano.
@@ -21,10 +29,10 @@ export function attributeFingering(event, options = {}) {
   const rowLimit = observation?.source === 'ultraleap' ? airwaveMaxOff(keys?.length) : 0.12
   const { maxAgeMs = 200, minConfidence = 0.8, maxOff = rowLimit, ambiguityRatio = 0.15 } = options
   // an experimental non-camera source names itself in the messages that mention the sensor
-  const sensor = event.observation?.source === 'ultraleap' ? 'Airwave sensor' : null
+  const sensor = observation?.source === 'ultraleap'
   const result = (reason, observed = null) => ({
     status: reason === 'match' || reason === 'mismatch' ? reason : 'unknown',
-    reason, statusText: sensor ? MESSAGES[reason].replace(/^Camera/, sensor).replace(/the camera/g, 'the sensor') : MESSAGES[reason],
+    reason, statusText: sensor ? SENSOR_MESSAGES[reason] ?? MESSAGES[reason] : MESSAGES[reason],
     pitch, observed, affectsScore: false
   })
   if (!note || !Number.isInteger(note.finger) || note.finger < 1 || note.finger > 5 ||

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Explicit performance output, independent of the keyboard-lighting connection.
 // MIDIOutput ports are shared by Web MIDI; this controller never closes them.
 export function createMidiOut() {
@@ -37,7 +38,7 @@ export function createMidiOut() {
   function onStateChange() {
     if (output?.state === 'disconnected') {
       disconnect()
-      error = 'MIDI output disconnected; select an output again to reconnect'
+      error = tr('MIDI output disconnected; select an output again to reconnect')
     }
   }
 
@@ -51,7 +52,7 @@ export function createMidiOut() {
     if (id == null || id === '') { disconnect(); return true }
     const next = outputs.get(id)
     if (!next || next.state === 'disconnected') {
-      error = 'MIDI output unavailable'
+      error = tr('MIDI output unavailable')
       return false
     }
     if (output === next) return true
@@ -70,9 +71,9 @@ export function createMidiOut() {
     const length = status >= 0xC0 && status < 0xE0 ? 2 : 3
     if (!Number.isInteger(status) || status < 0x80 || status > 0xEF || bytes.length !== length ||
         bytes.slice(1).some((v) => !Number.isInteger(v) || v < 0 || v > 127)) {
-      throw new TypeError('Expected one MIDI channel voice message')
+      throw new TypeError(tr('Expected one MIDI channel voice message'))
     }
-    if (timestamp !== undefined && (!Number.isFinite(timestamp) || timestamp < 0)) throw new RangeError('Invalid MIDI timestamp')
+    if (timestamp !== undefined && (!Number.isFinite(timestamp) || timestamp < 0)) throw new RangeError(tr('Invalid MIDI timestamp'))
     if (!output || output.state === 'disconnected') { onStateChange(); return false }
     const ok = attempt(() => timestamp === undefined ? output.send(bytes) : output.send(bytes, timestamp))
     if (!ok) {

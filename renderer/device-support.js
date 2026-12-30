@@ -1,3 +1,4 @@
+import { countText, listText, noteNames, tr } from './i18n.js'
 // "Support my device": a wizard that gathers what we need to add a keyboard to Keylight, shows the
 // exact report, and lets the person copy it, save it, or open a GitHub issue. Nothing is sent
 // anywhere by Keylight: the person pastes or attaches the report themselves.
@@ -210,14 +211,13 @@ export function portSummaries(cap, inputs = []) {
 }
 
 /* ---------- the live checklist in step 2: what the keyboard has shown so far ---------- */
-const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-export const noteName = (n) => (Number.isInteger(n) && n >= 0 && n <= 127 ? NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 1) : '')
+export const noteName = (n) => (Number.isInteger(n) && n >= 0 && n <= 127 ? noteNames.names[n % 12] + (Math.floor(n / 12) - 1) : '')
 export const CHECKLIST = [
-  ['keys', 'Keys and velocity', 'Press a few keys, some softly and some hard'],
-  ['sustain', 'Sustain pedal', 'Press and release the pedal'],
-  ['bend', 'Pitch bend or mod wheel', 'Move a wheel or lever'],
-  ['controls', 'Extra buttons and controls', 'Press any other button, or turn a knob or slider'],
-  ['channels', 'MIDI channels', 'Shows up as soon as anything arrives']
+  ['keys', tr('Keys and velocity'), tr('Press a few keys, some softly and some hard')],
+  ['sustain', tr('Sustain pedal'), tr('Press and release the pedal')],
+  ['bend', tr('Pitch bend or mod wheel'), tr('Move a wheel or lever')],
+  ['controls', tr('Extra buttons and controls'), tr('Press any other button, or turn a knob or slider')],
+  ['channels', tr('MIDI channels'), tr('Shows up as soon as anything arrives')]
 ]
 const upFirst = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t)
 // One row per CHECKLIST entry: { id, label, done, detail }. `detail` says what was heard, or what to do while it is not done.
@@ -229,20 +229,21 @@ export function checklistItems(cap) {
   const add = (id, done, detail) => out.push({ id, label: CHECKLIST.find((x) => x[0] === id)[1], done: !!done, detail: done ? detail : hint[id] })
   const keysDone = s.noteOn > 0 && s.lowestNote != null && s.velocity
   const span = keysDone ? s.highestNote - s.lowestNote + 1 : 0
-  add('keys', keysDone, keysDone ? `${s.lowestNote === s.highestNote ? noteName(s.lowestNote) : noteName(s.lowestNote) + ' to ' + noteName(s.highestNote)} (${span} ${span === 1 ? 'key' : 'keys'}), velocity ${s.velocity.min} to ${s.velocity.max}` : '')
-  add('sustain', !!s.sustainPedal, 'Pedal heard')
-  add('bend', !!s.pitchBend || !!s.modWheel, upFirst([s.pitchBend && 'pitch bend', s.modWheel && 'mod wheel'].filter(Boolean).join(' and ')) + ' heard')
+  add('keys', keysDone, keysDone ? tr('{0} ({1}), velocity {2} to {3}', s.lowestNote === s.highestNote ? noteName(s.lowestNote) : tr('{0} to {1}', noteName(s.lowestNote), noteName(s.highestNote)), countText(span, '{0} key', '{0} keys'), s.velocity.min, s.velocity.max) : '')
+  add('sustain', !!s.sustainPedal, tr('Pedal heard'))
+  add('bend', !!s.pitchBend || !!s.modWheel, tr('{0} heard', upFirst(listText([s.pitchBend && tr('pitch bend'), s.modWheel && tr('mod wheel')].filter(Boolean)))))
   const more = s.otherControllers.map((x) => x.cc)
   // only real controls and sound changes tick this row: a system message alone is not a button or a dial
-  const extras = [more.length ? 'controls ' + more.slice(0, 6).join(', ') + (more.length > 6 ? ' and more' : '') : '', s.programChange ? 'sound change' : ''].filter(Boolean)
-  add('controls', extras.length > 0, upFirst(extras.join(', ')) + ' heard')
-  if (!extras.length && s.sysexMessages) out[out.length - 1].detail = 'System message heard; press a button or turn a dial'
+  const extras = [more.length ? tr('controls {0}{1}', more.slice(0, 6).join(', '), more.length > 6 ? tr(' and more') : '') : '', s.programChange ? tr('sound change') : ''].filter(Boolean)
+  add('controls', extras.length > 0, tr('{0} heard', upFirst(extras.join(', '))))
+  if (!extras.length && s.sysexMessages) out[out.length - 1].detail = tr('System message heard; press a button or turn a dial')
   const chans = s.channels
-  add('channels', chans.length > 0, `${chans.length} ${chans.length === 1 ? 'channel' : 'channels'} (${chans.slice(0, 16).join(', ')})` + (mpeLike(c) ? ', one note per channel' : ''))
+  add('channels', chans.length > 0, `${countText(chans.length, '{0} channel', '{0} channels')} (${chans.slice(0, 16).join(', ')})` + (mpeLike(c) ? tr(', one note per channel') : ''))
   return out
 }
 
 /* ---------- the report ---------- */
+// These values are part of the versioned report. Only localize the visible labels.
 const GOALS = ['Key lights', 'Learning songs', 'Expression (pitch bend, pressure)', 'Playing wirelessly', 'Something else']
 const FEATURES = ['Keylight finds my keyboard', 'Notes play', 'Key lights', 'Sustain pedal', 'Pitch bend or pressure']
 export const DEVICE_GOALS = GOALS
@@ -554,7 +555,7 @@ export function mountDeviceSupport(ctx) {
     const alive = () => run === detectRun.id
     st.busy = true
     $('dsDetectBtn').disabled = true
-    say('dsDetectState', 'Looking…')
+    say('dsDetectState', tr('Looking…'))
     const midi = ctx.getMidi()
     st.ports = { inputs: ports('in').map(portRow), outputs: ports('out').map(portRow) }
     st.sysex = !!(midi && midi.sysexEnabled)
@@ -595,7 +596,7 @@ export function mountDeviceSupport(ctx) {
     st.detected = true
     st.busy = false
     $('dsDetectBtn').disabled = false
-    $('dsDetectBtn').textContent = 'Look again'
+    $('dsDetectBtn').textContent = tr('Look again')
     paintDetect()
   }
   const usbKey = (d) => [d.vendorId, d.productId, d.product].join('|')
@@ -603,8 +604,8 @@ export function mountDeviceSupport(ctx) {
   function portCard(p, kind) {
     const card = el('li', 'ds-port')
     const top = el('div', 'ds-port-top')
-    top.append(el('strong', '', p.name || 'Unnamed port'), el('span', 'ds-pill' + (p.state === 'connected' ? ' on' : ''), p.state || 'unknown'))
-    card.append(top, el('span', 'ds-port-meta', `${kind} · ${p.manufacturer || 'maker not reported'} · id ${idHash(p.id)} · ${p.connection || 'unknown'}`))
+    top.append(el('strong', '', p.name || tr('Unnamed port')), el('span', 'ds-pill' + (p.state === 'connected' ? ' on' : ''), p.state || 'unknown'))
+    card.append(top, el('span', 'ds-port-meta', tr('{0} · {1} · id {2} · {3}', kind, p.manufacturer || tr('maker not reported'), idHash(p.id), p.connection || tr('unknown'))))
     return card
   }
   function paintDetect() {
@@ -613,36 +614,36 @@ export function mountDeviceSupport(ctx) {
     $('dsNoPorts').hidden = st.ports.inputs.length + st.ports.outputs.length > 0
     const id = $('dsIdentity')
     id.replaceChildren()
-    if (!st.sysex) id.append(el('p', 'ds-muted', 'Your keyboard was not asked for its identity: system exclusive messages are not allowed here.'))
-    else if (!st.identity.length) id.append(el('p', 'ds-muted', st.detected ? 'No identity reply. Many keyboards do not send one, and that is fine.' : 'Asking each port who it is…'))
+    if (!st.sysex) id.append(el('p', 'ds-muted', tr('Your keyboard was not asked for its identity: system exclusive messages are not allowed here.')))
+    else if (!st.identity.length) id.append(el('p', 'ds-muted', st.detected ? tr('No identity reply. Many keyboards do not send one, and that is fine.') : tr('Asking each port who it is…')))
     for (const r of st.identity) {
       const row = el('div', 'ds-ident')
-      row.append(el('strong', '', r.port || 'Port'), el('span', '', `Maker code ${r.manufacturerId} · family ${r.family} · model ${r.model} · firmware ${r.version}`))
+      row.append(el('strong', '', r.port || tr('Port')), el('span', '', tr('Maker code {0} · family {1} · model {2} · firmware {3}', r.manufacturerId, r.family, r.model, r.version)))
       id.append(row)
     }
     const usb = $('dsUsb')
     usb.replaceChildren()
     if (!st.detected) return
-    const where = ctx.platform === 'Android' || ios ? 'this device' : 'this computer'
-    if (!st.usb) usb.append(el('p', 'ds-muted', 'USB details: not available on ' + where + '.'))
-    else if (!st.usb.devices.length) usb.append(el('p', 'ds-muted', 'No USB devices were listed besides hubs. A Bluetooth keyboard will not appear here.'))
+    const where = ctx.platform === 'Android' || ios ? tr('this device') : tr('this computer')
+    if (!st.usb) usb.append(el('p', 'ds-muted', tr('USB details: not available on {0}.', where)))
+    else if (!st.usb.devices.length) usb.append(el('p', 'ds-muted', tr('No USB devices were listed besides hubs. A Bluetooth keyboard will not appear here.')))
     else {
-      usb.append(el('p', 'ds-muted', 'USB devices found. Tick the ones that belong to your keyboard or its accessories. Only ticked devices go into the report; unticked ones stay on this computer. Unticking a USB device removes its USB line only. The names of your MIDI ports are part of the report: you will see them on the Review step before anything is shared.'))
+      usb.append(el('p', 'ds-muted', tr('USB devices found. Tick the ones that belong to your keyboard or its accessories. Only ticked devices go into the report; unticked ones stay on this computer. Unticking a USB device removes its USB line only. The names of your MIDI ports are part of the report: you will see them on the Review step before anything is shared.')))
       const list = el('div', 'ds-usb-list')
       st.usb.devices.slice(0, USB_MAX).forEach((u, i) => {
         const label = el('label', 'ds-check ds-usb')
         const box = el('input'); box.type = 'checkbox'; box.checked = st.usbPick.has(i)
         box.onchange = () => { if (box.checked) st.usbPick.add(i); else st.usbPick.delete(i); st.usbChoice.set(usbKey(u), box.checked) }
         const text = el('span', 'ds-usb-text')
-        text.append(el('strong', '', u.product || 'USB device'), el('span', 'ds-muted', `${u.manufacturer || 'maker not reported'} · ${String(u.vendorId).slice(2)}:${String(u.productId).slice(2)}`))
+        text.append(el('strong', '', u.product || tr('USB device')), el('span', 'ds-muted', `${u.manufacturer || tr('maker not reported')} · ${String(u.vendorId).slice(2)}:${String(u.productId).slice(2)}`))
         label.append(box, text)
         list.append(label)
       })
       usb.append(list)
-      if (st.usb.devices.length > USB_MAX) usb.append(el('p', 'ds-muted', `Showing the first ${USB_MAX} of ${st.usb.devices.length} USB devices.`))
+      if (st.usb.devices.length > USB_MAX) usb.append(el('p', 'ds-muted', tr('Showing the first {0} of {1} USB devices.', USB_MAX, st.usb.devices.length)))
     }
     paintProbe()
-    say('dsDetectState', `${st.ports.inputs.length} input${st.ports.inputs.length === 1 ? '' : 's'}, ${st.ports.outputs.length} output${st.ports.outputs.length === 1 ? '' : 's'}`)
+    say('dsDetectState', tr('{0}, {1}', countText(st.ports.inputs.length, '{0} input', '{0} inputs'), countText(st.ports.outputs.length, '{0} output', '{0} outputs')))
   }
 
   /* ----- step 2: test ----- */
@@ -657,7 +658,7 @@ export function mountDeviceSupport(ctx) {
     direct = []
     if (!st.capturing) return
     st.capturing = null
-    $('dsCaptureBtn').textContent = done ? 'Run it again' : 'Start'
+    $('dsCaptureBtn').textContent = done ? tr('Run it again') : tr('Start')
     $('dsCaptureBar').style.setProperty('--p', '0')
     say('dsCaptureLive', '')
     if (done) st.capture = capture.cap
@@ -680,15 +681,15 @@ export function mountDeviceSupport(ctx) {
       if (run !== captureRun) return
     }
     const started = performance.now()
-    $('dsCaptureBtn').textContent = 'Stop'
-    say('dsCaptureState', 'Press a few keys, move the wheels, use the pedal…' + (ios ? '' : ' (or just move a hand above a sensor)'))
+    $('dsCaptureBtn').textContent = tr('Stop')
+    say('dsCaptureState', tr('Press a few keys, move the wheels, use the pedal…{0}', ios ? '' : tr(' (or just move a hand above a sensor)')))
     capture.tick = setInterval(() => $('dsCaptureBar').style.setProperty('--p', String(Math.min(1, (performance.now() - started) / CAPTURE_MS))), 100)
     capture.timer = setTimeout(() => stopCapture(true), CAPTURE_MS)
     paintLive()
   }
   function paintLive() {
     const c = capture.cap
-    say('dsCaptureLive', c ? `${c.noteOn} key presses, ${c.messages} messages so far` : '')
+    say('dsCaptureLive', c ? tr('{0} key presses, {1} messages so far', c.noteOn, c.messages) : '')
     scheduleChecklist()
   }
   // The checklist ticks as messages arrive. A burst (a wheel sends hundreds a second) repaints once per frame.
@@ -708,7 +709,7 @@ export function mountDeviceSupport(ctx) {
       li.dataset.item = it.id
       const text = el('span', 'ds-item-text')
       text.append(el('strong', '', it.label), el('span', 'ds-muted', it.detail))
-      li.append(el('span', 'ds-tick'), text, el('span', 'sr-only', it.done ? 'Done' : 'Not yet'))
+      li.append(el('span', 'ds-tick'), text, el('span', 'sr-only', it.done ? tr('Done') : tr('Not yet')))
       return li
     })
     list.replaceChildren(...rows)
@@ -718,24 +719,24 @@ export function mountDeviceSupport(ctx) {
     const box = $('dsCaptureResult')
     box.replaceChildren()
     paintChecklist()
-    if (!s) { say('dsCaptureState', 'Optional. Takes 10 seconds. Only counts and ranges are kept, never the notes you play.'); return }
-    if (!s.messages) { say('dsCaptureState', 'Nothing arrived from any input. Is it switched on and chosen?'); return }
-    say('dsCaptureState', 'Done. This is all that will be in the report:')
+    if (!s) { say('dsCaptureState', tr('Optional. Takes 10 seconds. Only counts and ranges are kept, never the notes you play.')); return }
+    if (!s.messages) { say('dsCaptureState', tr('Nothing arrived from any input. Is it switched on and chosen?')); return }
+    say('dsCaptureState', tr('Done. This is all that will be in the report:'))
     const rows = [
-      ['Key presses', `${s.noteOn} on, ${s.noteOff} off`], ['Lowest and highest key', s.lowestNote == null ? 'none' : `${s.lowestNote} to ${s.highestNote}`],
-      ['Velocity', s.velocity ? `${s.velocity.min} to ${s.velocity.max}` : 'none'], ['Aftertouch or pressure', s.polyAftertouch || s.channelPressure ? [s.polyAftertouch && 'per key', s.channelPressure && 'whole keyboard'].filter(Boolean).join(' and ') : 'not seen'],
-      ['Pitch bend and mod wheel', [s.pitchBend && 'pitch bend', s.modWheel && 'mod wheel'].filter(Boolean).join(' and ') || 'not seen'], ['Sustain pedal', s.sustainPedal ? 'seen' : 'not seen'],
-      ['Other controls', s.otherControllers.map((x) => 'CC' + x.cc).join(', ') || 'none'], ['Channels', s.channels.join(', ') || 'none']
+      [tr('Key presses'), tr('{0} on, {1} off', s.noteOn, s.noteOff)], [tr('Lowest and highest key'), s.lowestNote == null ? tr('none') : tr('{0} to {1}', s.lowestNote, s.highestNote)],
+      [tr('Velocity'), s.velocity ? tr('{0} to {1}', s.velocity.min, s.velocity.max) : tr('none')], [tr('Aftertouch or pressure'), s.polyAftertouch || s.channelPressure ? listText([s.polyAftertouch && tr('per key'), s.channelPressure && tr('whole keyboard')].filter(Boolean)) : tr('not seen')],
+      [tr('Pitch bend and mod wheel'), listText([s.pitchBend && tr('pitch bend'), s.modWheel && tr('mod wheel')].filter(Boolean)) || tr('not seen')], [tr('Sustain pedal'), s.sustainPedal ? tr('seen') : tr('not seen')],
+      [tr('Other controls'), s.otherControllers.map((x) => 'CC' + x.cc).join(', ') || tr('none')], [tr('Channels'), s.channels.join(', ') || tr('none')]
     ]
     for (const [k, v] of rows) { const r = el('div', 'ds-row'); r.append(el('span', '', k), el('strong', '', v)); box.append(r) }
     // one block per input: which port sent what
     const named = portSummaries(normalizeCapture(st.capture), st.ports.inputs)
     for (const p of named) {
       const blk = el('div', 'ds-port-stats')
-      blk.append(el('strong', '', p.name || 'Input ' + p.id))
-      if (!p.messages) { blk.append(el('span', 'ds-muted', 'nothing received')); box.append(blk); continue }
-      const bits = [`${p.messages} messages`, p.noteOn ? `${p.noteOn} notes` : '', p.channelPressure ? 'pressure' : '', p.pitchBend ? 'pitch bend' : '', p.polyAftertouch ? 'per-key pressure' : '',
-        p.controllers.length ? 'controls ' + p.controllers.map((x) => 'CC' + x.cc).join(', ') : '', p.channels.length ? 'channels ' + p.channels.join(', ') : '', p.mpeLike ? 'notes sounded together on separate channels' : p.noteChannels.length >= 3 ? 'notes arrived on channels ' + p.noteChannels.join(', ') : '']
+      blk.append(el('strong', '', p.name || tr('Input {0}', p.id)))
+      if (!p.messages) { blk.append(el('span', 'ds-muted', tr('nothing received'))); box.append(blk); continue }
+      const bits = [countText(p.messages, '{0} message', '{0} messages'), p.noteOn ? countText(p.noteOn, '{0} note', '{0} notes') : '', p.channelPressure ? tr('pressure') : '', p.pitchBend ? tr('pitch bend') : '', p.polyAftertouch ? tr('per-key pressure') : '',
+        p.controllers.length ? tr('controls {0}', p.controllers.map((x) => 'CC' + x.cc).join(', ')) : '', p.channels.length ? tr('channels {0}', p.channels.join(', ')) : '', p.mpeLike ? tr('notes sounded together on separate channels') : p.noteChannels.length >= 3 ? tr('notes arrived on channels {0}', p.noteChannels.join(', ')) : '']
       blk.append(el('span', 'ds-muted', bits.filter(Boolean).join(' · ')))
       box.append(blk)
     }
@@ -746,7 +747,7 @@ export function mountDeviceSupport(ctx) {
     const busy = ready && !!(ctx.lightsBusy && ctx.lightsBusy())
     $('dsLightsBtn').disabled = !ready || busy
     const why = ctx.lightsNote ? ctx.lightsNote() : ''
-    say('dsLightsState', busy ? 'Testing the lights now. Watch your keys.' : ready ? 'Optional. A light runs across the keys. Nothing new is sent to your keyboard: this is the same test as Test lights in Settings.' : why ? 'Not available: ' + why : 'Not available: Keylight has no way to light this keyboard yet, which is exactly what the report helps with.' + (outputsNow().length ? ' Try Probe key lights below.' : ''))
+    say('dsLightsState', busy ? tr('Testing the lights now. Watch your keys.') : ready ? tr('Optional. A light runs across the keys. Nothing new is sent to your keyboard: this is the same test as Test lights in Settings.') : why ? tr('Not available: {0}', why) : tr('Not available: Keylight has no way to light this keyboard yet, which is exactly what the report helps with.{0}', outputsNow().length ? tr(' Try Probe key lights below.') : ''))
     $('dsLightsAsk').hidden = !st.lights.tested
     for (const r of document.querySelectorAll('input[name="dsLights"]')) r.checked = r.value === st.lights.result
     for (const c of document.querySelectorAll('input[name="dsColour"]')) c.checked = st.lights.colours.includes(c.value)
@@ -775,13 +776,13 @@ export function mountDeviceSupport(ctx) {
     probeRows.clear()
     box.replaceChildren(...LIGHT_PROBES.map((probe) => {
       const row = el('div', 'ds-probe-row')
-      const test = el('button', 'mini-btn', 'Test'); test.type = 'button'
-      test.setAttribute('aria-label', 'Test: ' + probe.label)
+      const test = el('button', 'mini-btn', tr('Test')); test.type = 'button'
+      test.setAttribute('aria-label', tr('Test: {0}', probe.label))
       test.onclick = () => runProbe(probe)
       const label = el('label', 'ds-check ds-probe-lit'); const lit = el('input'); lit.type = 'checkbox'
-      lit.setAttribute('aria-label', 'Keys lit up for: ' + probe.label)
+      lit.setAttribute('aria-label', tr('Keys lit up for: {0}', probe.label))
       lit.onchange = () => { st.probe.lit = LIGHT_PROBES.filter((p) => (p.id === probe.id ? lit.checked : st.probe.lit.includes(p.id))).map((p) => p.id); st.probe.applied = ''; paintProbe() }
-      label.append(lit, el('span', '', 'Lit up'))
+      label.append(lit, el('span', '', tr('Lit up')))
       row.append(el('span', 'ds-probe-name', probe.label), test, label)
       probeRows.set(probe.id, { test, lit })
       return row
@@ -804,7 +805,7 @@ export function mountDeviceSupport(ctx) {
     const sig = outs.map((p) => p.id + '|' + p.name).join('\n')
     if (sel.dataset.sig !== sig) {
       sel.dataset.sig = sig
-      sel.replaceChildren(...outs.map((p) => { const o = el('option', '', p.name || 'Unnamed port'); o.value = p.id; return o }))
+      sel.replaceChildren(...outs.map((p) => { const o = el('option', '', p.name || tr('Unnamed port')); o.value = p.id; return o }))
     }
     sel.value = st.probe.port
     sel.disabled = !!st.probe.running
@@ -813,7 +814,7 @@ export function mountDeviceSupport(ctx) {
       const r = probeRows.get(probe.id)
       if (!r) continue
       r.test.disabled = !!st.probe.running || !!blocked
-      r.test.textContent = st.probe.running === probe.id ? 'Testing…' : st.probe.tested.includes(probe.id) ? 'Test again' : 'Test'
+      r.test.textContent = st.probe.running === probe.id ? tr('Testing…') : st.probe.tested.includes(probe.id) ? tr('Test again') : tr('Test')
       r.lit.disabled = !st.probe.tested.includes(probe.id)
       r.lit.checked = st.probe.lit.includes(probe.id)
     }
@@ -821,13 +822,13 @@ export function mountDeviceSupport(ctx) {
     const use = $('dsProbeUse')
     use.hidden = !first
     use.disabled = !!st.probe.running
-    if (first) use.textContent = 'Use ' + first.label      // says which mode a multi-ticked list will switch on
+    if (first) use.textContent = tr('Use {0}', first.label)      // says which mode a multi-ticked list will switch on
     const actions = $('dsProbeActions')
     if (actions) actions.hidden = !first
     if (!st.probe.running) {
       if (blocked) say('dsProbeState', blocked)
-      else if (!st.probe.tested.length) say('dsProbeState', 'Optional. Pick the port your keyboard or light strip is on, press Test on each line, and watch your keys. Tick Lit up for any that worked.')
-      else if (!first) say('dsProbeState', 'If a test lights nothing, try the next one. The report records which ones you tried.')
+      else if (!st.probe.tested.length) say('dsProbeState', tr('Optional. Pick the port your keyboard or light strip is on, press Test on each line, and watch your keys. Tick Lit up for any that worked.'))
+      else if (!first) say('dsProbeState', tr('If a test lights nothing, try the next one. The report records which ones you tried.'))
     }
     say('dsProbeUseState', st.probe.applied)
   }
@@ -840,12 +841,12 @@ export function mountDeviceSupport(ctx) {
   async function runProbe(probe) {
     if (st.probe.running || probeBlock()) return
     const port = probePortObject()
-    if (!port) { say('dsProbeState', 'That output is not connected any more. Pick another one.'); return }
+    if (!port) { say('dsProbeState', tr('That output is not connected any more. Pick another one.')); return }
     const run = ++probeRun.id
     st.probe.running = probe.id
     st.probe.applied = ''
     paintProbe()
-    say('dsProbeState', `Sending "${probe.label}" for a moment. Watch your keys.`)
+    say('dsProbeState', tr('Sending "{0}" for a moment. Watch your keys.', probe.label))
     let sent = false, busy = false
     try {
       if (port.open && port.connection !== 'open') await port.open()
@@ -865,7 +866,7 @@ export function mountDeviceSupport(ctx) {
     st.probe.running = ''
     if (sent && !st.probe.tested.includes(probe.id)) st.probe.tested.push(probe.id)
     paintProbe()
-    say('dsProbeState', sent ? `Sent "${probe.label}". Did your keys light? If so, tick Lit up.` : busy ? 'Another light test is still running. Wait a moment and try again.' : 'Could not send to that output. Is it switched on and free?')
+    say('dsProbeState', sent ? tr('Sent "{0}". Did your keys light? If so, tick Lit up.', probe.label) : busy ? tr('Another light test is still running. Wait a moment and try again.') : tr('Could not send to that output. Is it switched on and free?'))
     const next = ((r) => r && !r.disabled ? r : null)(probeRows.get(probe.id)?.lit)
     if (sent && next) next.focus()
   }
@@ -874,10 +875,10 @@ export function mountDeviceSupport(ctx) {
     if (!first || !ctx.applyMidiLights || st.probe.running) return
     let res = null
     try { res = await ctx.applyMidiLights(first.mode, st.probe.port) } catch (_e) { res = null }
-    const name = (outputsNow().find((p) => p.id === st.probe.port) || {}).name || 'that output'
-    st.probe.applied = !res || res.ok === false ? 'Could not turn the key lights on. You can choose them in Settings, Keyboard lights.'
-      : res.active === false ? (res.refused === false ? 'Saved, but that output is not connected right now. Reconnect it, or choose another output in Settings, Keyboard lights.' : 'Saved. Keylight already lights this keyboard itself, so choose a different output in Settings, Keyboard lights to use this.')
-      : `Done. Key lights are on, using "${first.label}" on ${name}. You can change this in Settings, Keyboard lights.`
+    const name = (outputsNow().find((p) => p.id === st.probe.port) || {}).name || tr('that output')
+    st.probe.applied = !res || res.ok === false ? tr('Could not turn the key lights on. You can choose them in Settings, Keyboard lights.')
+      : res.active === false ? (res.refused === false ? tr('Saved, but that output is not connected right now. Reconnect it, or choose another output in Settings, Keyboard lights.') : tr('Saved. Keylight already lights this keyboard itself, so choose a different output in Settings, Keyboard lights to use this.'))
+      : tr('Done. Key lights are on, using "{0}" on {1}. You can change this in Settings, Keyboard lights.', first.label, name)
     paintProbe()
     paintLights()      // the Lights check card above now knows whether a way to light the keys exists
   }
@@ -908,27 +909,27 @@ export function mountDeviceSupport(ctx) {
     const text = preview()
     $('dsPreview').textContent = text
     const size = reportSize(text)
-    say('dsSize', `${size.chars.toLocaleString()} characters, ${(size.bytes / 1024).toFixed(1)} KB`)
+    say('dsSize', tr('{0} characters, {1} KB', size.chars.toLocaleString(), (size.bytes / 1024).toFixed(1)))
     return text
   }
   async function copyReport() {
     const text = preview()
     try {
       await ctx.copy(text)
-      say('dsSendState', ios ? 'Copied. Paste it into an email or message to us.' : 'Copied. Paste it into the issue, or into a message to us.')
+      say('dsSendState', ios ? tr('Copied. Paste it into an email or message to us.') : tr('Copied. Paste it into the issue, or into a message to us.'))
       return true
-    } catch (_e) { say('dsSendState', ios ? 'Could not copy. Use Share report instead.' : 'Could not copy. Use Save as file instead.'); return false }
+    } catch (_e) { say('dsSendState', ios ? tr('Could not copy. Use Share report instead.') : tr('Could not copy. Use Save as file instead.')); return false }
   }
   function saveReport() {
     const text = preview()
     ;(ctx.download || downloadFile)(new Blob([text], { type: 'text/plain;charset=utf-8' }), `keylight-device-report-${new Date().toISOString().slice(0, 10)}.txt`)
-    say('dsSendState', 'Save requested. Attach the file to your email or public issue.')
+    say('dsSendState', tr('Save requested. Attach the file to your email or public issue.'))
   }
   function openIssue() {
     readAbout()
     const url = buildIssueUrl(input())
     ctx.openLink(url)
-    say('dsSendState', 'The issue form opens in your browser with a short description. Paste or attach the report there.')
+    say('dsSendState', tr('The issue form opens in your browser with a short description. Paste or attach the report there.'))
     return url
   }
   // iPhone/iPad: the mail app (a few summary lines, the report is attached by the person) or the share sheet.
@@ -940,18 +941,18 @@ export function mountDeviceSupport(ctx) {
     if (ctx.openLinkAsync) { try { opened = (await ctx.openLinkAsync(url)) !== false } catch (_e) { opened = false } }
     else opened = ctx.openLink(url) !== false
     say('dsSendState', opened
-      ? 'Send the summary in your email app. For the full report, attach the file or paste a copy. If no app opened, email support@keylightpiano.app.'
-      : 'No email app opened. Use Copy report, then email support@keylightpiano.app.')
+      ? tr('Send the summary in your email app. For the full report, attach the file or paste a copy. If no app opened, email support@keylightpiano.app.')
+      : tr('No email app opened. Use Copy report, then email support@keylightpiano.app.'))
     return url
   }
   async function shareReport() {
     if (!ctx.share) return false
     try {
       await ctx.share(preview())
-      say('dsSendState', 'The share sheet is open. Choose Mail to send the report, or save it where you like.')
+      say('dsSendState', tr('The share sheet is open. Choose Mail to send the report, or save it where you like.'))
       return true
     } catch (_e) {
-      say('dsSendState', 'Could not share the report. Copy it instead.')
+      say('dsSendState', tr('Could not share the report. Copy it instead.'))
       return false
     }
   }
@@ -967,10 +968,11 @@ export function mountDeviceSupport(ctx) {
     dialog.querySelectorAll('#dsSteps button').forEach((b, i) => { b.setAttribute('aria-current', i === st.step ? 'step' : 'false'); b.classList.toggle('done', i < st.step) })
     $('dsBack').hidden = st.step === 0
     $('dsNext').hidden = st.step === STEPS.length - 1
-    $('dsNext').textContent = ['Next: tests', 'Next: about you', 'Next: review', 'Next: send', ''][st.step]
+    $('dsNext').textContent = [tr('Next: tests'), tr('Next: about you'), tr('Next: review'), tr('Next: send'), ''][st.step]
     if (name === 'test') { paintCapture(); paintLights(); paintKeys(); paintProbe() }
     if (name === 'review') paintReview()
     $('dsHeading').focus({ preventScroll: true })
+    dialog.scrollTop = 0
     const body = dialog.querySelector('.ds-body'); if (body) body.scrollTop = 0
   }
   // close() hides the dialog immediately, but the browser can deliver its
@@ -1034,12 +1036,12 @@ export function mountDeviceSupport(ctx) {
     for (const id of ['dsEmail', 'dsShare', 'dsSendNoteIos']) { const n = $(id); if (n) n.hidden = false }
     const share = $('dsShare')
     if (share) share.onclick = shareReport
-    say('dsDetectIntro', 'Keylight lists the MIDI ports your device shows and asks each one who it is with the standard identity question. Serial numbers are never read.')
+    say('dsDetectIntro', tr('Keylight sends a standard identification request to each available MIDI port. It never reads serial numbers.'))
   }
   // choices that need building
-  const fill = (id, name, values, cls) => { $(id).replaceChildren(...values.map((v) => { const l = el('label', cls || 'ds-check'); const i = el('input'); i.type = 'checkbox'; i.name = name; i.value = v; l.append(i, el('span', '', v)); return l })) }
+  const fill = (id, name, values, cls) => { $(id).replaceChildren(...values.map((v) => { const l = el('label', cls || 'ds-check'); const i = el('input'); i.type = 'checkbox'; i.name = name; i.value = v; l.append(i, el('span', '', tr(v))); return l })) }
   fill('dsGoals', 'dsGoal', GOALS); fill('dsWorks', 'dsWorks', FEATURES); fill('dsNot', 'dsNot', FEATURES)
-  $('dsKeys').replaceChildren(...[['auto', 'Automatic'], ...COUNT_CHOICES.map((n) => [String(n), n + ' keys'])].map(([v, t]) => { const o = el('option', '', t); o.value = v; return o }))
+  $('dsKeys').replaceChildren(...[['auto', tr('Automatic')], ...COUNT_CHOICES.map((n) => [String(n), tr('{0} keys', n)])].map(([v, t]) => { const o = el('option', '', t); o.value = v; return o }))
   $('dsName').maxLength = NAME_MAX
   $('dsNote').maxLength = NOTE_MAX
   paintCounters()

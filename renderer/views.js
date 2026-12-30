@@ -1,3 +1,4 @@
+import { noteNames, tr, writtenPitch } from './i18n.js'
 // Player canvas renderer: falling notes over the keyboard (24 keys, or 49 on the ROLI Piano).
 //   CASCADE   - the keyboard as a 3D object seen from above and in front; the notes ride a plane
 //               that recedes behind it towards a vanishing point above the top edge. Hand colours.
@@ -10,24 +11,26 @@
 import { COLORS } from './theme.js'
 import { restLetter, nextLetter, stackPlates, darkInkOn } from './key-letters.js'
 
-const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-export const noteName = (p) => NOTE_NAMES[((p % 12) + 12) % 12] + (Math.floor(p / 12) - 1)
-const BAR_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+export const noteName = p => noteNames.name(p)
+export function spokenNote(p, octave = false) {
+  const name = noteNames.names[pcOf(p)]
+  if (octave && !name.endsWith('#') && noteNames.scale[0] === 'C') return noteName(p)
+  const label = name.endsWith('#') ? tr('{0} sharp', name.slice(0, -1)) : name
+  return octave ? tr('{0} {1}', label, Math.floor(p / 12) - 1) : label
+}
 const pcOf = (p) => ((p % 12) + 12) % 12
 
 export function formatWaitNotes(notes) {
   const hands = ['left', 'right'].flatMap((hand) => {
     const pitches = [...new Set(notes.filter((note) => (note.hand === 'left' ? 'left' : 'right') === hand).map((note) => note.pitch))].sort((a, b) => a - b)
     if (!pitches.length) return []
-    const names = pitches.map((pitch) => NOTE_NAMES[pcOf(pitch)])
+    const names = pitches.map(pcOf)
     const spoken = names.map((name, index) => {
-      const pitch = pitches[index]
-      const label = name.replace('#', ' sharp')
-      return names.indexOf(name) === names.lastIndexOf(name) ? label : `${label} ${Math.floor(pitch / 12) - 1}`
+      return spokenNote(pitches[index], names.indexOf(name) !== names.lastIndexOf(name))
     })
-    return [`${spoken.join(' ')}, ${hand} hand`]
+    return [hand === 'left' ? tr('{0}, left hand', spoken.join(' ')) : tr('{0}, right hand', spoken.join(' '))]
   })
-  return hands.length ? `Next: ${hands.join('; ')}` : ''
+  return hands.length ? tr('Next: {0}', hands.join('; ')) : ''
 }
 
 /* ------------------------------------------------------------------ palette */
@@ -94,7 +97,9 @@ const SCORING_FALLBACK = { perfect: '#A3FFEB', good: '#FFCE48', early: '#B28EF3'
 const PLAYGROUND_FALLBACK = ['#F47676', '#F39271', '#F2B363', '#F0D665', '#F0F36E', '#AAF089',
   '#6DE8A5', '#47CEE1', '#7A9AE6', '#A390EE', '#C386DF', '#F189BE']
 const PLATE = '#F6F2EA'      // the small plate under a big letter that does not fit its key
-const WORDS = { perfect: 'Perfect', good: 'Good', early: 'Early', late: 'Late', missed: 'Miss' }
+// The TV changes language without reloading. Resolve the visible judgement
+// when it is drawn, and invalidate cached lettering on the same change.
+const WORDS = { perfect: () => tr('Perfect'), good: () => tr('Good'), early: () => tr('Early'), late: () => tr('Late'), missed: () => tr('Miss') }
 
 // On the TV page and under html.studio (iPhone, iPad, Mac and Windows) the feedback light is ivory with a trace of amber, never the old teal (R2-6, R3-1),
 // and the hands skip HAND_SOFT to keep the Illuminated Studio amber and cobalt. Without the class (Android, ?studio=0) the old palette stays.
@@ -710,7 +715,7 @@ const STUDIO = { canvas: null, key: '', fade: null, fadeH: 0 }
 function studioLayer() {
   const studio = studioPalette()
   const key = G.id + ':' + G.flat + ':' + (studio ? 1 : 0)
-  if (STUDIO.key === key && STUDIO.canvas) return STUDIO.canvas
+  if (STUDIO.key === key && STUDIO.names === noteNames && STUDIO.canvas) return STUDIO.canvas
   const c = STUDIO.canvas || (STUDIO.canvas = document.createElement('canvas'))
   const cw = Math.max(1, Math.round(G.W * G.dpr)), ch = Math.max(1, Math.round(G.H * G.dpr))
   if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch }
@@ -747,7 +752,7 @@ function studioLayer() {
   g.stroke()
   for (const k of keys) {
     if (k.pc !== 0 || k.black) continue
-    g.fillText('C' + (Math.floor(k.pitch / 12) - 1), Math.round(k.farX) + 4, yN - 8)
+    g.fillText(octaveLabel(k.pitch), Math.round(k.farX) + 4, yN - 8)
   }
   // the bars melt into the dark over the top quarter of the stage
   const fadeTop = studio ? '#0d0f15' : STUDIO_TOP
@@ -755,6 +760,7 @@ function studioLayer() {
   gr = g.createLinearGradient(0, 0, 0, STUDIO.fadeH)
   gr.addColorStop(0, rgba(fadeTop, 1)); gr.addColorStop(1, rgba(fadeTop, 0))
   STUDIO.fade = gr
+  STUDIO.names = noteNames
   STUDIO.key = key
   return c
 }
@@ -834,12 +840,15 @@ function drawStudio(ctx, s, W, wall) {
   // calm hint, only while nothing is on the stage; eases in and out
   const idle = !alive && !s.chordName
   studioEmpty += ((idle ? 1 : 0) - studioEmpty) * (1 - Math.exp(-dt * 7))
-  if (studioEmpty > 0.01) {
-    ctx.globalAlpha = studioEmpty * (isStudio ? 0.72 : 0.38)
+  // A translated scale hint can cover the middle of a small screen. Wait
+  // until that notice clears before drawing the idle prompt underneath it.
+  if (studioEmpty > 0.01 && !s.noticeVisible) {
+    ctx.globalAlpha = studioEmpty * (isStudio ? 0.72 : 0.68)
     ctx.fillStyle = isStudio ? '#f2efe8' : '#c9d2ec'
     ctx.font = `400 15px ${FONT}`
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.fillText('Play anything. Your notes rise here.', W / 2, G.kbTop * 0.45)
+    const promptY = Math.max(G.kbTop * 0.45, (s.hudTop || 0) + 10)
+    if (promptY + 10 < G.kbTop) ctx.fillText(tr('Play anything. Your notes rise here.'), W / 2, promptY, Math.max(1, W - 24))
     ctx.globalAlpha = 1
   }
 }
@@ -861,7 +870,7 @@ function drawWords(ctx, t) {
     ctx.font = `700 ${Math.round(14 * pop)}px ${FONT}`
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     const x = Math.max(34, Math.min(G.W - 34, w.x))
-    ctx.fillText(WORDS[w.kind] || w.kind, x, G.kbTop - 30 - 28 * k)
+    ctx.fillText(Object.hasOwn(WORDS, w.kind) ? WORDS[w.kind]() : w.kind, x, G.kbTop - 30 - 28 * k)
   }
   ctx.globalAlpha = 1
 }
@@ -1109,14 +1118,15 @@ function drawChordName(ctx, s, W, wall) {
   const k = clamp01((wall - chordSince) / 0.2)
   const pop = reducedMotion() ? 1 : 0.94 + 0.06 * (1 - Math.pow(1 - k, 3))
   // a chord or note name is larger; an interval ("perfect fifth") smaller; never wider than the stage
-  const symbol = /^[A-G]/.test(name)
+  const symbol = s.chordSymbol === true
   let size = Math.max(14, Math.min(symbol ? 30 : 17, G.kbTop * (symbol ? 0.075 : 0.045)))
   ctx.font = `600 ${Math.round(size)}px ${FONT}`
   let tw = ctx.measureText(name).width
   if (tw > W * 0.7) { size *= (W * 0.7) / tw; ctx.font = `600 ${Math.round(size)}px ${FONT}`; tw = W * 0.7 }
   const ph = Math.round(size * 1.7), pw = Math.round(tw + size * 1.6)
   ctx.save()
-  ctx.translate(W / 2, isStudio ? Math.max(ph / 2 + 64, G.kbTop * 0.22) : Math.max(ph / 2 + 10, G.kbTop * 0.14))
+  const top = Math.max(isStudio ? 64 : 10, s.hudTop || 0)
+  ctx.translate(W / 2, Math.max(ph / 2 + top, G.kbTop * (isStudio ? 0.22 : 0.14)))
   ctx.scale(pop, pop)
   ctx.globalAlpha = a
   ctx.fillStyle = isStudio ? 'rgba(20,22,29,0.86)' : 'rgba(14,18,36,0.62)'
@@ -1398,10 +1408,10 @@ function drawNote3D(ctx, n, k, pos, view, labels, meta, alpha, waitPulse) {
     if (ty - fs * 0.5 < yTop1 + 2) return
     // the lane's centre line at that height
     const xa = P.cx + xc * P.w0 * s0, xb = X3(xc, d1)
-    const text = labels === 'fingers' ? String(n.finger || (meta.fingers && meta.fingers.get(n)) || 1) : BAR_NAMES[k.pc]
+    const text = labels === 'fingers' ? String(n.finger || (meta.fingers && meta.fingers.get(n)) || 1) : noteNames.bars[k.pc]
     ctx.font = barFont(fs)
     ctx.fillStyle = KT.inkBar
-    ctx.fillText(text, xa + (xb - xa) * ((yTop0 - ty) / len), ty)
+    ctx.fillText(text, xa + (xb - xa) * ((yTop0 - ty) / len), ty, 2 * halfPx - 2)
   }
 }
 
@@ -1434,11 +1444,11 @@ function drawLoopMarkers3D(ctx, s, pos) {
 /* ----------------------------------------------------------- 3D keyboard */
 // The keyboard in its current lit state, drawn once into its own layer and reused until a key
 // changes (a note starts or ends, a key goes down or up).
-const KB = { canvas: null, key: '', top: 0 }
+const KB = { canvas: null, key: '', names: null, top: 0 }
 function keyboardLayer(sig) {
   const fonts = typeof document !== 'undefined' && document.fonts ? document.fonts.status : ''
   const key = G.id + ':' + fonts + ':' + sig + (liteStage ? ':lite' : '')
-  if (KB.key === key && KB.canvas) return KB
+  if (KB.key === key && KB.names === noteNames && KB.canvas) return KB
   const top = Math.floor(G.kbTop - 2)
   const c = KB.canvas || (KB.canvas = document.createElement('canvas'))
   const cw = Math.max(1, Math.round(G.W * G.dpr)), ch = Math.max(1, Math.round((G.H - top) * G.dpr))
@@ -1449,6 +1459,7 @@ function keyboardLayer(sig) {
   g.textAlign = 'center'; g.textBaseline = 'middle'
   drawKeyboard3D(g)
   KB.key = key
+  KB.names = noteNames
   KB.top = top
   return KB
 }
@@ -1515,9 +1526,12 @@ function whiteFace(k) {
   return { top: Y3(P.dbf, 0), bottom: Y3(P.df, kDown[k.i] ? -M.dip * 0.85 : 0) }
 }
 const faceX = (k, y) => (G.flat ? k.cx : k.farCx + ((k.cx - k.farCx) * (y - G.kbTop)) / Math.max(1, Y3(P.df, 0) - G.kbTop))
+// The octave landmarks in the background and on the keyboard use the same
+// syllable and digit ordering, including when a TV changes language.
+const octaveLabel = p => writtenPitch('C', String(Math.floor(p / 12) - 1))
 // the name at the front of a white key, the Cs with their octave
 function drawWhiteLabel(g, k) {
-  const l = restLetter({ letter: NOTE_NAMES[k.pc], full: k.pc === 0 ? noteName(k.pitch) : '', keyW: k.w, widthOf: (t, s, w) => letterWidth(g, t, s, w) })
+  const l = restLetter({ letter: noteNames.names[k.pc], isC: k.pc === 0, syllables: noteNames.scale[0] === 'C' ? null : noteNames.scale, full: k.pc === 0 ? octaveLabel(k.pitch) : '', keyW: k.w, widthOf: (t, s, w) => letterWidth(g, t, s, w) })
   if (!l) return
   const face = whiteFace(k)
   const y = Math.max(Math.min(face.top + l.size * 0.6, face.bottom - l.size * 0.5), face.bottom - l.size * 0.5 - Math.max(4, (face.bottom - face.top) * 0.16))
@@ -1533,7 +1547,8 @@ function drawNextLetters(ctx) {
   for (const k of keys) {
     if (!kBig[k.i]) continue
     const hue = kWait[k.i] || kAct[k.i] || kNext[k.i], face = whiteFace(k)
-    const l = nextLetter({ letter: BAR_NAMES[k.pc], black: k.black, keyW: k.w, room: face.bottom - face.top, widthOf: (t, s, w) => letterWidth(ctx, t, s, w) })
+    const l = nextLetter({ letter: noteNames.bars[k.pc], black: k.black, keyW: k.w, room: face.bottom - face.top,
+      syllables: noteNames.scale[0] === 'C' ? null : noteNames.scale, widthOf: (t, s, w) => letterWidth(ctx, t, s, w) })
     if (l.plate) {
       const front = k.black ? (G.flat ? G.kbTop + G.bh - 12 : Y3(P.dbf + M.blackSlope, M.blackH)) : face.bottom - 3
       const y = front - l.h / 2 - 2
@@ -1929,10 +1944,10 @@ function drawNote(ctx, n, k, pos, view, labels, meta, alpha, waitPulse) {
     let ty = yb - Math.max(4, fs * 0.9)
     if (ty > G.kbTop - fs * 1.5) ty = G.kbTop - fs * 1.5
     if (ty - fs * 0.5 < yt + 2) return
-    const text = labels === 'fingers' ? String(n.finger || (meta.fingers && meta.fingers.get(n)) || 1) : BAR_NAMES[k.pc]
+    const text = labels === 'fingers' ? String(n.finger || (meta.fingers && meta.fingers.get(n)) || 1) : noteNames.bars[k.pc]
     ctx.font = barFont(fs)
     ctx.fillStyle = KT.inkBar
-    ctx.fillText(text, k.cx, ty)
+    ctx.fillText(text, k.cx, ty, 2 * hB - 2)
   }
 }
 
@@ -2064,7 +2079,7 @@ function drawHud(ctx, s, wall) {
     ctx.fillText(String(num), cx, cy + size * 0.04)
     ctx.globalAlpha = 0.55
     ctx.font = `600 12px ${FONT}`
-    ctx.fillText('GET READY', cx, cy + Math.min(150, fieldH * 0.42) * 0.62 + 10)
+    ctx.fillText(tr('GET READY'), cx, cy + Math.min(150, fieldH * 0.42) * 0.62 + 10)
     // beat dots
     const dotGap = 14, dx0 = cx - ((beats - 1) * dotGap) / 2
     for (let b = 0; b < beats && beats <= 12; b++) {
@@ -2077,7 +2092,7 @@ function drawHud(ctx, s, wall) {
   if (s.waiting && s.waitPill !== false) {
     const pulse = reducedMotion() ? 1 : 0.5 + 0.5 * Math.sin(wall * Math.PI * 2 * 1.3)
     ctx.font = `600 13px ${FONT}`
-    const text = W < 560 ? 'Your turn' : 'Your turn: play the glowing keys'   // a phone has the hand colours and the score on this row too
+    const text = W < 560 ? tr('Your turn') : tr('Your turn: play the glowing keys')   // a phone has the hand colours and the score on this row too
     const tw = ctx.measureText(text).width
     const pw = tw + 44, ph = 30, x = W / 2 - pw / 2, y = Math.max(14, Number(s.hudTop) || 0)   // hudTop: below the floating top bar
     ctx.fillStyle = isStudio ? 'rgba(20,22,29,0.86)' : rgba(PAL.ink, 0.86)

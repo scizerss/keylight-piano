@@ -1,3 +1,5 @@
+import { countText, hostNotice, languageReady, tr } from './i18n.js'
+import { holdPage, reloadAfterSave } from './page-hold.js'
 // Bootstrap of the iPhone/iPad app, added to index.html by ios/scripts/bundle-renderer.sh (the desktop page never loads it):
 // the MIDI shim, file exports through the share sheet, WebAudio recovery after interruptions, and a stand-in for the
 // camera/device API that WKWebView leaves out on a custom-scheme page.
@@ -18,10 +20,11 @@ let exports = Promise.resolve()
 function download(anchor) {
   const blob = blobs.get(anchor.href)
   if (!blob || !anchor.download) return false
-  exports = exports.then(() => exportBlob(blob, anchor.download)).catch((error) => {
+  const name = anchor.download
+  exports = holdPage(() => exports.then(() => exportBlob(blob, name)).catch((error) => {
     if (!(error instanceof Error)) throw error
-    alert('Export failed: ' + error.message)
-  })
+    alert(tr('Export failed: {0}', hostNotice(error.message)))
+  }))
   return true
 }
 const click = HTMLAnchorElement.prototype.click
@@ -69,7 +72,7 @@ document.addEventListener('pointerdown', () => resume(true), { capture: true, pa
 if (!navigator.mediaDevices) {
   const stub = new EventTarget()
   stub.enumerateDevices = async () => []
-  stub.getUserMedia = async () => { throw new DOMException('Camera is not available in this build', 'NotSupportedError') }
+  stub.getUserMedia = async () => { throw new DOMException(tr('Camera is not available in this build'), 'NotSupportedError') }
   Object.defineProperty(navigator, 'mediaDevices', { value: stub, configurable: true })
 }
 
@@ -81,11 +84,11 @@ if (!navigator.mediaDevices) {
 // A song or recording is at most 100 MB (IncomingStore.maxBytes in IncomingFiles.swift). A backup (BACKUP_EXTENSION below) may be as big as the
 // biggest backup the app can share (SHARE_LIMIT_BYTES = IncomingStore.maxBackupBytes), so every backup it makes can be opened again.
 const maxIncomingBytes = 100 * 1024 * 1024
-const tooLarge = 'This file is too large to add. The limit is 100 MB.'
-const backupTooLarge = 'This backup is too large to open. The limit is ' + Math.round(SHARE_LIMIT_BYTES / 1048576) + ' MB.'
+const tooLarge = () => tr('This file is too large to add. The limit is 100 MB.')
+const backupTooLarge = () => tr('This backup is too large to open. The limit is {0} MB.', Math.round(SHARE_LIMIT_BYTES / 1048576))
 const isBackupName = (name) => String(name || '').toLowerCase().endsWith(BACKUP_EXTENSION)
 const incomingLimit = (name) => (isBackupName(name) ? SHARE_LIMIT_BYTES : maxIncomingBytes)
-const incomingTooLarge = (name) => (isBackupName(name) ? backupTooLarge : tooLarge)
+const incomingTooLarge = (name) => (isBackupName(name) ? backupTooLarge() : tooLarge())
 const incomingQueue = []
 const incomingTokens = new WeakMap()
 const incomingFile = (file) => { incomingQueue.push(file); window.dispatchEvent(new CustomEvent('keylight-incoming-file')) }
@@ -95,17 +98,22 @@ incomingFile.importId = (file) => {
   const token = incomingTokens.get(file)
   return token === undefined ? undefined : 'imp-shared-' + token
 }
-incomingFile.acknowledge = async (file) => {
+incomingFile.acknowledge = (file) => holdPage(async () => {
   const token = incomingTokens.get(file)
   if (token === undefined) return
   await nativeRequest('incomingDone', { token })
   incomingTokens.delete(file)
   if (token === recoveredTake?.token) recoveredTake = null
-}
+})
 Object.defineProperty(globalThis, 'keylightIncomingFile', { value: incomingFile, configurable: true })
 const claimed = new Set()
-async function claimIncoming(info) {
-  if (info && info.error) { alert(String(info.error)); return }
+function claimIncoming(info) {
+  // A backup may arrive before the first lesson loads. Don't let it evaluate
+  // the course module in English while the chosen language is still loading.
+  return holdPage(() => languageReady.then(() => openIncoming(info)))
+}
+async function openIncoming(info) {
+  if (info && info.error) { alert(hostNotice(String(info.error))); return }
   if (!info || typeof info.token !== 'string' || claimed.has(info.token)) return
   claimed.add(info.token)
   const discardOversize = async () => {
@@ -118,17 +126,17 @@ async function claimIncoming(info) {
     if (isBackupName(file.name)) { await restoreIncomingBackup(file, info.token); return }
     incomingFile(file)
   } catch (error) {
-    alert('Could not open the file: ' + (error instanceof Error ? error.message : 'unknown error'))
+    alert(tr('Could not open the file: {0}', error instanceof Error ? error.message : tr('unknown error')))
   }
 }
 
 async function readIncoming(info, discardOversize) {
   const limit = incomingLimit(info.name)
   if (info.size > limit) return await discardOversize()
-  if (!Number.isSafeInteger(info.size) || info.size <= 0) throw new Error('The file size could not be checked')
+  if (!Number.isSafeInteger(info.size) || info.size <= 0) throw new Error(tr('The file size could not be checked'))
   const response = await fetch(new URL('/incoming/' + encodeURIComponent(info.token), location.href))
   if (response.status === 413 || Number(response.headers?.get('Content-Length')) > limit) return await discardOversize()
-  if (!response.ok) throw new Error('The file could not be opened')
+  if (!response.ok) throw new Error(tr('The file could not be opened'))
   const blob = await response.blob()
   if (blob.size > limit) return await discardOversize()
   const name = String(info.name || 'song')
@@ -143,17 +151,17 @@ async function readIncoming(info, discardOversize) {
 let recoveredTake = null
 incomingFile.isPendingTake = (info) => !!recoveredTake && info === recoveredTake
 incomingFile.isRecoveredTake = (file) => !!recoveredTake && incomingTokens.get(file) === recoveredTake.token
-incomingFile.readRecording = (info) => readIncoming(info, async () => { throw new Error(tooLarge) })
-incomingFile.recoverRecording = nativeRequest('incomingList').then((list) => {
+incomingFile.readRecording = (info) => holdPage(() => readIncoming(info, async () => { throw new Error(tooLarge()) }))
+incomingFile.recoverRecording = holdPage(() => languageReady.then(() => nativeRequest('incomingList')).then((list) => {
   let recording
   if (Array.isArray(list)) for (const info of list) {
     if (!info?.recording) claimIncoming(info)
     else if (!recording && typeof info.token === 'string' && info.token) recording = info
-    else if (typeof info.token === 'string') void nativeRequest('incomingDone', { token: info.token }).catch(() => {})   // one recovered recording at most
+    else if (typeof info.token === 'string') void holdPage(() => nativeRequest('incomingDone', { token: info.token })).catch(() => {})   // one recovered recording at most
   }
   recoveredTake = recording || null
   return recording
-}).catch(() => {})
+}).catch(() => {}))
 
 // The backup files' extension (EXTENSION in backup-format.js; scripts/test-backup.js checks they agree). backup.js is loaded only when
 // needed, so a fault there can never stop the MIDI and audio code above.
@@ -171,19 +179,19 @@ async function restoreIncomingBackup(file, token) {
       const result = await restoreBackup(file, { saveSongs: saveImportedBatch, listSongs: listImported, storage: localStorage, choose: chooseRestore })
       if (result.restored) {
         restored = true
-        message = result.songs ? `Restored ${result.songs} ${result.songs === 1 ? 'song' : 'songs'} and your settings and progress` : 'Restored your settings and progress'
+        message = result.songs ? tr('Restored {0} and your settings and progress', countText(result.songs, '{0} song', '{0} songs')) : tr('Restored your settings and progress')
       }
     } catch (error) {
       if (!(error instanceof Error)) throw error
-      message = error instanceof BackupError ? error.message : 'That did not work: ' + error.message
+      message = error instanceof BackupError ? error.message : tr('That did not work: {0}', error.message)
     }
   } finally {
     await nativeRequest('incomingDone', { token }).catch(() => {})     // cancel, error and success all end here, first
     incomingTokens.delete(file)
-  if (token === recoveredTake?.token) recoveredTake = null
+    if (token === recoveredTake?.token) recoveredTake = null
   }
   if (message) alert(message)
-  if (restored) location.reload()
+  if (restored) reloadAfterSave()
 }
 onNativeEvent((event) => { if (event && event.kind === 'incoming') claimIncoming(event) })
 
@@ -194,8 +202,8 @@ let autoBackupRunning = false
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'hidden' || autoBackupRunning) return
   autoBackupRunning = true
-  import('./backup.js')
+  void holdPage(() => languageReady.then(() => import('./backup.js'))
     .then(({ runAutoBackup }) => runAutoBackup({ listSongs: async () => (await import('./importer.js')).listImported(), storage: localStorage, request: nativeRequest }))
     .catch(() => {})
-    .finally(() => { autoBackupRunning = false })
+    .finally(() => { autoBackupRunning = false }))
 })

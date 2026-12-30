@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 export const MAX_RECORDING_SECONDS = 600
 
 export function recordingTime(seconds) {
@@ -6,14 +7,14 @@ export function recordingTime(seconds) {
 }
 
 export const recordingMessages = {
-  denied: 'Turn on Microphone for Keylight in Settings.',
-  tv: 'Disconnect the TV to record.',
-  playing: 'Stop the song before recording.',
-  unsupported: 'Recording is unavailable on this device.',
-  tooShort: 'Record for at least one second.',
-  busy: 'Finish the current recording first.',
-  cancelled: 'Recording cancelled. Tap the microphone to try again.',
-  failed: 'Could not record. Check your microphone and try again.'
+  denied: tr('Turn on Microphone for Keylight in Settings.'),
+  tv: tr('Disconnect the TV to record.'),
+  playing: tr('Stop the song before recording.'),
+  unsupported: tr('Recording is unavailable on this device.'),
+  tooShort: tr('Record for at least one second.'),
+  busy: tr('Finish the current recording first.'),
+  cancelled: tr('Recording cancelled. Tap the microphone to try again.'),
+  failed: tr('Could not record. Check your microphone and try again.')
 }
 
 const formats = [['audio/mp4', 'm4a'], ['audio/webm;codecs=opus', 'webm']]
@@ -71,7 +72,7 @@ export async function startBrowserRecording({ isCurrent, onLevel, onEnded }) {
       else {
         const stamp = new Date().toLocaleString('sv-SE').slice(0, 16).replace(':', '-')
         const type = (recorder.mimeType || mimeType).split(';')[0]
-        resolve({ status: 'saved', file: new File(chunks, `Recording ${stamp}.${extension}`, { type }) })
+        resolve({ status: 'saved', file: new File(chunks, tr('Recording {0}.{1}', stamp, extension), { type }) })
       }
     }
     const finish = (discard = false) => {

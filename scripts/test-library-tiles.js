@@ -13,6 +13,7 @@ const { pathToFileURL } = require('node:url')
   const code = cut('const libTiles = new Map()', 'function libTile(') + '\n' + cut('function refreshSongRail(', 'function renderLibrary()')
   const state = { premium: false, favs: new Set(), best: {}, percent: {}, short: false, built: 0, rail: { dataset: {}, children: [], replaceChildren() { this.children = [] }, appendChild(c) { this.children.push(c) } }, songs: [] }
   const ctx = vm.createContext({
+    ...require('./renderer-copy.cjs'),
     coverSignature, COVER_PRINTS: {}, libView: 'grid', premium: () => state.premium,
     isFav: (f) => state.favs.has(f), bestFor: (f) => state.best[f] || 0, bestPercentFor: (f) => state.percent[f] || 0, needsMoreKeys: () => state.short, levelName: (l) => l,
     libTile: (item) => ({ tile: item.file, n: ++state.built }), coverTile: (item) => ({ rail: item.file, fav: state.favs.has(item.file) }),
@@ -25,7 +26,7 @@ const { pathToFileURL } = require('node:url')
 
   // Reading the same snapshot during search must not scan every note again.
   let prints = 0
-  const cache = vm.createContext({ importedSongs: [mine], LIBRARY: [], NOTICE_KEY: '', store: { get: () => '' },
+  const cache = vm.createContext({ ...require('./renderer-copy.cjs'), importedSongs: [mine], LIBRARY: [], NOTICE_KEY: '', store: { get: () => '' },
     fingerprintOf: (song) => { prints++; return song.notes[0].pitch } })
   vm.runInContext(cut('let indexedLibrary,', 'const bestPercentFor') + cut('const importedPrints =', 'const findSong ='), cache)
   assert.equal(cache.importedByFile(mine.file), mine)
@@ -94,6 +95,7 @@ const { pathToFileURL } = require('node:url')
   const copy = await import(pathToFileURL(path.join(__dirname, '..', 'renderer/studio-copy.js')).href)
   const inStudio = (fn) => (...args) => { globalThis.document = { documentElement: { classList: { contains: (c) => c === 'studio' } } }; try { return fn(...args) } finally { delete globalThis.document } }
   const finishCtx = vm.createContext({
+    ...require('./renderer-copy.cjs'),
     IS_IOS: true, contextOf, recordContext, legacyFloor, bestInfo, starSlots: inStudio(copy.starSlots), starsShown: inStudio(copy.starsShown), HAS_COVERS: true, coverScoreFile, partsSuffix,
     store: { get: (key, fallback) => progress.get(key) ?? fallback, set: (key, value) => progress.set(key, value) },
     stopBacking: noop, lyricsEditor: { isOpen: () => false }, guided: { onFinish: () => false },

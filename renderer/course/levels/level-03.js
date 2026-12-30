@@ -146,7 +146,7 @@ export const level3 = {
         cls('melody', 'Dance, right hand', 'piece', { notes: seq(DANCE), tempo: 96, hand: 'right', timeSignature: '3/4' }, { accuracy: 0.8 }),
         cls('both', 'Dance, both hands', 'piece', { tracks: { right: seq(DANCE), left: seq(DANCE_L) }, tempo: 88, timeSignature: '3/4' }, { accuracy: 0.75 }),
         cls('echo', 'Echo a phrase', 'echo', { notes: seq('C4 E4 G4 E4:2 C4'), tempo: 80, hand: 'right', rounds: 3 }, { accuracy: 0.8 }),
-        cls('theory', 'Feeling the bar', 'theory', { q: 'In a minuet in 3/4, which beat of the bar feels strongest?', options: ['The first', 'The second', 'The third', 'None of them'], answer: 0, why: '3/4 is a dance metre with a strong first beat and two lighter beats after it.' }, { accuracy: 1 })
+        cls('theory', 'Feeling the bar', 'theory', { q: 'In a minuet in 3/4, which beat of the bar feels strongest?', options: ['Beat one', 'Beat two', 'Beat three', 'None of them'], answer: 0, why: '3/4 is a dance metre with a strong first beat and two lighter beats after it.' }, { accuracy: 1 })
       ],
       pass: { minItemsDone: 3 }
     }

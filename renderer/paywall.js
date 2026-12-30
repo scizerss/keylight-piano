@@ -1,3 +1,4 @@
+import { countText, isolate, language, tr } from './i18n.js'
 import { entitlement, premium, onChange } from './entitlement.js'
 import { IS_NATIVE_HOST } from './platform.js'
 import { openExternalAsync } from './host-tools.js'
@@ -5,20 +6,61 @@ import { openExternalAsync } from './host-tools.js'
 const TERMS = 'https://keylightpiano.app/terms'
 const PRIVACY = 'https://keylightpiano.app/privacy'
 const PLAN_ORDER = ['yearly', 'monthly', 'lifetime']
-const PLAN_NAMES = { yearly: 'Yearly', monthly: 'Monthly', lifetime: 'Lifetime' }
+const PLAN_NAMES = { yearly: tr('Yearly'), monthly: tr('Monthly'), lifetime: tr('Lifetime') }
 
-function offer(product) {
-  if (!product?.period || !product.introEligible || !product.introText) return ''
-  return product.introText.replace(/^(\d+) days? free$/, '$1-day trial')
+function duration(n, unit) {
+  switch (unit) {
+    case 'day': return countText(n, '{0} day', '{0} days')
+    case 'week': return countText(n, '{0} week', '{0} weeks')
+    case 'month': return countText(n, '{0} month', '{0} months')
+    case 'year': return countText(n, '{0} year', '{0} years')
+    default: return ''
+  }
+}
+
+// Keep the storefront price (including currency and spacing) exactly as supplied.
+// The button and the renewal terms use the same validated plan and eligibility.
+export function billingText(product) {
+  const price = isolate(product.price)
+  if (!product.period) return tr('{0} once', price)
+  return product.period === 'month' ? tr('{0} per month', price) : tr('{0} per year', price)
+}
+
+export function introductoryOffer(product) {
+  if (!product?.period || product.introEligible !== true) return null
+  const fallback = product.introText ? { text: product.introText, trial: false } : null
+  // Older hosts supplied only the store's English description.
+  const legacy = !product.intro && /^(\d+) days? free$/.exec(product.introText)
+  const offer = legacy ? { mode: 'freeTrial', value: Number(legacy[1]), unit: 'day', count: 1 } : product.intro
+  if (!offer || ![offer.value, offer.count].every(n => Number.isSafeInteger(n) && n > 0)) return fallback
+  const total = offer.value * offer.count
+  const period = duration(total, offer.unit)
+  if (!Number.isSafeInteger(total) || !period) return fallback
+  if (offer.mode === 'freeTrial') {
+    const days = offer.unit === 'week' ? total * 7 : offer.unit === 'day' ? total : 0
+    if (!Number.isSafeInteger(days)) return fallback
+    // Keep the original day-based wording on the English purchase sheet.
+    if (days && language === 'en') return { text: `${days}-day trial`, button: `Start ${days}-day trial`, trial: true }
+    const length = days ? duration(days, 'day') : period
+    return { text: tr('Trial ({0})', length), button: tr('Start trial ({0})', length), trial: true }
+  }
+  if (!offer.price) return fallback
+  const price = isolate(offer.price)
+  if (offer.mode === 'upFront') return { text: tr('{0} for {1}', price, period), trial: false }
+  if (offer.mode === 'payAsYouGo') {
+    return { text: tr('{0} every {1} for {2}', price, duration(offer.value, offer.unit), period), trial: false }
+  }
+  return fallback
 }
 
 export function premiumStatusText(status) {
-  if (!status.active) return 'Not active'
-  if (status.lifetime) return status.willRenew ? 'Lifetime access. Your subscription still renews.' : 'Lifetime access'
-  if (status.inGrace) return 'Check your subscription payment'
-  if (!status.expires) return 'Active'
-  const date = new Date(status.expires).toLocaleDateString(undefined, { dateStyle: 'medium' })
-  return (status.inTrial ? 'Trial ends on ' : status.willRenew ? 'Renews on ' : 'Access ends on ') + date
+  if (!status.active) return tr('Not active')
+  if (status.lifetime) return status.willRenew ? tr('Lifetime access. Your subscription still renews.') : tr('Lifetime access')
+  if (status.inGrace) return tr('Check your subscription payment')
+  if (!status.expires) return tr('Active')
+  const date = new Date(status.expires).toLocaleDateString(language, { dateStyle: 'medium' })
+  return status.inTrial ? tr('Trial ends on {0}', date)
+    : status.willRenew ? tr('Renews on {0}', date) : tr('Access ends on {0}', date)
 }
 
 let open = () => Promise.resolve(false)
@@ -64,24 +106,24 @@ export function mountPremium() {
 
   function renderSelection() {
     const product = products.find((p) => p.plan === selected)
-    const intro = offer(product)
+    const intro = introductoryOffer(product)
     plans.disabled = busy || loading
     buy.hidden = !product
     buy.disabled = busy || loading
-    buy.textContent = /-day trial$/.test(intro) ? 'Start ' + intro
-      : product?.plan === 'lifetime' ? 'Buy lifetime access' : 'Subscribe'
+    buy.textContent = intro?.trial ? intro.button
+      : product?.plan === 'lifetime' ? tr('Buy lifetime access') : tr('Subscribe')
     explanation.hidden = !product
     if (!product) return
-    const price = product.period ? `${product.price} per ${product.period}` : `${product.price} once`
+    const price = billingText(product)
     explanation.replaceChildren()
     const terms = document.createElement('p')
     terms.textContent = product.period
-      ? `${intro ? intro + ', then ' : ''}${price}. Renews automatically. To avoid a charge, cancel in your account settings at least 24 hours before the period ends.`
-      : `${price}. Includes lifetime access.`
+      ? tr('{0}. Renews automatically. To avoid a charge, cancel in your account settings at least 24 hours before the period ends.', intro ? tr('{0}, then {1}', intro.text, price) : price)
+      : tr('{0}. Includes lifetime access.', price)
     explanation.append(terms)
     if (product.period) {
       const founder = document.createElement('p')
-      founder.textContent = 'You keep your launch price while you stay subscribed.'
+      founder.textContent = tr('You keep your launch price while you stay subscribed.')
       explanation.append(founder)
     }
   }
@@ -91,7 +133,7 @@ export function mountPremium() {
     loading = true
     loadError = false
     retry.hidden = true
-    message.textContent = 'Loading plans…'
+    message.textContent = tr('Loading plans…')
     try {
       const result = await entitlement.products()
       products = PLAN_ORDER.flatMap((plan) => {
@@ -117,19 +159,19 @@ export function mountPremium() {
       const name = document.createElement('strong')
       name.textContent = PLAN_NAMES[product.plan]
       const price = document.createElement('span')
-      const billed = product.period ? `${product.price} per ${product.period}` : `${product.price} once`
-      const intro = offer(product)
-      price.textContent = intro ? `${intro}, then ${billed}` : billed
+      const billed = billingText(product)
+      const intro = introductoryOffer(product)
+      price.textContent = intro ? tr('{0}, then {1}', intro.text, billed) : billed
       label.append(radio, name, price)
       return label
     }))
     plans.hidden = !products.length
     retry.hidden = !loadError
-    if (!busy) message.textContent = loadError ? 'Plans could not be loaded. Try again.' : pendingText()
+    if (!busy) message.textContent = loadError ? tr('Plans could not be loaded. Try again.') : pendingText()
     renderSelection()
   }
 
-  const pendingText = () => awaitingApproval ? 'Purchase is waiting for approval. You can close this and keep playing.' : ''
+  const pendingText = () => awaitingApproval ? tr('Purchase is waiting for approval. You can close this and keep playing.') : ''
 
   // Only the matching native reply ends a request. A status push can arrive
   // before that reply, and the system sheet can hide the page while buying.
@@ -145,12 +187,12 @@ export function mountPremium() {
   async function restoreFrom(output) {
     if (busy) return
     const ticket = begin()
-    output.textContent = 'Restoring purchases…'
+    output.textContent = tr('Restoring purchases…')
     try {
       const result = await entitlement.restore()
-      if (current(ticket)) output.textContent = result.active ? 'Purchases restored.' : 'No active purchases found.'
+      if (current(ticket)) output.textContent = result.active ? tr('Purchases restored.') : tr('No active purchases found.')
     } catch {
-      if (current(ticket)) output.textContent = 'Could not restore purchases. Try again.'
+      if (current(ticket)) output.textContent = tr('Could not restore purchases. Try again.')
     } finally {
       if (current(ticket)) setBusy(false)
     }
@@ -159,16 +201,16 @@ export function mountPremium() {
   buy.onclick = async () => {
     if (busy || loading || !selected) return
     const ticket = begin()
-    message.textContent = 'Waiting for purchase…'
+    message.textContent = tr('Waiting for purchase…')
     try {
       const result = await entitlement.buy(selected)
       if (!current(ticket)) return
       awaitingApproval = result === 'pending' && !premium()
-      if (result === 'purchased') message.textContent = premium() ? '' : 'Purchase received. Use Restore purchases if access has not appeared yet.'
+      if (result === 'purchased') message.textContent = premium() ? '' : tr('Purchase received. Use Restore purchases if access has not appeared yet.')
       else if (result === 'pending' || result === 'cancelled') message.textContent = pendingText()
-      else message.textContent = 'Could not complete the purchase. Try again.'
+      else message.textContent = tr('Could not complete the purchase. Try again.')
     } catch {
-      if (current(ticket)) message.textContent = 'Could not complete the purchase. Try again.'
+      if (current(ticket)) message.textContent = tr('Could not complete the purchase. Try again.')
     } finally {
       if (current(ticket)) setBusy(false)
     }
@@ -179,9 +221,9 @@ export function mountPremium() {
     const ticket = begin()
     settingMessage.textContent = ''
     try {
-      if (!await entitlement.manage() && current(ticket)) settingMessage.textContent = 'Could not open subscription settings.'
+      if (!await entitlement.manage() && current(ticket)) settingMessage.textContent = tr('Could not open subscription settings.')
     } catch {
-      if (current(ticket)) settingMessage.textContent = 'Could not open subscription settings.'
+      if (current(ticket)) settingMessage.textContent = tr('Could not open subscription settings.')
     } finally {
       if (current(ticket)) setBusy(false)
     }
@@ -194,7 +236,7 @@ export function mountPremium() {
   for (const [id, url] of [['premiumTerms', TERMS], ['premiumPrivacy', PRIVACY]]) {
     dialog.querySelector('#' + id).onclick = async (event) => {
       event.preventDefault()
-      if (!await openExternalAsync(url)) message.textContent = 'Could not open this link.'
+      if (!await openExternalAsync(url)) message.textContent = tr('Could not open this link.')
     }
   }
   function closePaywall(unlocked = false) {

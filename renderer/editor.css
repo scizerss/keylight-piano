@@ -1,5 +1,4 @@
-/* Note correction dialog (editor.js). Uses the tokens in style.css :root; the head and
-   the Save bar stay put while the notes scroll between them. */
+/* Note correction dialog. Save and Cancel stay reachable when the tools wrap. */
 .ed {
   width: min(780px, 94vw); max-height: 90vh; padding: 0; border: 0; overflow: hidden;
   background: var(--surface); color: var(--text); border-radius: var(--radius-lg);
@@ -10,7 +9,8 @@
 .ed::backdrop { background: var(--scrim); }
 .ed-form { display: flex; flex-direction: column; min-height: 0; width: 100%; max-height: 90vh; }
 
-.ed-head { padding: 24px 28px 16px; box-shadow: inset 0 -1px 0 var(--line); }
+.ed-scroll { display: flex; flex-direction: column; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.ed-head { flex: none; overflow-wrap: anywhere; padding: 24px 28px 16px; box-shadow: inset 0 -1px 0 var(--line); }
 .ed-head h2 { margin: 0 0 4px; font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
 .ed-sub { margin: 0 0 16px; color: var(--muted); line-height: 1.45; }
 .ed-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
@@ -24,11 +24,12 @@
   display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; padding: 12px 0;
   box-shadow: inset 0 -1px 0 var(--line);
 }
-.ed-num { flex: 0 0 36px; padding-top: 30px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+.ed-num { flex: 0 0 36px; padding-top: 30px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: end; }
 .ed-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ed-field > span:first-child { font-size: 14px; color: var(--muted); }
 .ed-row .ed-field { flex: 1 1 84px; }
 .ed-row .ed-pitch { flex-basis: 72px; }
+html[data-notation="solfege"] .ed-row .ed-pitch { min-width: 92px; }
 .ed-row .ed-hand, .ed-row .ed-finger { flex-basis: 88px; }
 .ed-input {
   height: 44px; width: 100%; min-width: 0; padding: 0 10px; border-radius: var(--radius-sm);
@@ -51,6 +52,7 @@ select.ed-input option { background: var(--list); color: var(--text); }
 .ed-range { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 
 .ed-foot {
+  flex: none; overflow-wrap: anywhere;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px;
   padding: 14px 28px 20px; box-shadow: inset 0 1px 0 var(--line);
 }
@@ -64,11 +66,21 @@ select.ed-input option { background: var(--list); color: var(--text); }
   .ed-form { max-height: 100dvh; }
   .ed-head, .ed-body, .ed-foot { padding-left: 16px; padding-right: 16px; }
   .ed-head h2 { font-size: 22px; }
-  .ed-num { flex-basis: 100%; padding-top: 0; text-align: left; }
+  .ed-num { flex-basis: 100%; padding-top: 0; text-align: start; }
   .ed-row .ed-field { flex-basis: calc(50% - 30px); }
-  .ed-foot .ghost, .ed-foot .primary { flex: 1 1 0; }
+  .ed-foot .ghost, .ed-foot .primary { flex: 1 1 0; min-width: 0; padding: 8px; height: auto; min-height: 44px; }
   .ed-status { flex-basis: 100%; }
   .ed-input { font-size: 16px; }
+}
+/* In a short sheet, let the tools scroll away with the notes. Otherwise
+   three rows of translated controls can leave no room for even one input. */
+@media (max-width: 699px), (max-height: 660px) {
+  .ed-scroll { display: block; }
+  .ed-body { overflow: visible; }
+  .ed-head { padding: 12px 14px; }
+  .ed-tools { gap: 8px; }
+  .ed-tool { height: auto; min-height: 44px; padding: 7px 12px; }
+  .ed-foot { padding: 10px 14px; max-height: 42dvh; overflow-y: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ed[open] { animation: fadeIn .2s both; }

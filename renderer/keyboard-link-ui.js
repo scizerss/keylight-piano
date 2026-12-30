@@ -1,38 +1,39 @@
+import { tr } from './i18n.js'
 // Mac desktop only. The operating system's MIDI ports always take priority.
 // The helper starts exclusively from a button in the selected keyboard's UI.
 const searching = new Set(['permission', 'scanning', 'connecting'])
 const messages = {
-  idle: 'Direct Bluetooth is experimental. Keep the keyboard close to your Mac.',
-  permission: 'If your Mac asks, allow Bluetooth access.',
-  scanning: 'Looking for your keyboard. Keep it switched on and nearby.',
-  connecting: 'Connecting to the keyboard and its lights…',
-  connected: 'Connected over Bluetooth.',
-  stopping: 'Disconnecting…',
-  off: 'Bluetooth is off. Turn it on in Control Centre, then try again.',
-  denied: 'In System Settings, open Privacy & Security, then Bluetooth. Allow Keylight or Keylight Link.',
-  unsupported: 'Bluetooth is unavailable. Try a USB cable.',
-  'not-found': 'No keyboard found. Hold its power button for 3 seconds. Disconnect it from other devices, then try again.',
-  multiple: 'More than one keyboard is nearby. Switch off the others, then try again.',
-  timeout: 'The keyboard did not respond. Switch it off and on, then try again.',
-  'native-present': 'Your Mac already has a MIDI connection. Select the keyboard under Connected to.',
-  'connection-error': 'The keyboard did not connect. Disconnect it from other devices, then try again.',
-  'notification-error': 'The keyboard could not send notes. Turn it off and on, then try again.',
-  'no-midi': 'The keyboard did not offer Bluetooth MIDI. Try a USB cable.',
-  'midi-error': 'Your Mac could not open the MIDI ports. Quit other piano apps and try again.',
-  'write-error': 'The keyboard stopped accepting lights. Reconnect it or use USB.',
-  disconnected: 'Bluetooth disconnected. Check the keyboard’s power and move it closer.',
-  'start-error': 'Keylight could not start Bluetooth. Reopen the app or use USB.',
-  refused: 'Bring Keylight to the front, then try again.'
+  idle: tr('Direct Bluetooth is experimental. Keep the keyboard close to your Mac.'),
+  permission: tr('If your Mac asks, allow Bluetooth access.'),
+  scanning: tr('Looking for your keyboard. Keep it switched on and nearby.'),
+  connecting: tr('Connecting to the keyboard and its lights…'),
+  connected: tr('Connected over Bluetooth.'),
+  stopping: tr('Disconnecting…'),
+  off: tr('Bluetooth is off. Turn it on in Control Centre, then try again.'),
+  denied: tr('In System Settings, open Privacy & Security, then Bluetooth. Allow Keylight or Keylight Link.'),
+  unsupported: tr('Bluetooth is unavailable. Try a USB cable.'),
+  'not-found': tr('No keyboard found. Hold its power button for 3 seconds. Disconnect it from other devices, then try again.'),
+  multiple: tr('More than one keyboard is nearby. Switch off the others, then try again.'),
+  timeout: tr('The keyboard did not respond. Switch it off and on, then try again.'),
+  'native-present': tr('Your Mac already has a MIDI connection. Select the keyboard under Connected to.'),
+  'connection-error': tr('The keyboard did not connect. Disconnect it from other devices, then try again.'),
+  'notification-error': tr('The keyboard could not send notes. Turn it off and on, then try again.'),
+  'no-midi': tr('The keyboard did not offer Bluetooth MIDI. Try a USB cable.'),
+  'midi-error': tr('Your Mac could not open the MIDI ports. Quit other piano apps and try again.'),
+  'write-error': tr('The keyboard stopped accepting lights. Reconnect it or use USB.'),
+  disconnected: tr('Bluetooth disconnected. Check the keyboard’s power and move it closer.'),
+  'start-error': tr('Keylight could not start Bluetooth. Reopen the app or use USB.'),
+  refused: tr('Bring Keylight to the front, then try again.')
 }
 
 export function keyboardLinkView({ state, selected, online, playing }) {
   const active = searching.has(state) || state === 'connected' || state === 'stopping'
   if (!selected || !state || (!active && online) || state === 'absent') return null
   const message = state === 'connected' && !playing
-    ? 'Bluetooth connected. If notes do not appear, select the keyboard in the MIDI list.'
+    ? tr('Bluetooth connected. If notes do not appear, select the keyboard in the MIDI list.')
     : messages[state] || messages['start-error']
-  const button = state === 'connected' ? 'Disconnect Bluetooth' : state === 'stopping' ? 'Disconnecting…'
-    : searching.has(state) ? 'Cancel search' : state === 'idle' ? 'Connect over Bluetooth' : 'Try Bluetooth again'
+  const button = state === 'connected' ? tr('Disconnect Bluetooth') : state === 'stopping' ? tr('Disconnecting…')
+    : searching.has(state) ? tr('Cancel search') : state === 'idle' ? tr('Connect over Bluetooth') : tr('Try Bluetooth again')
   return { message, button, active, busy: state === 'stopping' }
 }
 

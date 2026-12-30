@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js'
 // "Find my level": a placement run for people who already play. Pure: no DOM, no storage.
 // It walks up through the level exams (the exam of level N opens level N + 1, the same test-out
 // the map's Placement button uses), stops at the first exam that is not passed, and starts the
@@ -68,7 +69,7 @@ export function placementCard(course, progress, experience = '') {
 /** The plain result line once the run is done. */
 export function placementMessage(start) {
   return start > 1
-    ? `You start at level ${start}. Earlier levels stay open if you want to review.`
-    : 'You start at level 1. The first lessons go quickly when you already know some of it.'
+    ? tr('You start at level {0}. Earlier levels stay open if you want to review.', start)
+    : tr('You start at level 1. The first lessons go quickly when you already know some of it.')
 }
 

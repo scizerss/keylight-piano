@@ -1,10 +1,11 @@
+import { noteNames, tr, trHtml } from './i18n.js'
 // Note games: a question on the screen, a key to find on the keyboard, one minute a round.
 // Most answers count in any octave. "Every" mode asks for each matching key in the visible row.
 
 export const NOTE_GAMES = [
-  { id: 'find-the-key', name: 'Find the Key', sub: 'A note name appears: play it', kind: 'name' },
-  { id: 'read-treble', name: 'Read the Treble', sub: 'Right-hand notes on the staff', kind: 'staff', clef: 'treble' },
-  { id: 'read-bass', name: 'Read the Bass', sub: 'Left-hand notes on the staff', kind: 'staff', clef: 'bass' }
+  { id: 'find-the-key', name: tr('Find the Key'), sub: tr('A note name appears: play it'), kind: 'name' },
+  { id: 'read-treble', name: tr('Read the Treble'), sub: tr('Right-hand notes on the staff'), kind: 'staff', clef: 'treble' },
+  { id: 'read-bass', name: tr('Read the Bass'), sub: tr('Left-hand notes on the staff'), kind: 'staff', clef: 'bass' }
 ]
 
 export const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
@@ -29,7 +30,7 @@ export function nextQuestion(game, last = null, rand = Math.random) {
   const fresh = pool.filter((p) => !last || pitchClass(p) !== pitchClass(last.pitch))
   const choices = fresh.length ? fresh : pool
   const pitch = choices[Math.floor(rand() * choices.length) % choices.length]
-  return { pitch, name: NOTE_NAMES[pitchClass(pitch)] }
+  return { pitch, name: noteNames.bars[pitchClass(pitch)] }
 }
 
 export const isRight = (q, pitch) => pitchClass(pitch) === pitchClass(q.pitch)
@@ -58,7 +59,7 @@ export function staffSvg(pitch, clef) {
   const clefText = clef === 'treble'
     ? `<text x="${left + 6}" y="${top + 4 * gap + 2}" font-size="118">𝄞</text>`
     : `<text x="${left + 6}" y="${top + 3 * gap + 2}" font-size="82">𝄢</text>`
-  return `<svg viewBox="0 0 500 ${top * 2 + 4 * gap}" role="img" aria-label="A note on the ${clef} staff">
+  return `<svg viewBox="0 0 500 ${top * 2 + 4 * gap}" role="img" aria-label="${trHtml('A note on the {0} staff', clef === 'bass' ? tr('bass') : tr('treble'))}">
     <g stroke="currentColor" stroke-width="2">${lines.join('')}</g>
     <g fill="currentColor" font-family="'Apple Symbols','Segoe UI Symbol','Noto Music',serif">${clefText}</g>
     <ellipse cx="${cx}" cy="${y(step)}" rx="14.5" ry="10.5" transform="rotate(-20 ${cx} ${y(step)})" fill="currentColor"/>

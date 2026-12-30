@@ -184,10 +184,10 @@ dialog.restore-dialog .support-actions button { width: 100%; flex: none; justify
 #screen-settings .kl-group #backupControls:empty { display: none; }
 #screen-settings .kl-group > .setting-row:has(#playedToday) { min-height: var(--row); }
 #screen-settings .kl-group #backupControls { margin: 0; }
-#screen-settings details.diag-fold > summary { list-style: none; gap: var(--s3); font-family: var(--font); font-size: var(--fs-body); font-weight: 600; cursor: pointer; }
+#screen-settings details.diag-fold > summary { list-style: none; flex-wrap: wrap; gap: var(--s1) var(--s3); padding-block: var(--s2); font-family: var(--font); font-size: var(--fs-body); font-weight: 600; cursor: pointer; }
 #screen-settings details.diag-fold > summary::-webkit-details-marker { display: none; }
 #screen-settings details.diag-fold > summary > span { font-family: var(--font); font-size: var(--fs-body); font-weight: 600; }
-#screen-settings details.diag-fold > summary small { margin-left: auto; color: var(--faint); font-size: 13px; font-weight: 400; }
+#screen-settings details.diag-fold > summary small { margin-inline-start: auto; overflow-wrap: anywhere; color: var(--faint); font-size: 13px; font-weight: 400; }
 
 @media (min-width: 960px) and (orientation: landscape) {
   #screen-settings { --settings-jump-height: calc(44px + var(--s2) * 2); }

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Web Audio: expressive MPE instrument engine, metronome click, backing player
 import { resumeAudioIfAllowed } from './audio-recovery.js'
 import { Voice, INSTRUMENTS, prepareInstrument } from './instruments.js'
@@ -351,10 +352,10 @@ export async function listOutputs() {
   try { devices = await navigator.mediaDevices.enumerateDevices() } catch (_e) {}
   const outs = devices.filter((d) => d.kind === 'audiooutput')
   const def = outs.find((d) => d.deviceId === 'default')
-  const list = [{ id: '', label: def && def.label ? 'System default (' + def.label.replace(/^Default - /, '') + ')' : 'System default' }]
+  const list = [{ id: '', label: def && def.label ? tr('System default ({0})', def.label.replace(/^Default - /, '')) : tr('System default') }]
   for (const d of outs) {
     if (d.deviceId === 'default' || d.deviceId === 'communications') continue
-    list.push({ id: d.deviceId, label: d.label || 'Output ' + list.length })
+    list.push({ id: d.deviceId, label: d.label || tr('Output {0}', list.length) })
   }
   return list
 }
@@ -487,7 +488,7 @@ export async function loadRecording(blob) {
   el.preservesPitch = true
   el.src = url
   try {
-    await new Promise((resolve, reject) => { el.oncanplay = resolve; el.onerror = () => reject(new Error('This recording cannot be played')) })
+    await new Promise((resolve, reject) => { el.oncanplay = resolve; el.onerror = () => reject(new Error(tr('This recording cannot be played'))) })
   } catch (e) { URL.revokeObjectURL(url); throw e }
   if (token !== recToken) { URL.revokeObjectURL(url); return false }   // another song took over meanwhile
   const node = ctx.createMediaElementSource(el)

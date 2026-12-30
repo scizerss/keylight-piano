@@ -1,3 +1,4 @@
+import { countText, noteNames, tr } from './i18n.js'
 // Pure model behind the piano-roll editor (no DOM). It wraps a NoteDraft (editor-model.js), so
 // every operation goes through the draft's undo/redo history, and adds: a selection, a grid
 // derived from the tempo, and the editing operations (add, delete, move, resize, hand,
@@ -16,7 +17,7 @@ import { NoteDraft, MIN_DUR, MAX_SECONDS, MAX_NOTES } from './editor-model.js'
 export const GRID_DIVISIONS = [
   { id: '1', label: '1/4', perBeat: 1 },
   { id: '2', label: '1/8', perBeat: 2 },
-  { id: '3', label: '1/8 triplet', perBeat: 3 },
+  { id: '3', label: tr('1/8 triplet'), perBeat: 3 },
   { id: '4', label: '1/16', perBeat: 4 },
   { id: '8', label: '1/32', perBeat: 8 }
 ]
@@ -28,8 +29,8 @@ const r3 = (x) => Math.round(x * 1000) / 1000
 
 // What the user is told before an edit that moves the song's timing while it has an attached recording. The player has no
 // audio offset and cannot stretch audio, so the recording would no longer line up: it is detached from the edited song.
-export const RECORDING_WARNING = 'This changes the timing of the song, so its original recording will no longer line up. ' +
-  'The recording will be removed from the edited song (Undo brings it back until you press Done). Continue?'
+export const RECORDING_WARNING = tr('This changes the timing of the song, so its original recording will no longer line up. ') +
+  tr('The recording will be removed from the edited song (Undo brings it back until you press Done). Continue?')
 
 export class RollModel {
   constructor(song, { division = 2, snap = true } = {}) {
@@ -119,14 +120,15 @@ export class RollModel {
   pruneSelection() { for (const k of [...this.selection]) if (!this.byKey(k)) this.selection.delete(k) }
   summary() {
     const sel = this.selected()
-    if (!sel.length) return `${this.draft.notes.length} ${this.draft.notes.length === 1 ? 'note' : 'notes'}, none selected`
+    if (!sel.length) return tr('{0}, none selected', countText(this.draft.notes.length, '{0} note', '{0} notes'))
     const names = (p) => pitchLabel(p)
     const lo = sel.reduce((m, n) => Math.min(m, n.pitch), 127), hi = sel.reduce((m, n) => Math.max(m, n.pitch), 0)
     const t0 = sel.reduce((m, n) => Math.min(m, n.start), Infinity), t1 = sel.reduce((m, n) => Math.max(m, n.start + n.dur), 0)
     const hands = new Set(sel.map((n) => n.hand))
-    const handText = hands.size === 2 ? 'both hands' : [...hands][0] + ' hand'
-    const pitches = lo === hi ? names(lo) : `${names(lo)} to ${names(hi)}`
-    return `${sel.length} ${sel.length === 1 ? 'note' : 'notes'} selected, ${pitches}, ${handText}, ${t0.toFixed(2)} s to ${t1.toFixed(2)} s`
+    const handText = hands.size === 2 ? tr('both hands') : hands.has('left') ? tr('left hand') : tr('right hand')
+    const pitches = lo === hi ? names(lo) : tr('{0} to {1}', names(lo), names(hi))
+    return tr('{0} selected, {1}, {2}, {3} s to {4} s', countText(sel.length, '{0} note', '{0} notes'),
+      pitches, handText, t0.toFixed(2), t1.toFixed(2))
   }
 
   // ---------- gestures ----------
@@ -306,7 +308,7 @@ export class RollModel {
     const set = keys ? new Set(keys) : this.selection.size ? new Set(this.selection) : new Set(this.draft.notes.map((n) => n.key))
     const target = this.draft.notes.filter((n) => set.has(n.key))
     if (!target.length) return { moved: 0 }
-    if (target.some((n) => n.pitch + st < 0 || n.pitch + st > 127)) return { error: 'That would move a note off the keyboard' }
+    if (target.some((n) => n.pitch + st < 0 || n.pitch + st > 127)) return { error: tr('That would move a note off the keyboard') }
     this.command(() => this.mutate(() => target.forEach((n) => { n.pitch += st; delete n.finger }), set))
     return { moved: target.length }
   }
@@ -415,10 +417,10 @@ export class RollModel {
     if (this.draft.original.audio) d.detachAudio = true
   }
   scaleTime(factor, { confirmDetach = null } = {}) {
-    if (!Number.isFinite(factor) || factor < 0.1 || factor > 10) return { error: 'Pick a speed change between a tenth and ten times' }
+    if (!Number.isFinite(factor) || factor < 0.1 || factor > 10) return { error: tr('Pick a speed change between a tenth and ten times') }
     const newTempo = this.draft.tempo / factor
-    if (newTempo < 20 || newTempo > 400) return { error: 'Tempo must stay between 20 and 400 beats a minute' }
-    if (this.end() * factor > MAX_SECONDS) return { error: 'The song would be too long' }
+    if (newTempo < 20 || newTempo > 400) return { error: tr('Tempo must stay between 20 and 400 beats a minute') }
+    if (this.end() * factor > MAX_SECONDS) return { error: tr('The song would be too long') }
     if (Math.abs(factor - 1) < 1e-9) return { tempo: this.draft.tempo }
     if (this.hasRecording && confirmDetach && !confirmDetach(RECORDING_WARNING)) return { tempo: this.draft.tempo, cancelled: true }
     this.command(() => this.mutate((d) => {
@@ -433,7 +435,7 @@ export class RollModel {
   // Change the tempo and stretch the notes to match (same music, different speed)
   changeTempo(bpm, opts) {
     const t = Number(bpm)
-    if (!Number.isFinite(t) || t < 20 || t > 400) return { error: 'Type a tempo from 20 to 400 beats a minute' }
+    if (!Number.isFinite(t) || t < 20 || t > 400) return { error: tr('Type a tempo from 20 to 400 beats a minute') }
     return this.scaleTime(this.draft.tempo / t, opts)
   }
   // Set only the tempo the grid is drawn from: notes do not move (use when the grid does not fit)
@@ -446,6 +448,5 @@ export class RollModel {
   build() { const r = this.draft.build(); if (r.song) r.song.grid = this.gridRecord(); return r }
 }
 
-const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-export const pitchLabel = (p) => NAMES[p % 12] + (Math.floor(p / 12) - 1)
+export const pitchLabel = (p) => noteNames.names[p % 12] + (Math.floor(p / 12) - 1)
 export const isBlackKey = (p) => [1, 3, 6, 8, 10].includes(p % 12)

@@ -1,3 +1,4 @@
+import { tr, trHtml } from './i18n.js'
 // The on-screen card for hand placement (hand-guide.js holds the logic): a big finger number, a simple hand
 // with that finger lit, one line of instruction, a gentle hint, Skip. Two looks:
 //  - 'intro': the course's "Meet your fingers" item, a centred card over a dim page, with a small drawn keyboard
@@ -91,8 +92,8 @@ export function mountHandGuideView({ onSkip = () => {}, onNext = () => {}, onKey
     root.id = 'handGuide'
     root.className = 'hg hidden'
     root.innerHTML = '<section class="hg-card" role="dialog" aria-labelledby="hgTitle" aria-describedby="hgLine">' +
-      '<div class="hg-top"><span class="hg-kicker"></span><button type="button" class="hg-skip">Skip</button></div>' +
-      '<div class="hg-main"><div class="hg-finger" aria-hidden="true"><b></b><small>finger</small></div><div class="hg-hand"></div></div>' +
+      `<div class="hg-top"><span class="hg-kicker"></span><button type="button" class="hg-skip">${trHtml('Skip')}</button></div>` +
+      `<div class="hg-main"><div class="hg-finger" aria-hidden="true"><b></b><small>${trHtml('finger')}</small></div><div class="hg-hand"></div></div>` +
       '<h2 class="hg-title" id="hgTitle" tabindex="-1"></h2><p class="hg-line" id="hgLine"></p>' +
       '<p class="hg-hint" role="status" aria-live="polite"></p><div class="hg-keys"></div>' +
       '<button type="button" class="primary hg-next hidden"></button></section>'

@@ -50,6 +50,29 @@ def check_credits(resources):
                 'Missing or changed credit: ' + source.name)
 
 
+def check_renderer(package):
+    # Include lazy-loaded lessons and language files, even if the build worker
+    # starts in English. A missing catalog can otherwise fall back unnoticed.
+    def files(directory):
+        require(directory.is_dir() and not directory.is_symlink(), 'Missing or linked renderer')
+        paths = set()
+        for path in directory.rglob('*'):
+            require(not path.is_symlink(), 'Unexpected renderer link: ' + path.name)
+            if path.is_file() and path.name != '.DS_Store':
+                paths.add(path.relative_to(directory))
+        return paths
+
+    source = ROOT / 'renderer'
+    bundled = package / 'renderer'
+    expected = files(source)
+    difference = expected ^ files(bundled)
+    if difference:
+        raise ValueError('Renderer file list differs at ' + str(min(difference)))
+    for rel in sorted(expected):
+        require(checksum(source / rel) == checksum(bundled / rel), 'Different renderer file: ' + str(rel))
+    print('Matched', len(expected), 'renderer files, including language catalogs.')
+
+
 def inspect(app, signed):
     app = app.resolve(strict=True)
     contents = app / 'Contents'
@@ -100,15 +123,9 @@ def inspect(app, signed):
     service = resources / 'blocksd'
     require(not service.exists() and not service.is_symlink(), 'Unexpected diagnostic service')
     check_credits(resources)
-    # Match the code under test, including the UI loaded when the user chooses
-    # either helper. Public and private manifests have different test scripts.
-    for rel in ('main.js', 'renderer/index.html', 'renderer/app.js', 'renderer/preload.cjs',
-                'renderer/airwave-source.js', 'renderer/airwave-bridge.cjs', 'renderer/leap.js',
-                'renderer/airwave-walk.js', 'renderer/keyboard-link.cjs', 'renderer/keyboard-link-ui.js',
-                'renderer/bug-report.js', 'renderer/diagnostics.js', 'renderer/device-support.js',
-                'renderer/info-dialogs.js', 'renderer/blocks-leds.js', 'renderer/settings.css',
-                'renderer/external-links.cjs', 'renderer/host-policy.js', 'renderer/host-tools.js'):
-        require(checksum(ROOT / rel) == checksum(package / rel), 'Different source for ' + rel)
+    # Public and private manifests have different test scripts.
+    require(checksum(ROOT / 'main.js') == checksum(package / 'main.js'), 'Different source for main.js')
+    check_renderer(package)
     abi = json.loads(run(leap, '--abi'))
     require([abi[k] for k in ('hand', 'digit', 'bone', 'trackingEvent', 'message', 'deviceInfo')]
             == [1084, 184, 44, 48, 20, 60], 'Unexpected LeapC layout')

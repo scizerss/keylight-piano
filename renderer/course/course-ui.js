@@ -1,3 +1,5 @@
+import { countText, noteNames, tr, trHtml } from '../i18n.js'
+import { originalOptions } from './translated.js'
 // The course screens: level map, lesson page, level exam page and the quiz card, plus the
 // Home card. Presentation and progress only. Playing an item (the player, the keyboard, the
 // results dialog) is app.js's job: it hands in runItem(item, { ownerId, levelNum }) and calls
@@ -19,7 +21,7 @@ import {
 
 // What a level is, in words that name no exam board (the iPhone/iPad app shows these instead of the grade text)
 export function levelStage(number) {
-  return number <= 2 ? 'Beginner' : number <= 4 ? 'Early elementary' : number <= 6 ? 'Elementary' : number <= 8 ? 'Intermediate' : number === 9 ? 'Upper intermediate' : 'Advanced'
+  return number <= 2 ? tr('Beginner') : number <= 4 ? tr('Early elementary') : number <= 6 ? tr('Elementary') : number <= 8 ? tr('Intermediate') : number === 9 ? tr('Upper intermediate') : tr('Advanced')
 }
 export const levelTag = (level, neutral = IS_IOS) => (neutral ? levelStage(level.number) : level.grade)
 
@@ -53,31 +55,33 @@ const ICON = {
   stack: '<circle cx="12" cy="6" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M5.5 4v16"/>'
 }
 const icon = (name, cls = 'cr-ic') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICON[name] || ''}</svg>`
+const lessonCount = n => countText(n, '{0} lesson', '{0} lessons')
+const taskCount = n => countText(n, '{0} short task', '{0} short tasks')
 const TYPE_ICON = { 'five-finger': 'five', scale: 'stairs', arpeggio: 'arp', chord: 'stack', piece: 'tune', notegame: 'game', theory: 'quiz', echo: 'echo', rhythm: 'rhythm', ear: 'ear', sight: 'sight' }
 // one plain line for what a task asks, shown under its name on an exam (the hand comes from the task's own settings)
-const HAND_WORD = { right: 'right hand', left: 'left hand', both: 'both hands' }
+const HAND_WORD = { right: tr('right hand'), left: tr('left hand'), both: tr('both hands') }
 export function taskLine(item) {
   const p = item.params || {}
   const hand = HAND_WORD[p.hand || p.tb?.hand] || ''
   const lines = {
-    'five-finger': `Five notes in a row, one finger each${hand ? ', ' + hand : ''}`,
-    scale: `Play the scale up and down${hand ? ', ' + hand : ''}`,
-    arpeggio: `Play the broken chord${hand ? ', ' + hand : ''}`,
-    chord: `Play the chords${hand ? ', ' + hand : ''}`,
-    piece: `Play the tune${hand ? ', ' + hand : ''}${Array.isArray(p.notes) ? ', ' + p.notes.length + ' notes' : ''}`,
-    notegame: 'Find the named notes on the keys',
-    theory: 'Answer one question',
-    rhythm: 'Tap the pattern in time',
-    ear: 'Listen, then play it back',
-    sight: 'Play what you read',
-    echo: 'Play back what you hear'
+    'five-finger': tr('Five notes in a row, one finger each{0}', hand ? ', ' + hand : ''),
+    scale: tr('Play the scale up and down{0}', hand ? ', ' + hand : ''),
+    arpeggio: tr('Play the broken chord{0}', hand ? ', ' + hand : ''),
+    chord: tr('Play the chords{0}', hand ? ', ' + hand : ''),
+    piece: tr('Play the tune{0}{1}', hand ? ', ' + hand : '', Array.isArray(p.notes) ? tr(', {0} notes', p.notes.length) : ''),
+    notegame: tr('Find the named notes on the keys'),
+    theory: tr('Answer one question'),
+    rhythm: tr('Tap the pattern in time'),
+    ear: tr('Listen, then play it back'),
+    sight: tr('Play what you read'),
+    echo: tr('Play back what you hear')
   }
   return lines[item.type] || (TYPE_LABEL[item.type] || '')
 }
 
 /* ---------- diagrams ---------- */
 const WHITE_PC = [0, 2, 4, 5, 7, 9, 11]
-const LETTER = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+const LETTER = noteNames.bars
 const pc = (p) => ((p % 12) + 12) % 12
 const isWhite = (p) => WHITE_PC.includes(pc(p))
 
@@ -126,7 +130,7 @@ export function keysDiagram(d) {
     if (fingers[p]) out += `<circle cx="${x + BW / 2}" cy="${BH - 30}" r="9.5" class="dk-fing"/><text x="${x + BW / 2}" y="${BH - 26.5}" text-anchor="middle" class="dk-fnum">${fingers[p]}</text>`
   }
   const names = [...hl].filter((p) => p >= lo && p <= hi).sort((a, b) => a - b).map((p) => LETTER[pc(p)]).join(', ')
-  const label = `Keyboard diagram from ${LETTER[pc(lo)]} to ${LETTER[pc(hi)]}${names ? ', marked: ' + names : ''}`
+  const label = tr('Keyboard diagram from {0} to {1}{2}', LETTER[pc(lo)], LETTER[pc(hi)], names ? tr(', marked: {0}', names) : '')
   return `<svg class="dg dg-keys" viewBox="0 0 ${width} ${H}" style="max-width:${Math.max(260, whites.length * 56)}px" role="img" aria-label="${esc(label)}">${out}</svg>`
 }
 
@@ -167,7 +171,7 @@ export function staffDiagram(d) {
     if (nt.label) out += `<text x="${cx}" y="${top + 4 * gap + 30}" text-anchor="middle" class="dg-lab">${esc(nt.label)}</text>`
   })
   const words = d.notes.map((x) => LETTER[pc(x.p)]).join(' ')
-  return `<svg class="dg dg-staff" viewBox="0 0 ${width} ${height}" style="max-width:${Math.max(300, width * 1.15)}px" role="img" aria-label="${esc(`Notes on the ${d.clef} staff: ${words}`)}">${out}</svg>`
+  return `<svg class="dg dg-staff" viewBox="0 0 ${width} ${height}" style="max-width:${Math.max(300, width * 1.15)}px" role="img" aria-label="${esc(tr('Notes on the {0} staff: {1}', d.clef === 'grand' ? tr('grand') : d.clef === 'treble' ? tr('treble') : tr('bass'), words))}">${out}</svg>`
 }
 
 /** Finger numbers on a drawn hand: thumb is 1, little finger is 5. */
@@ -186,12 +190,12 @@ export function handsDiagram(d) {
     const tx = mirror ? fx(24) : 24
     g += `<g transform="translate(${tx} 112) rotate(${mirror ? 38 : -38})"><rect x="${mirror ? 0 : -16}" y="-10" width="46" height="20" rx="10" class="dg-fin"/></g>`
     if (d.numbers !== false) g += `<text x="${mirror ? fx(24) + 14 : 16}" y="${mirror ? 98 : 98}" text-anchor="middle" class="dg-fn">1</text>`
-    return `<g transform="translate(${ox} 6)">${g}<text x="76" y="176" text-anchor="middle" class="dg-lab">${kind === 'left' ? 'Left hand' : 'Right hand'}</text></g>`
+    return `<g transform="translate(${ox} 6)">${g}<text x="76" y="176" text-anchor="middle" class="dg-lab">${kind === 'left' ? tr('Left hand') : tr('Right hand')}</text></g>`
   }
   const hands = d.hand === 'both' ? ['left', 'right'] : [d.hand]
   const W = hands.length * 180 + 10
   const body = hands.map((h, i) => hand(h, 10 + i * 180)).join('')
-  const label = `${hands.length === 2 ? 'Both hands' : d.hand + ' hand'} with finger numbers: thumb is 1, little finger is 5`
+  const label = tr('{0} with finger numbers: thumb is 1, little finger is 5', hands.length === 2 ? tr('Both hands') : d.hand === 'left' ? tr('Left hand') : tr('Right hand'))
   return `<svg class="dg dg-hands" viewBox="0 0 ${W} 190" style="max-width:${W * 1.1}px" role="img" aria-label="${esc(label)}">${body}</svg>`
 }
 
@@ -211,7 +215,7 @@ export function optionOrder(item) {
   const n = item.params.options.length
   const order = [...Array(n).keys()]
   // "All of these" and "Both" only make sense in the place the author put them
-  if (item.params.options.some((o) => /^(all|both|none|neither)\b|\b(all|both|none|neither) of\b/i.test(o))) return order
+  if (originalOptions(item.params.options).some((o) => /^(all|both|none|neither)\b|\b(all|both|none|neither) of\b/i.test(o))) return order
   let s = hash(item.id) || 1
   for (let i = n - 1; i > 0; i--) { s = Math.imul(s ^ (s >>> 15), 2246822519) >>> 0; const j = s % (i + 1);[order[i], order[j]] = [order[j], order[i]] }
   return order
@@ -236,8 +240,8 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
   // the next save or screen show retries it, and nothing reloads the older stored copy over a newly earned pass.
   let dirty = false
   // while a save is pending, a success message carries the warning so it is never hidden
-  const UNSAVED = 'Progress could not be saved: free up space or export a backup'
-  const UNREAD = 'Course progress could not be read. Your saved data has not been changed.'
+  const UNSAVED = tr('Progress could not be saved: free up space or export a backup')
+  const UNREAD = tr('Course progress could not be read. Your saved data has not been changed.')
   const notice = (m) => {
     const warning = readFailed ? UNREAD : dirty ? UNSAVED : ''
     rawNotice(warning && m !== warning ? m + dot() + warning : m)
@@ -254,7 +258,7 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
   function loadOrder() { try { return JSON.parse(storage.getItem(ORDER_KEY)) === 'open' ? 'open' : 'guided' } catch { return 'guided' } }
   function setOrder(value) {
     order = value === 'open' ? 'open' : 'guided'
-    try { storage.setItem(ORDER_KEY, JSON.stringify(order)) } catch { notice('The course order could not be saved') }
+    try { storage.setItem(ORDER_KEY, JSON.stringify(order)) } catch { notice(tr('The course order could not be saved')) }
   }
   function save() {
     if (readFailed) { notice(UNREAD); return false }
@@ -327,7 +331,7 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     const start = placementStart(run())
     view.expanded = new Set([start])
     view.seen = true
-    notice(start > 1 ? `You start at level ${start}` : 'You start at level 1')
+    notice(start > 1 ? tr('You start at level {0}', start) : tr('You start at level 1'))
   }
   function findMyLevel() {
     const first = placementLevels(eng)[0]
@@ -359,9 +363,9 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     if (!owner || owner.kind !== 'exam' || !r) return null
     if (r.state === 'running' && owner.level.number === r.lastPassed) {
       const n = nextPlacementLevel(eng, r)
-      if (n) return { label: `Next test: level ${n} exam`, primary: true, go: continuePlacement }
+      if (n) return { label: tr('Next test: level {0} exam', n), primary: true, go: continuePlacement }
     }
-    if (r.state === 'done' && placementDoneOn === ownerId) return { label: 'See your level', primary: true, go: () => openOwner(ownerId) }
+    if (r.state === 'done' && placementDoneOn === ownerId) return { label: tr('See your level'), primary: true, go: () => openOwner(ownerId) }
     return null
   }
 
@@ -385,8 +389,8 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     const place = placementAction(ownerId)
     if (place) return place
     const nxt = nextPlacementTask(ownerId) || (passed ? nextItem(ownerId, itemId) : null)
-    if (nxt) return { label: 'Next: ' + nxt.title, primary: true, go: () => startItem(ownerId, nxt.id) }
-    return { label: findOwner(eng, ownerId)?.kind === 'exam' ? 'Back to the exam' : 'Back to lesson', primary: !!passed, go: () => openOwner(ownerId) }
+    if (nxt) return { label: tr('Next: {0}', nxt.title), primary: true, go: () => startItem(ownerId, nxt.id) }
+    return { label: findOwner(eng, ownerId)?.kind === 'exam' ? tr('Back to the exam') : tr('Back to lesson'), primary: !!passed, go: () => openOwner(ownerId) }
   }
 
   /* ----- the "this comes after" sheet ----- */
@@ -415,9 +419,9 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     const back = document.createElement('div')
     back.className = 'cr-sheet-back'
     back.innerHTML = `<div class="cr-sheet" role="dialog" aria-modal="true" aria-labelledby="cr-sheet-t" aria-describedby="cr-sheet-d">
-      <h3 class="cr-sheet-t" id="cr-sheet-t">This comes after ${esc(rec.name)}.</h3>
-      <p class="cr-sheet-d" id="cr-sheet-d">You can start ${esc(label)} now. Passing it will not mark anything before it as done.</p>
-      <div class="cr-sheet-acts"><button class="ghost" data-sheet="start">Start anyway</button><button class="primary" data-sheet="go">Take me to ${esc(rec.name)}</button></div></div>`
+      <h3 class="cr-sheet-t" id="cr-sheet-t">${trHtml('This comes after {0}.', esc(rec.name))}</h3>
+      <p class="cr-sheet-d" id="cr-sheet-d">${trHtml('You can start {0} now. Passing it will not mark anything before it as done.', esc(label))}</p>
+      <div class="cr-sheet-acts"><button class="ghost" data-sheet="start">${trHtml('Start anyway')}</button><button class="primary" data-sheet="go">${trHtml('Take me to {0}', esc(rec.name))}</button></div></div>`
     const buttons = [...back.querySelectorAll('button')]
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSheet() }
@@ -514,19 +518,19 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
   function renderMap() {
     const sum = courseSummary(eng, progress)
     const step = nextStep(eng, progress)
-    let cta = 'Start the course', sub = 'Your first lesson takes about 8 minutes.'
+    let cta = tr('Start the course'), sub = tr('Your first lesson takes about 8 minutes.')
     if (started() && step) {
-      cta = step.kind === 'lesson' ? 'Continue' : 'Take the Level ' + step.level.number + ' exam'
-      sub = step.kind === 'lesson' ? `Lesson: ${step.lesson.title}` : step.level.exam.title
-    } else if (started()) { cta = 'See the course'; sub = 'Everything open so far is done. More lessons are on the way.' }
+      cta = step.kind === 'lesson' ? tr('Continue') : tr('Take the Level {0} exam', step.level.number)
+      sub = step.kind === 'lesson' ? tr('Lesson: {0}', step.lesson.title) : step.level.exam.title
+    } else if (started()) { cta = tr('See the course'); sub = tr('Everything open so far is done. More lessons are on the way.') }
     if (!view.seen) { view.expanded = new Set([currentLevelNumber()]); view.seen = true }
     const nowStep = started() && step
     const idx = nowStep && step.kind === 'lesson' ? step.level.lessons.indexOf(step.lesson) + 1 : 0
-    const heroKicker = nowStep ? (step.kind === 'lesson' ? 'Up next' : `Level ${step.level.number} exam`) : 'Piano course'
-    const heroTitle = nowStep ? (step.kind === 'lesson' ? step.lesson.title : step.level.exam.title) : started() ? `${sum.lessonsDone} of ${sum.lessonsTotal} lessons done` : 'Learn piano, one small step at a time'
-    const heroSub = nowStep && step.kind === 'lesson' ? `Level ${step.level.number}${dot()}Lesson ${idx} of ${step.level.lessons.length}${dot()}${step.lesson.minutes} min` : nowStep ? 'All the lessons are done. Show what you can do.' : sub
-    const summary = started() ? `<p class="cr-summary">Level ${currentLevelNumber()} of ${COURSE.levels.length}<span class="cr-dot"></span>${sum.lessonsDone} of ${sum.lessonsTotal} lessons${sum.minutesPractised ? `<span class="cr-dot"></span>${sum.minutesPractised} min practised` : ''}</p>` : ''
-    const hero = `${summary}<section class="cr-hero" aria-label="Your course">
+    const heroKicker = nowStep ? (step.kind === 'lesson' ? tr('Up next') : tr('Level {0} exam', step.level.number)) : tr('Piano course')
+    const heroTitle = nowStep ? (step.kind === 'lesson' ? step.lesson.title : step.level.exam.title) : started() ? tr('{0} of {1} lessons done', sum.lessonsDone, sum.lessonsTotal) : tr('Learn piano, one small step at a time')
+    const heroSub = nowStep && step.kind === 'lesson' ? tr('Level {0}{1}Lesson {2} of {3}{4}{5} min', step.level.number, dot(), idx, step.level.lessons.length, dot(), step.lesson.minutes) : nowStep ? tr('All the lessons are done. Show what you can do.') : sub
+    const summary = started() ? `<p class="cr-summary">${trHtml('Level {0} of {1}', currentLevelNumber(), COURSE.levels.length)}<span class="cr-dot"></span>${trHtml('{0} of {1} lessons{2}', sum.lessonsDone, sum.lessonsTotal, sum.minutesPractised ? `<span class="cr-dot"></span>${trHtml('{0} min practised', sum.minutesPractised)}` : '')}</p>` : ''
+    const hero = `${summary}<section class="cr-hero" aria-label="${trHtml('Your course')}">
       ${ring(sum.percent, `<b>${sum.percent}</b><i>%</i>`, 'big')}
       <div class="cr-hero-text">
         <div class="kicker">${esc(heroKicker)}</div>
@@ -536,12 +540,12 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
       <button class="primary btn-l" data-act="continue">${icon('play', 'cr-btn-ic')}${esc(cta)}</button>
     </section>`
     const seg = (value, text) => `<button type="button" class="cr-seg-b" data-act="order" data-value="${value}" aria-pressed="${order === value}">${text}</button>`
-    const orderBar = `<div class="cr-order"><span class="cr-order-l" id="cr-order-l">Course order</span>
-      <div class="cr-seg" role="group" aria-labelledby="cr-order-l">${seg('guided', 'Guided')}${seg('open', 'Open')}</div>
-      <span class="cr-order-h">${order === 'open' ? 'Everything opens straight away. Only the next lesson is marked.' : 'Asks before you start something that comes later.'}</span></div>`
+    const orderBar = `<div class="cr-order"><span class="cr-order-l" id="cr-order-l">${trHtml('Course order')}</span>
+      <div class="cr-seg" role="group" aria-labelledby="cr-order-l">${seg('guided', tr('Guided'))}${seg('open', tr('Open'))}</div>
+      <span class="cr-order-h">${order === 'open' ? tr('Everything opens straight away. Only the next lesson is marked.') : tr('Asks before you start something that comes later.')}</span></div>`
     const cur = currentLevelNumber()
     const cards = COURSE.levels.map((level) => levelCard(level, level.number === cur && !!step)).join('')
-    return `${placementBox()}${hero}${orderBar}<ol class="cr-path" aria-label="Levels">${cards}</ol>`
+    return `${placementBox()}${hero}${orderBar}<ol class="cr-path" aria-label="${trHtml('Levels')}">${cards}</ol>`
   }
 
   /** The compact card at the top of the map: the offer for a new learner, a run in progress, or the result once. */
@@ -552,18 +556,18 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     const r = run()
     if (r?.state === 'done' && placementDoneOn) {
       const start = placementStart(r)
-      return box('Your level', placementMessage(start), `<button class="ghost" data-act="place-close">Close</button><button class="primary" data-act="place-go">Start level ${start}</button>`, ' result')
+      return box(tr('Your level'), placementMessage(start), `<button class="ghost" data-act="place-close">${trHtml('Close')}</button><button class="primary" data-act="place-go">${trHtml('Start level {0}', start)}</button>`, ' result')
     }
     const card = placementLevels(eng).length ? placementCard(eng, progress, getExperience()) : null
     if (card === 'offer') {
-      return box('Already play a little?', 'Take the level exams one after another and start where you fit. Stop whenever you like.',
-        '<button class="ghost" data-act="place-skip">Skip test</button><button class="primary" data-act="place-find">Find my level</button>')
+      return box(tr('Already play a little?'), tr('Take the level exams one after another and start where you fit. Stop whenever you like.'),
+        `<button class="ghost" data-act="place-skip">${trHtml('Skip test')}</button><button class="primary" data-act="place-find">${trHtml('Find my level')}</button>`)
     }
     if (card === 'running') {
       const n = nextPlacementLevel(eng, r)
-      const done = r.lastPassed ? `Passed so far: up to level ${r.lastPassed}. ` : ''
-      return box('Finding your level', n ? `${done}Next: the level ${n} exam.` : `${done}No more tests are available.`,
-        `<button class="link" data-act="place-stop">Stop here</button>${n ? '<button class="primary" data-act="place-next">Continue</button>' : ''}`)
+      const done = r.lastPassed ? tr('Passed so far: up to level {0}. ', r.lastPassed) : ''
+      return box(tr('Finding your level'), n ? tr('{0}Next: the level {1} exam.', done, n) : tr('{0}No more tests are available.', done),
+        `<button class="link" data-act="place-stop">${trHtml('Stop here')}</button>${n ? `<button class="primary" data-act="place-next">${trHtml('Continue')}</button>` : ''}`)
     }
     return ''
   }
@@ -580,26 +584,26 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     const passed = !!ownGet(progress.exams, level.id)?.passed
     const state = level.draft ? 'soon' : passed ? 'done' : !s.unlocked ? 'ahead' : 'open'
     const locked = state !== 'soon' && levelLocked(level)
-    const stateText = locked ? 'Keylight Premium' : { soon: 'Coming soon', ahead: s.done ? '' : order === 'open' ? 'Not started' : 'Comes later', done: 'Complete', open: '' }[state]   // the open level is the card with the light; no pill and no second Continue (the hero has it)
+    const stateText = locked ? tr('Keylight Premium') : { soon: tr('Coming soon'), ahead: s.done ? '' : order === 'open' ? tr('Not started') : tr('Comes later'), done: tr('Complete'), open: '' }[state]   // the open level is the card with the light; no pill and no second Continue (the hero has it)
     const open = view.expanded.has(level.number) && state !== 'soon'
     const node = state === 'soon' ? icon('lock', 'cr-node-ic') : state === 'done' ? icon('check', 'cr-node-ic') : `<b>${level.number}</b>`
     let action = ''
     if (state === 'ahead') {
       const before = levelOf(level.number - 1)
       const canPlace = before && !before.draft && before.exam && unlockedLevel(before.number)
-      action = `${canPlace ? `<button class="ghost cr-small" data-act="placement" data-level="${before.number}" aria-label="Placement test for level ${level.number}">Placement</button>` : ''}<button class="ghost cr-small" data-act="skip" data-level="${level.number}" aria-label="Skip ahead to level ${level.number}">Skip ahead</button>`
+      action = `${canPlace ? `<button class="ghost cr-small" data-act="placement" data-level="${before.number}" aria-label="${trHtml('Placement test for level {0}', level.number)}">${trHtml('Placement')}</button>` : ''}<button class="ghost cr-small" data-act="skip" data-level="${level.number}" aria-label="${trHtml('Skip ahead to level {0}', level.number)}">${trHtml('Skip ahead')}</button>`
     }
     const body = open ? expandHtml(level, true) : ''
     const keysHint = state !== 'soon' && level.keys > 24 && usesScreenKeys()
-      ? '<span class="cr-lb">The on-screen keys widen for pieces that need more notes. A full-size keyboard gives you more room.</span>'
+      ? `<span class="cr-lb">${trHtml('The on-screen keys widen for pieces that need more notes. A full-size keyboard gives you more room.')}</span>`
       : ''
-    const meta = state === 'soon' ? 'Outline only for now' : `${lessons.length} lessons<span class="cr-dot"></span>about ${mins} min<span class="cr-keys"><span class="cr-dot"></span>${level.keys} keys</span>${s.done ? `<span class="cr-dot"></span>${s.done} done` : ''}`
+    const meta = state === 'soon' ? tr('Outline only for now') : `${esc(lessonCount(lessons.length))}<span class="cr-dot"></span>${trHtml('about {0} min', mins)}<span class="cr-keys"><span class="cr-dot"></span>${trHtml('{0} keys', level.keys)}</span>${s.done ? `<span class="cr-dot"></span>${trHtml('{0} done', s.done)}` : ''}`
     return `<li class="cr-level st-${state}${current ? ' cur' : ''}" id="cr-level-${level.number}">
       <div class="cr-node">${ring(s.percent, node, state === 'done' ? 'done' : '')}</div>
       <div class="cr-card">
         <div class="cr-top">
           <button class="cr-toggle" data-act="toggle" data-level="${level.number}" aria-expanded="${open}" ${state === 'soon' ? 'aria-disabled="true"' : `aria-controls="cr-ls-${level.number}"`}>
-            ${icon('chevron', 'cr-tg-ch')}<span class="cr-lk">${caps('LEVEL ' + level.number)}${dot()}${esc(levelTag(level))}</span>
+            ${icon('chevron', 'cr-tg-ch')}<span class="cr-lk">${caps(tr('LEVEL {0}', level.number))}${dot()}${esc(levelTag(level))}</span>
             <span class="cr-lt">${esc(level.title)}</span>
             <span class="cr-lb">${esc(level.blurb)}</span>
             <span class="cr-lm">${meta}</span>
@@ -617,10 +621,10 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     const locked = st !== 'soon' && levelLocked(level)
     const reviewOnly = st === 'ahead' && level.number < placedAt(progress)   // below the level "Find my level" chose
     const rec = st === 'ahead' && order === 'guided' && !reviewOnly ? recommended() : null
-    const word = locked ? 'Keylight Premium' : { soon: 'Coming soon', done: 'Done', open: 'Up next', ahead: rec ? 'Comes later' : reviewOnly ? 'Review' : '' }[st]
-    const spoken = st === 'ahead' && !locked ? (rec ? `comes after ${rec.name}` : reviewOnly ? 'review' : '') : word
+    const word = locked ? tr('Keylight Premium') : { soon: tr('Coming soon'), done: tr('Done'), open: tr('Up next'), ahead: rec ? tr('Comes later') : reviewOnly ? tr('Review') : '' }[st]
+    const spoken = st === 'ahead' && !locked ? (rec ? tr('comes after {0}', rec.name) : reviewOnly ? tr('Review') : '') : word
     const cur = st === 'open' && nextStep(eng, progress)?.lesson?.id === lesson.id
-    const label = [`Lesson ${i + 1}`, lesson.title, `${lesson.minutes} minutes`, spoken].filter(Boolean).map(esc).join(', ')
+    const label = [tr('Lesson {0}', i + 1), lesson.title, tr('{0} minutes', lesson.minutes), spoken].filter(Boolean).map(esc).join(', ')
     return `<li><button class="cr-lrow ${st}${cur ? ' cur' : ''}" data-act="lesson" data-id="${lesson.id}" ${st === 'soon' ? 'disabled' : ''} ${cur ? 'aria-current="step"' : ''} aria-label="${label}">
       ${statusIcon(locked ? 'soon' : st)}<span class="cr-ltxt"><span class="cr-ln">${i + 1}. ${esc(lesson.title)}</span><span class="cr-lg">${esc(lesson.goal)}</span></span>
       <span class="cr-lw ${st}">${word}</span>${icon('chevron', 'cr-lch')}</button></li>`
@@ -629,11 +633,11 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     if (!level.exam || level.draft) return ''
     const st = examStatus(eng, progress, level.number)
     const rec = ownGet(progress.exams, level.id)
-    const word = st === 'done' ? 'Passed' + (rec?.placement ? ' (placement)' : '') : st === 'open' ? 'Ready' : 'After the lessons'
+    const word = st === 'done' ? tr('Passed{0}', rec?.placement ? tr(' (placement)') : '') : st === 'open' ? tr('Ready') : tr('After the lessons')
     const after = st === 'ahead' && order === 'guided' ? recommended() : null
-    return `<li><button class="cr-lrow exam ${st}" data-act="exam" data-level="${level.number}" aria-label="${esc(`Level ${level.number} exam, ${word}${after ? ', comes after ' + after.name : ''}`)}">
+    return `<li><button class="cr-lrow exam ${st}" data-act="exam" data-level="${level.number}" aria-label="${esc(tr('Level {0} exam, {1}{2}', level.number, word, after ? tr(', comes after {0}', after.name) : ''))}">
       <span class="cr-si ${st === 'done' ? 'done' : st === 'open' ? 'open' : 'ahead'}">${icon(st === 'done' ? 'check' : 'flag', 'cr-si-ic')}</span>
-      <span class="cr-ltxt"><span class="cr-ln">${esc(level.exam.title)}</span><span class="cr-lg">${level.exam.items.length} short tasks${dot()}pass at ${level.exam.passPercent}%${rec ? `${dot()}best ${Math.round(rec.percent)}%` : ''}</span></span>
+      <span class="cr-ltxt"><span class="cr-ln">${esc(level.exam.title)}</span><span class="cr-lg">${trHtml('{0}{1}pass at {2}%{3}', esc(taskCount(level.exam.items.length)), dot(), level.exam.passPercent, rec ? tr('{0}best {1}%', dot(), Math.round(rec.percent)) : '')}</span></span>
       <span class="cr-lw ${st}">${word}</span>${icon('chevron', 'cr-lch')}</button></li>`
   }
 
@@ -645,14 +649,14 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     const runnable = isRunnable(item)
     const need = passText(item)
     let stat
-    if (!runnable) stat = '<span class="cr-is soon">Coming soon</span>'
-    else if (done) stat = `<span class="cr-is done">${icon('check', 'cr-is-ic')}Done${dot()}${pct(rec.accuracy)}%</span>`
-    else if (rec) stat = `<span class="cr-is tried">Best ${pct(rec.accuracy)}%${dot()}aim for ${need}</span>`
-    else stat = `<span class="cr-is">Aim for ${need}</span>`
-    const verb = !runnable ? '' : done ? 'Again' : rec ? 'Try again' : 'Start'
+    if (!runnable) stat = `<span class="cr-is soon">${trHtml('Coming soon')}</span>`
+    else if (done) stat = `<span class="cr-is done">${trHtml('{0}Done{1}{2}%', icon('check', 'cr-is-ic'), dot(), pct(rec.accuracy))}</span>`
+    else if (rec) stat = `<span class="cr-is tried">${trHtml('Best {0}%{1}aim for {2}', pct(rec.accuracy), dot(), need)}</span>`
+    else stat = `<span class="cr-is">${trHtml('Aim for {0}', need)}</span>`
+    const verb = !runnable ? '' : done ? tr('Again') : rec ? tr('Try again') : tr('Start')
     return `<li class="cr-item${done ? ' done' : ''}${runnable ? '' : ' soon'}">
       <span class="cr-it-ic">${icon(TYPE_ICON[full.type] || 'keys')}</span>
-      <span class="cr-it-body"><span class="cr-it-t">${esc(full.title)}</span><span class="cr-it-k">${esc(owner.kind === 'exam' ? taskLine(full) : TYPE_LABEL[full.type] || full.type)}${runnable ? '' : dot() + 'optional for now'}</span></span>
+      <span class="cr-it-body"><span class="cr-it-t">${esc(full.title)}</span><span class="cr-it-k">${esc(owner.kind === 'exam' ? taskLine(full) : TYPE_LABEL[full.type] || full.type)}${runnable ? '' : tr('{0}optional for now', dot())}</span></span>
       ${stat}
       ${runnable ? `<button class="${done ? 'ghost' : 'primary'} cr-small" data-act="start" data-item="${item.id}" aria-label="${verb}: ${esc(full.title)}">${verb}</button>` : ''}</li>`
   }
@@ -664,13 +668,13 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
   }
   function itemList(ov) {
     const shown = ov.full.items.map((fi) => ov.items.find((it) => it.id === fi.id) || { ...fi, soon: true })
-    return `<ul class="cr-items" aria-label="${ov.kind === 'exam' ? 'Exam tasks' : 'Practice items'}">${shown.map((it) => itemRow(ov, it)).join('')}</ul>`
+    return `<ul class="cr-items" aria-label="${ov.kind === 'exam' ? tr('Exam tasks') : tr('Practice items')}">${shown.map((it) => itemRow(ov, it)).join('')}</ul>`
   }
   function followUp() {
     const step = nextStep(eng, progress)
-    if (!step) return { label: 'Back to the course', act: 'map' }
-    if (step.kind === 'lesson') return { label: 'Next lesson', sub: step.lesson.title, act: 'continue' }
-    return { label: 'Take the level exam', sub: step.level.exam.title, act: 'continue' }
+    if (!step) return { label: tr('Back to the course'), act: 'map' }
+    if (step.kind === 'lesson') return { label: tr('Next lesson'), sub: step.lesson.title, act: 'continue' }
+    return { label: tr('Take the level exam'), sub: step.level.exam.title, act: 'continue' }
   }
 
   function renderLesson() {
@@ -685,25 +689,25 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     const need = elesson.pass.minItemsDone
     const fu = followUp()
     const banner = done ? `<div class="cr-complete" role="status"><span class="cr-complete-mark">${icon('check', 'cr-complete-ic')}</span>
-      <div><div class="cr-complete-t">Lesson complete</div><div class="cr-complete-s">${esc(fu.sub ? 'Up next: ' + fu.sub : 'Nicely done. You can keep practising any item.')}</div></div>
+      <div><div class="cr-complete-t">${trHtml('Lesson complete')}</div><div class="cr-complete-s">${esc(fu.sub ? tr('Up next: {0}', fu.sub) : tr('Nicely done. You can keep practising any item.'))}</div></div>
       <button class="primary" data-act="${fu.act}">${esc(fu.label)}</button></div>` : ''
     const teach = lesson.teach.map((t) => `<p>${esc(t)}</p>`).join('')
-    const tip = lesson.tip ? `<aside class="cr-tip">${icon('tip', 'cr-tip-ic')}<div><b>Tip</b><p>${esc(lesson.tip)}</p></div></aside>` : ''
+    const tip = lesson.tip ? `<aside class="cr-tip">${icon('tip', 'cr-tip-ic')}<div><b>${trHtml('Tip')}</b><p>${esc(lesson.tip)}</p></div></aside>` : ''
     const dia = lesson.diagram ? `<figure class="cr-fig">${diagramHtml(lesson.diagram)}</figure>` : ''
-    const hint = need > 0 ? `${Math.min(doneCount, need)} of ${need} needed` : ''
+    const hint = need > 0 ? tr('{0} of {1} needed', Math.min(doneCount, need), need) : ''
     return `<div class="cr-page" data-focus-root>
-      <button class="cr-back" data-act="map">${icon('back', 'cr-back-ic')}<span>Level ${level.number}${dot()}${esc(level.title)}</span></button>
+      <button class="cr-back" data-act="map">${icon('back', 'cr-back-ic')}<span>${trHtml('Level {0}{1}{2}', level.number, dot(), esc(level.title))}</span></button>
       <header class="cr-lhead">
-        <div class="kicker">${caps('LESSON ' + (idx + 1) + ' OF ' + level.lessons.length)}<span class="cr-dot"></span>${lesson.minutes} ${up('min')}</div>
+        <div class="kicker">${caps(tr('LESSON {0} OF {1}', idx + 1, level.lessons.length))}<span class="cr-dot"></span>${lesson.minutes} ${up(tr('min'))}</div>
         <h2 class="cr-title" tabindex="-1" data-focus="page">${esc(lesson.title)}</h2>
         <p class="cr-goal">${esc(lesson.goal)}</p>
       </header>
       ${banner}
       <div class="cr-cols">
         <article class="cr-prose">${dia}${teach}${tip}</article>
-        <aside class="cr-sidecard" aria-label="Practice checklist">
-          <div class="cr-sc-head"><h3>Practice</h3><span class="cr-sc-n">${hint}</span></div>
-          <div class="cr-bar" role="img" aria-label="${Math.min(doneCount, need)} of ${need} items needed"><i style="width:${need ? Math.min(100, (doneCount / need) * 100) : 0}%"></i></div>
+        <aside class="cr-sidecard" aria-label="${trHtml('Practice checklist')}">
+          <div class="cr-sc-head"><h3>${trHtml('Practice')}</h3><span class="cr-sc-n">${hint}</span></div>
+          <div class="cr-bar" role="img" aria-label="${trHtml('{0} of {1} items needed', Math.min(doneCount, need), need)}"><i style="width:${need ? Math.min(100, (doneCount / need) * 100) : 0}%"></i></div>
           ${itemList(ov)}
         </aside>
       </div></div>`
@@ -726,21 +730,21 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     if (score) {
       const ok = score.passed || passedAt?.passed
       result = `<div class="cr-complete ${ok ? '' : 'miss'}" role="status"><span class="cr-complete-mark">${icon(ok ? 'check' : 'flag', 'cr-complete-ic')}</span>
-        <div><div class="cr-complete-t">${ok ? 'Exam passed' : 'Not quite yet'}: ${Math.round(score.percent)}%</div>
-        <div class="cr-complete-s">${ok ? (passedAt?.placement ? 'Passed as a placement test: the next level is open.' : 'The next level is open.') : `You need ${exam.passPercent}%${exam.minTaskPercent ? ` overall and at least ${exam.minTaskPercent}% on each task` : ''}.${placeBox ? '' : ' Try the weaker tasks again: your best result of each counts.'}`}</div></div>
-        ${ok && !placeBox ? `<button class="primary" data-act="continue">${nextStep(eng, progress)?.kind === 'lesson' ? 'Next lesson' : 'See the course'}</button>` : ''}</div>`
+        <div><div class="cr-complete-t">${ok ? tr('Exam passed') : tr('Not quite yet')}: ${Math.round(score.percent)}%</div>
+        <div class="cr-complete-s">${ok ? (passedAt?.placement ? tr('Passed as a placement test: the next level is open.') : tr('The next level is open.')) : tr('You need {0}%{1}.{2}', exam.passPercent, exam.minTaskPercent ? tr(' overall and at least {0}% on each task', exam.minTaskPercent) : '', placeBox ? '' : tr(' Try the weaker tasks again: your best result of each counts.'))}</div></div>
+        ${ok && !placeBox ? `<button class="primary" data-act="continue">${nextStep(eng, progress)?.kind === 'lesson' ? tr('Next lesson') : tr('See the course')}</button>` : ''}</div>`
     }
-    const note = placeBox || (lessonsLeft ? '<p class="cr-note">You have lessons left in this level. Taking the exam now counts as a placement test: pass it and the next level opens.</p>' : '')
+    const note = placeBox || (lessonsLeft ? `<p class="cr-note">${trHtml('You have lessons left in this level. Taking the exam now counts as a placement test: pass it and the next level opens.')}</p>` : '')
     return `<div class="cr-page" data-focus-root>
-      <button class="cr-back" data-act="map">${icon('back', 'cr-back-ic')}<span>Level ${level.number}${dot()}${esc(level.title)}</span></button>
+      <button class="cr-back" data-act="map">${icon('back', 'cr-back-ic')}<span>${trHtml('Level {0}{1}{2}', level.number, dot(), esc(level.title))}</span></button>
       <header class="cr-lhead">
-        <div class="kicker">${caps('LEVEL ' + level.number + ' EXAM')}<span class="cr-dot"></span>${caps('PASS AT ' + exam.passPercent + '%')}</div>
+        <div class="kicker">${caps(tr('LEVEL {0} EXAM', level.number))}<span class="cr-dot"></span>${caps(tr('PASS AT {0}%', exam.passPercent))}</div>
         <h2 class="cr-title" tabindex="-1" data-focus="page">${esc(exam.title)}</h2>
-        <p class="cr-goal">${eexam.items.length} short tasks. Your overall score is the average of the tasks${exam.minTaskPercent ? `, and no task may fall below ${exam.minTaskPercent}%` : ''}.</p>
+        <p class="cr-goal">${trHtml('{0}. Your overall score is the average of the tasks{1}.', esc(taskCount(eexam.items.length)), exam.minTaskPercent ? tr(', and no task may fall below {0}%', exam.minTaskPercent) : '')}</p>
       </header>
       ${result}${note}
-      <div class="cr-cols single"><aside class="cr-sidecard wide" aria-label="Exam tasks"><div class="cr-sc-head"><h3>Tasks</h3><span class="cr-sc-n">${eexam.items.filter((it) => recs[it.id]).length} of ${eexam.items.length} tried</span></div>${itemList(ov)}</aside></div>
-      ${stopFooter ? '<footer class="cr-foot"><button class="link" data-act="place-stop">Stop here</button></footer>' : ''}</div>`
+      <div class="cr-cols single"><aside class="cr-sidecard wide" aria-label="${trHtml('Exam tasks')}"><div class="cr-sc-head"><h3>${trHtml('Tasks')}</h3><span class="cr-sc-n">${trHtml('{0} of {1} tried', eexam.items.filter((it) => recs[it.id]).length, eexam.items.length)}</span></div>${itemList(ov)}</aside></div>
+      ${stopFooter ? `<footer class="cr-foot"><button class="link" data-act="place-stop">${trHtml('Stop here')}</button></footer>` : ''}</div>`
   }
 
   /** On an exam page that is part of a "Find my level" run: where the run stands, and its result once it ends here. */
@@ -752,17 +756,17 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     const box = (title, text, acts, cls = '') => `<div class="cr-place inline${cls}" role="status"><div class="cr-place-text"><h3 class="cr-place-t">${esc(title)}</h3><p class="cr-place-s">${esc(text)}</p></div><div class="cr-place-acts">${acts}</div></div>`
     if (r.state === 'done' && placementDoneOn === exam.id) {
       const start = placementStart(r)
-      return box('Your level', placementMessage(start), `<button class="primary" data-act="place-go">Start level ${start}</button>`, ' result')
+      return box(tr('Your level'), placementMessage(start), `<button class="primary" data-act="place-go">${trHtml('Start level {0}', start)}</button>`, ' result')
     }
     if (r.state !== 'running') return ''
     const want = nextPlacementLevel(eng, r)
     if (level.number === want) {
       stopFooter = true
-      return box(`Finding your level: test ${want} of ${total}`, 'Do every task. Pass this exam to try the next level. The first exam you do not pass sets where you start.', '')
+      return box(tr('Finding your level: test {0} of {1}', want, total), tr('Do every task. Pass this exam to try the next level. The first exam you do not pass sets where you start.'), '')
     }
     if (level.number === r.lastPassed && want) {
       stopFooter = true
-      return box('Passed', `Next test: the level ${want} exam.`, '<button class="primary" data-act="place-next">Next test</button>')
+      return box(tr('Passed'), tr('Next test: the level {0} exam.', want), `<button class="primary" data-act="place-next">${trHtml('Next test')}</button>`)
     }
     return ''
   }
@@ -782,23 +786,23 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
       const chosen = answered && view.answer === orig
       const correct = answered && orig === p.answer
       const cls = correct ? ' right' : chosen ? ' wrong' : ''
-      const tag = correct ? '<span class="cr-opt-tag">Correct answer</span>' : chosen ? '<span class="cr-opt-tag">Your answer</span>' : ''
+      const tag = correct ? `<span class="cr-opt-tag">${trHtml('Correct answer')}</span>` : chosen ? `<span class="cr-opt-tag">${trHtml('Your answer')}</span>` : ''
       return `<button class="cr-opt${cls}" data-act="answer" data-i="${orig}" ${answered ? 'aria-disabled="true"' : ''} aria-pressed="${chosen}"><span class="cr-opt-l">${letters[k]}</span><span class="cr-opt-t">${esc(p.options[orig])}</span>${tag}${correct ? icon('check', 'cr-opt-ic') : chosen ? icon('lock', 'cr-opt-ic wrongic') : ''}</button>`
     }).join('')
     const place = answered && placementAction(view.ownerId)
     const placementTask = answered && nextPlacementTask(view.ownerId)
     const nxt = placementTask || (answered && right ? nextItem(view.ownerId, item.id) : null)
-    const fb = answered ? `<div class="cr-fb ${right ? 'ok' : 'no'}" role="status"><div class="cr-fb-t">${icon(right ? 'check' : 'tip', 'cr-fb-ic')}${right ? 'Correct' : 'Not quite'}</div><p>${esc(p.why)}</p></div>` : ''
-    const backLabel = `Back to ${ov.kind === 'exam' ? 'the exam' : 'lesson'}`
+    const fb = answered ? `<div class="cr-fb ${right ? 'ok' : 'no'}" role="status"><div class="cr-fb-t">${icon(right ? 'check' : 'tip', 'cr-fb-ic')}${right ? tr('Correct') : tr('Not quite')}</div><p>${esc(p.why)}</p></div>` : ''
+    const backLabel = tr('Back to {0}', ov.kind === 'exam' ? tr('the exam') : tr('lesson'))
     const primary = place ? `<button class="primary" data-act="place-result-action">${esc(place.label)}</button>`
-      : nxt ? `<button class="primary" data-act="theory-next" data-item="${nxt.id}">Next: ${esc(nxt.title)}</button>`
+      : nxt ? `<button class="primary" data-act="theory-next" data-item="${nxt.id}">${trHtml('Next: {0}', esc(nxt.title))}</button>`
         : right ? `<button class="primary" data-act="back-owner">${backLabel}</button>`
-          : '<button class="primary" data-act="theory-retry">Try again</button>'
+          : `<button class="primary" data-act="theory-retry">${trHtml('Try again')}</button>`
     const acts = answered ? `<div class="cr-qacts">${primary}${place || nxt || !right ? `<button class="ghost" data-act="back-owner">${backLabel}</button>` : ''}</div>` : ''
     return `<div class="cr-page narrow" data-focus-root>
       <button class="cr-back" data-act="back-owner">${icon('back', 'cr-back-ic')}<span>${esc(ov.lesson ? ov.lesson.title : ov.exam.title)}</span></button>
       <section class="cr-qcard" aria-labelledby="cr-q">
-        <div class="kicker">${caps('QUESTION ' + n + ' OF ' + theory.length)}</div>
+        <div class="kicker">${caps(tr('QUESTION {0} OF {1}', n, theory.length))}</div>
         <h2 class="cr-q" id="cr-q" tabindex="-1" data-focus="page">${esc(p.q)}</h2>
         <div class="cr-opts" role="group" aria-labelledby="cr-q">${opts}</div>
         ${fb}${acts}
@@ -889,7 +893,7 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
       const row = `[data-act="lesson"][data-id="${id}"]`
       const start = () => { mapMemo.row = row; flip = b.querySelector('.cr-ln')?.getBoundingClientRect() || null; openOwner(id) }
       if (lessonStatus(eng, progress, id) !== 'ahead' || (found && (levelLocked(found.level) || found.level.number < placedAt(progress)))) return start()
-      return openOrAsk({ trigger: `[data-act="lesson"][data-id="${id}"]`, label: found ? found.lesson.title : 'this lesson', start })
+      return openOrAsk({ trigger: `[data-act="lesson"][data-id="${id}"]`, label: found ? found.lesson.title : tr('this lesson'), start })
     }
     if (act === 'exam') {
       const l = levelOf(Number(b.dataset.level))
@@ -928,20 +932,25 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     const r = record(view.ownerId, item, { accuracy: i === item.params.answer ? 1 : 0, seconds: 8 })
     render()
     const fb = host.querySelector('.cr-fb')
-    if (fb) { fb.setAttribute('tabindex', '-1'); fb.focus({ preventScroll: true }) }
-    if (r.lessonDone && ov.kind === 'lesson') notice('Lesson complete')
+    if (fb) {
+      fb.setAttribute('tabindex', '-1')
+      fb.focus({ preventScroll: true })
+      // Translated answers can wrap below the fold. Reveal just the feedback.
+      fb.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    }
+    if (r.lessonDone && ov.kind === 'lesson') notice(tr('Lesson complete'))
   }
   async function skipAhead(n) {
     const lvl = levelOf(n)
     if (!lvl) return
     if (levelLocked(lvl)) return openPaywall()
-    if (!(await confirm(`Skip ahead to level ${n}?`, `${lvl.title} opens now, and so does every level before it. Your progress in the lessons you skip stays empty, and you can still go back to them.`, 'Skip ahead'))) return
+    if (!(await confirm(tr('Skip ahead to level {0}?', n), tr('{0} opens now, and so does every level before it. Your progress in the lessons you skip stays empty, and you can still go back to them.', lvl.title), tr('Skip ahead')))) return
     if (levelLocked(lvl)) return openPaywall()
     progress = unlockLevel(progress, n)
     save()
     view.expanded.add(n)
     render()
-    notice(`Level ${n} is open`)
+    notice(tr('Level {0} is open', n))
   }
 
   if (host) host.addEventListener('click', onClick)
@@ -953,18 +962,18 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     const step = nextStep(eng, progress)
     const fresh = !started()
     let kicker, title, sub, label, meta = ''
-    if (!step) { kicker = caps('THE COURSE'); title = fresh ? 'Learn piano from the first note' : 'You are up to date'; sub = 'More lessons are on the way.'; label = 'See the course' }
-    else if (step.kind === 'exam') { kicker = `${caps('LEVEL ' + step.level.number)}${dot()}${esc(up(step.level.title))}`; title = step.level.exam.title; sub = 'All the lessons are done. Show what you can do.'; label = 'Take the exam' }
+    if (!step) { kicker = caps(tr('THE COURSE')); title = fresh ? tr('Learn piano from the first note') : tr('You are up to date'); sub = tr('More lessons are on the way.'); label = tr('See the course') }
+    else if (step.kind === 'exam') { kicker = `${caps(tr('LEVEL {0}', step.level.number))}${dot()}${esc(up(step.level.title))}`; title = step.level.exam.title; sub = tr('All the lessons are done. Show what you can do.'); label = tr('Take the exam') }
     else {
       const i = step.level.lessons.indexOf(step.lesson) + 1
-      kicker = fresh ? caps('THE COURSE') : `${caps('LEVEL ' + step.level.number)}${dot()}${esc(up(step.level.title))}`
-      title = fresh ? 'Learn piano from the first note' : step.lesson.title
-      sub = fresh ? 'Short lessons, tunes with your own keys lighting the way. No experience needed.' : step.lesson.goal
-      meta = `<span><svg><use href="#i-clock"/></svg>${step.lesson.minutes} min</span><span>Lesson ${i} of ${step.level.lessons.length}</span>`
-      label = fresh ? 'Start the course' : 'Continue'
-      if (fresh) meta = `<span><svg><use href="#i-clock"/></svg>${step.lesson.minutes} min first lesson</span><span>${sum.lessonsTotal} lessons</span>`
+      kicker = fresh ? caps(tr('THE COURSE')) : `${caps(tr('LEVEL {0}', step.level.number))}${dot()}${esc(up(step.level.title))}`
+      title = fresh ? tr('Learn piano from the first note') : step.lesson.title
+      sub = fresh ? tr('Short lessons, tunes with your own keys lighting the way. No experience needed.') : step.lesson.goal
+      meta = `<span><svg><use href="#i-clock"/></svg>${trHtml('{0} min', step.lesson.minutes)}</span><span>${trHtml('Lesson {0} of {1}', i, step.level.lessons.length)}</span>`
+      label = fresh ? tr('Start the course') : tr('Continue')
+      if (fresh) meta = `<span><svg><use href="#i-clock"/></svg>${trHtml('{0} min first lesson', step.lesson.minutes)}</span><span>${esc(lessonCount(sum.lessonsTotal))}</span>`
     }
-    homeHost.innerHTML = `<div class="rail-head"><h2>${fresh ? 'The piano course' : 'Your course'}</h2><button class="link" data-act="home-map">See the course<svg><use href="#i-chevron"/></svg></button></div>
+    homeHost.innerHTML = `<div class="rail-head"><h2>${fresh ? tr('The piano course') : tr('Your course')}</h2><button class="link" data-act="home-map">${trHtml('See the course')}<svg><use href="#i-chevron"/></svg></button></div>
       <div class="course-card${fresh ? ' fresh' : ''}">
         ${ring(sum.percent, `<b>${sum.percent}</b><i>%</i>`, 'big')}
         <div class="cc-body">
@@ -990,7 +999,7 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     upNext() {
       const step = nextStep(eng, progress)
       if (!step) return null
-      if (step.kind === 'exam') return { kind: 'exam', id: step.level.exam.id, title: step.level.exam.title, goal: 'All the lessons are done. Show what you can do.', minutes: 0, fresh: false, bar: null }
+      if (step.kind === 'exam') return { kind: 'exam', id: step.level.exam.id, title: step.level.exam.title, goal: tr('All the lessons are done. Show what you can do.'), minutes: 0, fresh: false, bar: null }
       return { kind: 'lesson', id: step.lesson.id, title: step.lesson.title, goal: step.lesson.goal, minutes: step.lesson.minutes, fresh: !started(), bar: firstBar(step.lesson), number: step.level.lessons.indexOf(step.lesson) + 1, count: step.level.lessons.length, level: step.level.number }
     },
     /** What a back swipe reveals: the layer below the page on show ({ html, scroll }), or null on the map (nothing to go back to here). */
@@ -1009,7 +1018,7 @@ export function mountCourse({ host, homeHost, runItem, goto, notice: rawNotice =
     refreshHome() { sync(); renderHome() },
     refreshExperience() { if (view.name === 'map') render() },
     record, openOwner, returnToOwner, openStep, nextItem, nextAction, startItem, findMyLevel,
-    ownerTitle: (id) => { const o = findOwner(COURSE, id); return o ? (o.lesson || o.exam).title : 'Back' },
+    ownerTitle: (id) => { const o = findOwner(COURSE, id); return o ? (o.lesson || o.exam).title : tr('Back') },
     get progress() { return progress },
     get unsaved() { return dirty },
     get view() { return view },

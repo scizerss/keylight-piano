@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 import { createMidiOut } from './midi-out.js'
 import { airwavePort, createAirwave, createAirwavePedal } from './airwave.js'
 import { setAirExpression, setSustain } from './audio.js'
@@ -20,7 +21,7 @@ export function mountPerformanceControls(notice) {
       if (pedalPort !== port || !pedalToggle.checked) return
       pedal.dispose()
       pedalToggle.checked = false
-      notice('Could not open the Airwave pedal. Reconnect it and try again.')
+      notice(tr('Could not open the Airwave pedal. Reconnect it and try again.'))
     }
   }
   pedalToggle.onchange = usePedal
@@ -32,19 +33,19 @@ export function mountPerformanceControls(notice) {
     const state = gesture.getState()
     const hasTilt = state.gestures.tiltLeft !== undefined || state.gestures.tiltRight !== undefined
     setAirExpression({ ...value, tilt: hasTilt ? value.tilt * 2 - 1 : 0 })
-    gestureStatus.textContent = state.status === 'receiving' ? `Receiving gestures: raise ${Math.round(value.raise * 100)}%, grasp ${Math.round(value.grasp * 100)}%`
-      : state.connected ? 'Waiting for expression MIDI from host software' : 'Off or disconnected'
+    gestureStatus.textContent = state.status === 'receiving' ? tr('Receiving gestures: raise {0}%, grasp {1}%', Math.round(value.raise * 100), Math.round(value.grasp * 100))
+      : state.connected ? tr('Waiting for expression MIDI from host software') : tr('Off or disconnected')
   } })
   const fill = (select, ports, selected) => {
-    select.replaceChildren(Object.assign(document.createElement('option'), { value: '', textContent: 'Off' }),
-      ...ports.map((port) => Object.assign(document.createElement('option'), { value: port.id, textContent: port.name || 'Unnamed MIDI port' })))
+    select.replaceChildren(Object.assign(document.createElement('option'), { value: '', textContent: tr('Off') }),
+      ...ports.map((port) => Object.assign(document.createElement('option'), { value: port.id, textContent: port.name || tr('Unnamed MIDI port') })))
     select.value = ports.some((port) => port.id === selected) ? selected : ''
   }
   const updateOutput = () => {
     const state = output.status()
     outputSelect.value = state.selectedId || ''
     panicButton.disabled = !state.selectedId
-    outputStatus.textContent = state.error || (state.selectedId ? 'Your live playing is routed to this instrument' : 'Off. Keyboard lighting uses its own connection.')
+    outputStatus.textContent = state.error || (state.selectedId ? tr('Your live playing is routed to this instrument') : tr('Off. Keyboard lighting uses its own connection.'))
   }
   outputSelect.onchange = () => { output.select(outputSelect.value); updateOutput() }
   gestureSelect.onchange = async () => {
@@ -57,11 +58,11 @@ export function mountPerformanceControls(notice) {
       try { await port.open() } catch (error) {
         if (!(error instanceof Error)) throw error
         if (gesturePort !== port) return
-        gesture.disconnect(); gestureId = ''; gesturePort = null; gestureSelect.value = ''; notice('Gesture input unavailable: ' + error.message)
+        gesture.disconnect(); gestureId = ''; gesturePort = null; gestureSelect.value = ''; notice(tr('Gesture input unavailable: {0}', error.message))
       }
     }
   }
-  panicButton.onclick = () => { const sent = output.panic(); updateOutput(); notice(sent ? 'Sent sustain-off and all-notes-off to the selected external instrument' : 'No external instrument is connected') }
+  panicButton.onclick = () => { const sent = output.panic(); updateOutput(); notice(sent ? tr('Sent sustain-off and all-notes-off to the selected external instrument') : tr('No external instrument is connected')) }
   updateOutput()
   const api = {
     updateMidi(midi, inputs = [], lightOutputs = [], reservedInputs = []) {

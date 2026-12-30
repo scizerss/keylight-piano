@@ -1,3 +1,5 @@
+import { countText, language, tr } from './i18n.js'
+import { makeNoteNames } from './note-names.js'
 // Library discovery and the daily goal: pure helpers, no DOM and no storage, so the self-test can check them.
 
 /** Daily practice goals offered in Settings, in minutes. */
@@ -43,9 +45,9 @@ export const ERAS = ['Traditional', 'Baroque', 'Classical', 'Romantic', 'Impress
 export const MOODS = ['Calm', 'Bright', 'Dramatic', 'Playful', 'Melancholy', 'Tender', 'Grand']
 /** Length buckets by seconds: short under 2 minutes, medium 2 to 5 minutes, long over 5. */
 export const LENGTHS = [
-  { id: 'short', label: 'Short', hint: 'Under 2 min' },
-  { id: 'medium', label: 'Medium', hint: '2 to 5 min' },
-  { id: 'long', label: 'Long', hint: 'Over 5 min' }
+  { id: 'short', label: tr('Short'), hint: tr('Under 2 min') },
+  { id: 'medium', label: tr('Medium'), hint: tr('2 to 5 min') },
+  { id: 'long', label: tr('Long'), hint: tr('Over 5 min') }
 ]
 export const LENGTH_IDS = LENGTHS.map((l) => l.id)
 export function lengthBucket(seconds) {
@@ -148,9 +150,39 @@ export function matchesActivity(item, words) {
 }
 
 // Each song's folded text is built once and kept until a field that feeds it changes
+// Saved filters and song metadata keep their original IDs. Both the local
+// and original terms remain searchable when a player changes language.
+const tags = {
+  Traditional: tr('Traditional'), Baroque: tr('Baroque'), Classical: tr('Classical'),
+  Romantic: tr('Romantic'), Impressionist: tr('Impressionist'), Ragtime: tr('Ragtime'), Modern: tr('Modern'),
+  Calm: tr('Calm'), Bright: tr('Bright'), Dramatic: tr('Dramatic'), Playful: tr('Playful'),
+  Melancholy: tr('Melancholy'), Tender: tr('Tender'), Grand: tr('Grand'),
+  'Keylight Originals': tr('Keylight Originals'), Exercise: tr('Exercise')
+}
+export const libraryTag = tag => Object.hasOwn(tags, tag) ? tags[tag] : tag
+export const artistLabel = song => song.imported || song.importedId ? song.artist : libraryTag(song.artist)
 const searchCache = new WeakMap()
+// Lessons use local names for familiar pieces. Keep the credited title and
+// file ID intact while accepting the words a learner just saw in the course.
+const lessonTitles = new Map([
+  ['c-major-scale.xml', 'C Major Scale Do ' + makeNoteNames(language, 'solfege').letter('C')],
+  ['twinkle.xml', tr('Twinkle Twinkle Little Star')],
+  ['mary-had-a-little-lamb.xml', tr('Mary Had a Little Lamb')],
+  ['ode-to-joy.xml', tr('Ode to Joy')],
+  ['jingle-bells.xml', tr('Jingle Bells')],
+  ['au-clair-de-la-lune.xml', tr('Au clair de la lune')],
+  ['frere-jacques.xml', tr('Frère Jacques')],
+  ['happy-birthday.xml', tr('Happy Birthday')],
+  ['silent-night.xml', tr('Silent Night')],
+  ['fur-elise.xml', tr('Für Elise')],
+  ['mutopia/mutopia-931-fur-elise-woo59.mid', tr('Für Elise')]
+])
 function searchEntry(s, levelName) {
   const parts = [s.composer, s.artist, s.era, ...moodsOfSong(s), s.genre, s.level, levelName ? levelName(s.level) : '']
+  if (!s.imported && !s.importedId) {
+    parts.push(artistLabel(s), libraryTag(s.era), ...moodsOfSong(s).map(libraryTag), libraryTag(s.genre))
+    if (lessonTitles.has(s.file)) parts.push(lessonTitles.get(s.file))
+  }
   const sig = [s.title, ...parts].join('\u0001')
   const hit = searchCache.get(s)
   if (hit && hit.sig === sig) return hit
@@ -185,7 +217,7 @@ export function searchSongs(songs, query, levelName) {
 export function topComposers(songs, n = 8) { return composersOf(songs).slice(0, n) }
 
 /** What stands under a cover: "Best 86%, Easy" once it has a score, else "Easy"; your own songs have no level. */
-export function levelLine(name, best) { return [best > 0 ? `Best ${best}%` : '', name].filter(Boolean).join(', ') }
+export function levelLine(name, best) { return [best > 0 ? tr('Best {0}%', best) : '', name].filter(Boolean).join(', ') }
 
 /** "42 songs", "1 song", "No songs". */
-export function countLabel(n) { return n === 0 ? 'No songs' : n === 1 ? '1 song' : n + ' songs' }
+export function countLabel(n) { return n === 0 ? tr('No songs') : countText(n, '{0} song', '{0} songs') }

@@ -1,3 +1,4 @@
+import { countText, tr } from './i18n.js'
 // Note correction for the song in the player: change a note's pitch, start, length,
 // hand or finger, add and remove notes, undo, and correct the tempo, then save.
 //
@@ -16,11 +17,11 @@ const PAGE = 50
 // ---------- the dialog ----------
 
 const FIELDS = [
-  { field: 'pitch', label: 'Note', kind: 'text' },
-  { field: 'start', label: 'Start (s)', kind: 'number' },
-  { field: 'dur', label: 'Length (s)', kind: 'number' },
-  { field: 'hand', label: 'Hand', kind: 'hand' },
-  { field: 'finger', label: 'Finger', kind: 'finger' }
+  { field: 'pitch', label: tr('Note'), kind: 'text' },
+  { field: 'start', label: tr('Start (s)'), kind: 'number' },
+  { field: 'dur', label: tr('Length (s)'), kind: 'number' },
+  { field: 'hand', label: tr('Hand'), kind: 'hand' },
+  { field: 'finger', label: tr('Finger'), kind: 'finger' }
 ]
 const shown = (n, field) => {
   switch (field) {
@@ -28,7 +29,7 @@ const shown = (n, field) => {
     case 'start': case 'dur': return String(Math.round(n[field] * 1000) / 1000)
     case 'hand': return n.hand
     case 'finger': return n.finger ? String(n.finger) : ''
-    default: throw new Error('Unknown note field ' + field)
+    default: throw new Error(tr('Unknown note field {0}', field))
   }
 }
 const h = (tag, props = {}, kids = []) => {
@@ -52,26 +53,27 @@ export function mountEditor({ getSong, saveSong, notice, root = document.body })
   function build() {
     els.tempo = h('input', { type: 'number', min: 20, max: 400, step: 'any', className: 'ed-input', id: 'edTempo' })
     els.tempoErr = h('span', { className: 'ed-err', id: 'edTempoErr' })
-    els.undo = h('button', { type: 'button', className: 'ghost ed-tool', textContent: 'Undo' })
-    els.redo = h('button', { type: 'button', className: 'ghost ed-tool', textContent: 'Redo' })
-    els.add = h('button', { type: 'button', className: 'ghost ed-tool', textContent: 'Add note' })
+    els.undo = h('button', { type: 'button', className: 'ghost ed-tool', textContent: tr('Undo') })
+    els.redo = h('button', { type: 'button', className: 'ghost ed-tool', textContent: tr('Redo') })
+    els.add = h('button', { type: 'button', className: 'ghost ed-tool', textContent: tr('Add note') })
     els.sub = h('p', { className: 'ed-sub', id: 'edSub' })
-    els.rows = h('ol', { className: 'ed-rows', ariaLabel: 'Notes' })
-    els.prev = h('button', { type: 'button', className: 'ghost ed-tool', textContent: 'Earlier notes' })
-    els.next = h('button', { type: 'button', className: 'ghost ed-tool', textContent: 'Later notes' })
+    els.rows = h('ol', { className: 'ed-rows', ariaLabel: tr('Notes') })
+    els.prev = h('button', { type: 'button', className: 'ghost ed-tool', textContent: tr('Earlier notes') })
+    els.next = h('button', { type: 'button', className: 'ghost ed-tool', textContent: tr('Later notes') })
     els.range = h('span', { className: 'ed-range' })
     els.status = h('p', { className: 'ed-status', role: 'status' })
-    els.cancel = h('button', { type: 'button', className: 'ghost', textContent: 'Cancel' })
-    els.save = h('button', { type: 'submit', className: 'primary ed-save', textContent: 'Save' })
+    els.cancel = h('button', { type: 'button', className: 'ghost', textContent: tr('Cancel') })
+    els.save = h('button', { type: 'submit', className: 'primary ed-save', textContent: tr('Save') })
+    const head = h('header', { className: 'ed-head' }, [
+      h('h2', { id: 'edTitle', textContent: tr('Correct notes') }), els.sub,
+      h('div', { className: 'ed-tools' }, [
+        h('label', { className: 'ed-field ed-tempo', htmlFor: 'edTempo' }, [h('span', { textContent: tr('Tempo (beats a minute)') }), els.tempo, els.tempoErr]),
+        els.undo, els.redo, els.add
+      ])
+    ])
+    const pages = h('nav', { className: 'ed-pager', ariaLabel: tr('Pages of notes') }, [els.prev, els.range, els.next])
     els.form = h('form', { className: 'ed-form', noValidate: true }, [
-      h('header', { className: 'ed-head' }, [
-        h('h2', { id: 'edTitle', textContent: 'Correct notes' }), els.sub,
-        h('div', { className: 'ed-tools' }, [
-          h('label', { className: 'ed-field ed-tempo', htmlFor: 'edTempo' }, [h('span', { textContent: 'Tempo (beats a minute)' }), els.tempo, els.tempoErr]),
-          els.undo, els.redo, els.add
-        ])
-      ]),
-      h('div', { className: 'ed-body' }, [els.rows, h('nav', { className: 'ed-pager', ariaLabel: 'Pages of notes' }, [els.prev, els.range, els.next])]),
+      h('div', { className: 'ed-scroll' }, [head, h('div', { className: 'ed-body' }, [els.rows, pages])]),
       h('footer', { className: 'ed-foot' }, [els.status, els.cancel, els.save])
     ])
     els.tempo.setAttribute('aria-describedby', 'edTempoErr')
@@ -96,7 +98,7 @@ export function mountEditor({ getSong, saveSong, notice, root = document.body })
     // the browser may still close on a repeated Escape: unsaved notes are asked about
     dlg.addEventListener('close', () => {
       if (!draft) return
-      if (draft.dirty && !confirm('Discard your changes to these notes?')) dlg.showModal()
+      if (draft.dirty && !confirm(tr('Discard your changes to these notes?'))) dlg.showModal()
       else draft = null
     })
     els.form.addEventListener('submit', (e) => { e.preventDefault(); save() })
@@ -105,7 +107,7 @@ export function mountEditor({ getSong, saveSong, notice, root = document.body })
     els.redo.onclick = redo
     els.add.onclick = () => {
       const key = draft.add(lastKey)
-      say('Note added')
+      say(tr('Note added'))
       showNote(key, 'pitch')
     }
     els.prev.onclick = () => { page--; render(); focusFirst() }
@@ -137,7 +139,7 @@ export function mountEditor({ getSong, saveSong, notice, root = document.body })
       const n = draft.notes[i]
       input.value = shown(n, field)
       if (input instanceof HTMLInputElement) input.defaultValue = input.value
-      row.querySelector('.ed-remove').ariaLabel = `Remove note ${i + 1}, ${pitchName(n.pitch)}`
+      row.querySelector('.ed-remove').ariaLabel = tr('Remove note {0}, {1}', i + 1, pitchName(n.pitch))
     })
     els.rows.addEventListener('click', (e) => {
       const btn = e.target.closest('.ed-remove')
@@ -145,7 +147,7 @@ export function mountEditor({ getSong, saveSong, notice, root = document.body })
       const key = Number(btn.closest('.ed-row').dataset.key)
       const i = draft.indexOf(key)
       draft.remove(key)
-      say('Note removed. Undo brings it back.')
+      say(tr('Note removed. Undo brings it back.'))
       const next = draft.notes[Math.min(i, draft.notes.length - 1)]
       if (next) showNote(next.key, 'remove')
       else { render(); els.add.focus() }
@@ -162,8 +164,11 @@ export function mountEditor({ getSong, saveSong, notice, root = document.body })
   function refreshTools() {
     els.undo.disabled = !draft.canUndo
     els.redo.disabled = !draft.canRedo
-    els.sub.textContent = `${draft.original.title || 'This song'}${dot()}${draft.notes.length} ${draft.notes.length === 1 ? 'note' : 'notes'}` +
-      (draft.copy ? dot() + 'built-in songs are saved as your own copy' : '')
+    els.sub.replaceChildren(
+      h('bdi', { textContent: draft.original.title || tr('This song') }),
+      dot() + countText(draft.notes.length, '{0} note', '{0} notes'),
+      draft.copy ? dot() + tr('built-in songs are saved as your own copy') : ''
+    )
   }
 
   function row(n, i) {
@@ -174,10 +179,10 @@ export function mountEditor({ getSong, saveSong, notice, root = document.body })
       const id = `ed-${n.key}-${f.field}`
       let input
       switch (f.kind) {
-        case 'text': input = h('input', { type: 'text', className: 'ed-input', autocomplete: 'off', spellcheck: false }); break
+        case 'text': input = h('input', { type: 'text', className: 'ed-input', dir: 'auto', autocomplete: 'off', spellcheck: false }); break
         case 'number': input = h('input', { type: 'number', className: 'ed-input', min: 0, step: 0.01, inputMode: 'decimal' }); break
-        case 'hand': input = h('select', { className: 'ed-input' }, [option('left', 'Left'), option('right', 'Right')]); break
-        case 'finger': input = h('select', { className: 'ed-input' }, [option('', 'Auto'), ...[1, 2, 3, 4, 5].map((k) => option(String(k), String(k)))]); break
+        case 'hand': input = h('select', { className: 'ed-input' }, [option('left', tr('Left')), option('right', tr('Right'))]); break
+        case 'finger': input = h('select', { className: 'ed-input' }, [option('', tr('Auto')), ...[1, 2, 3, 4, 5].map((k) => option(String(k), String(k)))]); break
         default: throw new Error('Unknown field kind ' + f.kind)
       }
       Object.assign(input, { id, value: shown(n, f.field) })
@@ -188,7 +193,7 @@ export function mountEditor({ getSong, saveSong, notice, root = document.body })
       err.dataset.err = f.field
       li.append(h('label', { className: `ed-field ed-${f.field}`, htmlFor: id }, [h('span', { textContent: f.label }), input, err]))
     }
-    const rm = h('button', { type: 'button', className: 'iconbtn ed-remove', ariaLabel: `Remove note ${i + 1}, ${pitchName(n.pitch)}`, title: 'Remove note' })
+    const rm = h('button', { type: 'button', className: 'iconbtn ed-remove', ariaLabel: tr('Remove note {0}, {1}', i + 1, pitchName(n.pitch)), title: tr('Remove note') })
     rm.innerHTML = '<svg aria-hidden="true"><use href="#i-close"/></svg>'
     li.append(rm)
     return li
@@ -201,8 +206,8 @@ export function mountEditor({ getSong, saveSong, notice, root = document.body })
     page = Math.min(Math.max(0, page), pages - 1)
     const from = page * PAGE
     const slice = draft.notes.slice(from, from + PAGE)
-    els.rows.replaceChildren(...(slice.length ? slice.map((n, i) => row(n, from + i)) : [h('li', { className: 'ed-empty', textContent: 'No notes left. Add a note to start again, or Undo.' })]))
-    els.range.textContent = count ? `Notes ${from + 1}-${from + slice.length} of ${count}` : ''
+    els.rows.replaceChildren(...(slice.length ? slice.map((n, i) => row(n, from + i)) : [h('li', { className: 'ed-empty', textContent: tr('No notes left. Add a note to start again, or Undo.') })]))
+    els.range.textContent = count ? tr('Notes {0}-{1} of {2}', from + 1, from + slice.length, count) : ''
     els.prev.disabled = page === 0
     els.next.disabled = page >= pages - 1
     els.prev.parentElement.hidden = pages < 2
@@ -222,15 +227,15 @@ export function mountEditor({ getSong, saveSong, notice, root = document.body })
   const focusFirst = () => { const f = els.rows.querySelector('input, select, button'); if (f) f.focus() }
 
   function undo() {
-    if (!draft.undo()) { say('Nothing to undo'); return }
+    if (!draft.undo()) { say(tr('Nothing to undo')); return }
     render()
-    say('Undone')
+    say(tr('Undone'))
     focusFirst()
   }
   function redo() {
-    if (!draft.redo()) { say('Nothing to redo'); return }
+    if (!draft.redo()) { say(tr('Nothing to redo')); return }
     render()
-    say('Redone')
+    say(tr('Redone'))
     focusFirst()
   }
   function close() {
@@ -239,24 +244,24 @@ export function mountEditor({ getSong, saveSong, notice, root = document.body })
   }
   function cancel() {
     if (saving) return
-    if (draft && draft.dirty && !confirm('Discard your changes to these notes?')) return
+    if (draft && draft.dirty && !confirm(tr('Discard your changes to these notes?'))) return
     close()
   }
   async function save() {
     if (saving) return
     const bad = [...errors.keys()][0]
-    if (bad) { say('Fix the marked field first: ' + errors.get(bad)); bad.focus(); return }
+    if (bad) { say(tr('Fix the marked field first: {0}', errors.get(bad))); bad.focus(); return }
     const { song, error } = draft.build()
     if (error) { say(error); return }
     saving = true
     els.save.disabled = true
-    say('Saving')
+    say(tr('Saving'))
     try {
       await saveSong(song)
       close()
-      notice(song.id === undefined ? 'Saved as your own copy' : 'Notes saved')
+      notice(song.id === undefined ? tr('Saved as your own copy') : tr('Notes saved'))
     } catch (e) {
-      say('Could not save: ' + (e && e.message ? e.message : String(e)))
+      say(tr('Could not save: {0}', e && e.message ? e.message : String(e)))
     } finally {
       saving = false
       els.save.disabled = false
@@ -265,7 +270,7 @@ export function mountEditor({ getSong, saveSong, notice, root = document.body })
 
   async function open() {
     const song = await getSong()
-    if (!song || !Array.isArray(song.notes) || !song.notes.length) { notice('Open a song to correct its notes'); return }
+    if (!song || !Array.isArray(song.notes) || !song.notes.length) { notice(tr('Open a song to correct its notes')); return }
     if (!dlg) build()
     draft = new NoteDraft(song)
     page = 0

@@ -19,6 +19,7 @@ async function latePorts(source, controls, bindControls, choices) {
     p.open = async () => { opened.push(p); throw new Error('port busy') }
   }
   const state = vm.createContext({
+    ...require('./renderer-copy.cjs'),
     midi: { inputs: new Map([[keys.id, keys]]), outputs: new Map([[lights.id, lights]]) },
     performanceControls: controls, settings: {}, IS_WIN: false, IS_IOS: false, IS_NATIVE_HOST: false,
     midiInput: null, midiInput2: null, midiRowInput: null, midiOutput: null, midiOutput2: null,
@@ -113,6 +114,7 @@ async function main() {
   const paired = source.slice(source.indexOf('const pair = '), source.indexOf('// With a light service,'))
   const local = { notes: [], sustain: [], pressure: [], silenced: [] }
   const context = vm.createContext({
+    ...require('./renderer-copy.cjs'),
     performanceControls: controls, settings: { expression: true, bendRange: 48 }, IS_NATIVE_HOST: false,
     setup: { open: false }, rawLogged: 0, base: 48, kbBase: () => context.base,
     saveSettings() {}, midiInput: { id: 'left' }, midiInput2: { id: 'right' },

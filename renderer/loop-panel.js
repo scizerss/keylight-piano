@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // The Loop and speed panel, opened from its button under the keys, and the two loop ends on the position strip. It never stops the
 // song. A roomy window shows it in the player's column, over the controls, so it covers no notes; a phone or a short window shows it
 // as a sheet from the bottom, with the rest dimmed and the keyboard focus kept inside.
@@ -33,7 +34,7 @@ export function mountLoopPanel({ $, player, song, hasRecording, why, setRate, co
     if (!spansFor || spansFor.s !== s || spansFor.from !== from || spansFor.end !== end) { spansFor = { s, from, end }; spans = barSpans(gridNow(), { from, end }) }
     return spans
   }
-  const place = (t) => { const n = barNumber(gridNow(), t); return timeText(t) + (n ? ', bar ' + n : '') }
+  const place = (t) => { const n = barNumber(gridNow(), t); return timeText(t) + (n ? tr(', bar {0}', n) : '') }
   const put = (el, text) => { if (el.textContent !== text) el.textContent = text }
 
   function sync() {
@@ -47,23 +48,23 @@ export function mountLoopPanel({ $, player, song, hasRecording, why, setRate, co
     const label = loopButton(spansNow(), loop, rate)
     put($('btnLoopPanelText'), label.long); put($('btnLoopPanelShort'), label.short)
     opener.classList.toggle('on', !!loop)
-    opener.setAttribute('aria-label', loop ? label.long + ', change the loop and speed' : 'Loop and speed, ' + rateText(rate))
+    opener.setAttribute('aria-label', loop ? tr('{0}, change the loop and speed', label.long) : tr('Loop and speed, {0}', rateText(rate)))
     syncMarks(loop)
     if (!isOpen()) return
     if (drawn !== spans) fill()                       // another song, or another part of it, while the panel was open
     const { from, end } = range(), rec = hasRecording()
-    for (const [edge, t, none] of [['a', loop?.a, 'Song start'], ['b', loop?.b, 'Song end']]) {
+    for (const [edge, t, none] of [['a', loop?.a, tr('Song start')], ['b', loop?.b, tr('Song end')]]) {
       const up = edge === 'a' ? 'A' : 'B'
       put($('loopTime' + up), loop ? timeText(t) : none)
       const n = loop ? barNumber(gridNow(), edge === 'b' ? t - 0.05 : t) : 0
-      put($('loopBar' + up), n ? 'bar ' + n : '')
+      put($('loopBar' + up), n ? tr('bar {0}', n) : '')
       $('loopLess' + up).disabled = !loop || (edge === 'a' && t <= from + 0.01)
       $('loopMore' + up).disabled = !loop || (edge === 'b' && t >= end - 0.01)
     }
     put($('loopSpeedNow'), rateText(rate))
     $('loopSlower').disabled = rate <= rateFloor(rec) + 1e-6
     $('loopFaster').disabled = rate >= RATE_MAX - 1e-6
-    $('loopSlower').title = rec && $('loopSlower').disabled ? 'A recording cannot play slower than 50%' : 'Slower (5%)'
+    $('loopSlower').title = rec && $('loopSlower').disabled ? tr('A recording cannot play slower than 50%') : tr('Slower (5%)')
     $('loopClear').disabled = !loop
     put($('loopGo'), loopGo(spans, loop, rate))
     $('loopGo').disabled = !loop
@@ -87,7 +88,7 @@ export function mountLoopPanel({ $, player, song, hasRecording, why, setRate, co
     const i = /^\d+$/.test(input) ? spans.findIndex(s => s.no === Number(input)) : -1
     if (i < 0) {
       number.setAttribute('aria-invalid', 'true')
-      put(hint, `Use a bar from ${spans[0].no} to ${spans[spans.length - 1].no}.`)
+      put(hint, tr('Use a bar from {0} to {1}.', spans[0].no, spans[spans.length - 1].no))
       number.focus()
       number.select?.()
       return
@@ -130,14 +131,14 @@ export function mountLoopPanel({ $, player, song, hasRecording, why, setRate, co
     if (!bars.length) return
     const on = loopedBars(spans, loop) || touchedBars(spans, loop), whole = !!loopedBars(spans, loop)
     bars.forEach((b, i) => {
-      const inside = !!on && i >= on[0] && i <= on[1], n = lost?.[i] || 0, name = (spans[i].no > 0 ? 'Bar ' + spans[i].no : 'Before bar 1') + (n ? `, ${n} missed` : '')
+      const inside = !!on && i >= on[0] && i <= on[1], n = lost?.[i] || 0, name = (spans[i].no > 0 ? tr('Bar {0}', spans[i].no) : tr('Before bar 1')) + (n ? tr(', {0} missed', n) : '')
       if (b.getAttribute('aria-pressed') !== String(inside)) b.setAttribute('aria-pressed', String(inside))
       if (b.getAttribute('aria-label') !== name) b.setAttribute('aria-label', name)
       b.classList.toggle('part', inside && !whole && (i === on[0] || i === on[1]))
       b.classList.toggle('missed', n > 0)
     })
     const one = loneBar(spans, loop) >= 0, dots = !!lost && lost.some((n) => n > 0)
-    put($('loopHow'), one ? 'Tap another bar to stretch the loop to it.' : 'Tap the bars you want to repeat.' + (dots ? ' A dot marks bars you missed.' : ''))
+    put($('loopHow'), one ? tr('Tap another bar to stretch the loop to it.') : dots ? tr('Tap the bars you want to repeat. A dot marks bars you missed.') : tr('Tap the bars you want to repeat.'))
   }
   $('loopBars').addEventListener('click', (e) => {
     const b = e.target.closest?.('button')
@@ -161,9 +162,17 @@ export function mountLoopPanel({ $, player, song, hasRecording, why, setRate, co
   function setUnit(next) {
     unit = next
     for (const b of units) b.setAttribute('aria-pressed', String(b.dataset.unit === unit))
-    for (const [up, word] of [['A', 'start'], ['B', 'end']]) for (const [dir, way] of [['Less', 'earlier'], ['More', 'later']]) {
-      const el = $('loop' + dir + up)
-      el.setAttribute('aria-label', `Loop ${word} one ${unit} ${way}`); el.title = `One ${unit} ${way}`
+    const bar = unit === 'bar'
+    const earlier = bar ? tr('One bar earlier') : tr('One beat earlier')
+    const later = bar ? tr('One bar later') : tr('One beat later')
+    for (const [id, label, title] of [
+      ['loopLessA', bar ? tr('Loop start one bar earlier') : tr('Loop start one beat earlier'), earlier],
+      ['loopMoreA', bar ? tr('Loop start one bar later') : tr('Loop start one beat later'), later],
+      ['loopLessB', bar ? tr('Loop end one bar earlier') : tr('Loop end one beat earlier'), earlier],
+      ['loopMoreB', bar ? tr('Loop end one bar later') : tr('Loop end one beat later'), later]
+    ]) {
+      $(id).setAttribute('aria-label', label)
+      $(id).title = title
     }
   }
   for (const b of units) b.addEventListener('click', () => setUnit(b.dataset.unit))
@@ -187,7 +196,7 @@ export function mountLoopPanel({ $, player, song, hasRecording, why, setRate, co
     loop = settleLoop(loop, song()?.notes, range())
     commit(loop)
     sync()
-    if (!quiet) say('Looping ' + timeText(loop.a) + ' to ' + timeText(loop.b))
+    if (!quiet) say(tr('Looping {0} to {1}', timeText(loop.a), timeText(loop.b)))
   }
   function nudge(edge, dir, unit) {
     const loop = now()

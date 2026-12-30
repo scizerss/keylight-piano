@@ -15,6 +15,7 @@
 // Keys and songs that are not in the backup are left alone. A song or entry that is in both is a collision: the person
 // chooses to replace it with the backup's copy, or to keep both (the backup's song is added as a copy, scores keep the better
 // of the two), or to cancel. A song the backup holds without its recording keeps the recording already on this device.
+import { tr } from './i18n.js'
 import { checkNotes, MAX_NOTES, MAX_SECONDS, MIN_DUR } from './editor-model.js'
 import { DIFFICULTIES } from './arranger.js'
 import { MAX_PARTS, PART_ROLES } from './song-parts.js'
@@ -51,29 +52,29 @@ const fail = (message) => { throw new BackupError(message) }
 
 const str = (v, max, what) => {
   if (v == null || v === '') return ''
-  if (typeof v !== 'string' || v.length > max) fail(`${what} is not text or is too long`)
+  if (typeof v !== 'string' || v.length > max) fail(tr('{0} is not text or is too long', what))
   return v
 }
 const numbers = (v, what, { int = false, min = -Infinity } = {}) => {
-  if (!Array.isArray(v) || v.length > LIMIT.list || !v.every((x) => isNum(x) && x >= min && (!int || Number.isInteger(x)))) fail(`${what} is not a list of numbers`)
+  if (!Array.isArray(v) || v.length > LIMIT.list || !v.every((x) => isNum(x) && x >= min && (!int || Number.isInteger(x)))) fail(tr('{0} is not a list of numbers', what))
   return v.slice()
 }
 
 function timeSignature(v, what) {
   if (v == null) return null
-  if (!plain(v) || !Number.isInteger(v.beats) || !Number.isInteger(v.beatType) || v.beats < 1 || v.beats > 64 || v.beatType < 1 || v.beatType > 64) fail(`${what}: time signature is not valid`)
+  if (!plain(v) || !Number.isInteger(v.beats) || !Number.isInteger(v.beatType) || v.beats < 1 || v.beats > 64 || v.beatType < 1 || v.beatType > 64) fail(tr('{0}: time signature is not valid', what))
   return { beats: v.beats, beatType: v.beatType }
 }
 // MIDI tracks / score parts: small objects of plain values (smf.js, musicxml.js)
 function parts(v, what) {
   if (v == null) return null
-  if (!Array.isArray(v) || v.length > 256) fail(`${what}: parts are not valid`)
+  if (!Array.isArray(v) || v.length > 256) fail(tr('{0}: parts are not valid', what))
   return v.map((p) => {
-    if (!plain(p) || Object.keys(p).length > 20) fail(`${what}: a part is not valid`)
+    if (!plain(p) || Object.keys(p).length > 20) fail(tr('{0}: a part is not valid', what))
     const out = {}
     for (const [k, x] of Object.entries(p)) {
-      if (!/^[A-Za-z]{1,32}$/.test(k)) fail(`${what}: a part has an unknown field`)
-      if (!(x === null || typeof x === 'boolean' || isNum(x) || (typeof x === 'string' && x.length <= LIMIT.text))) fail(`${what}: a part has an unknown value`)
+      if (!/^[A-Za-z]{1,32}$/.test(k)) fail(tr('{0}: a part has an unknown field', what))
+      if (!(x === null || typeof x === 'boolean' || isNum(x) || (typeof x === 'string' && x.length <= LIMIT.text))) fail(tr('{0}: a part has an unknown value', what))
       out[k] = x
     }
     return out
@@ -82,45 +83,45 @@ function parts(v, what) {
 // which part each hand plays (song-parts.js); saveImported drops a choice that does not fit the notes
 function partRoles(v, what) {
   if (v == null) return null
-  if (!Array.isArray(v) || v.length > MAX_PARTS || !v.every((r) => PART_ROLES.includes(r))) fail(`${what}: the choice of parts is not valid`)
+  if (!Array.isArray(v) || v.length > MAX_PARTS || !v.every((r) => PART_ROLES.includes(r))) fail(tr('{0}: the choice of parts is not valid', what))
   return v.slice()
 }
 function score(v, what) {
   if (v == null) return null
-  if (!plain(v) || typeof v.xml !== 'string' || v.xml.length > LIMIT.xml || !Array.isArray(v.tempo) || v.tempo.length > LIMIT.list) fail(`${what}: the sheet music is not valid`)
+  if (!plain(v) || typeof v.xml !== 'string' || v.xml.length > LIMIT.xml || !Array.isArray(v.tempo) || v.tempo.length > LIMIT.list) fail(tr('{0}: the sheet music is not valid', what))
   const tempo = v.tempo.map((t) => {
-    if (!plain(t) || !isNum(t.beat) || !isNum(t.bpm) || t.bpm <= 0) fail(`${what}: the sheet music tempo is not valid`)
+    if (!plain(t) || !isNum(t.beat) || !isNum(t.bpm) || t.bpm <= 0) fail(tr('{0}: the sheet music tempo is not valid', what))
     return { beat: t.beat, bpm: t.bpm }
   })
-  return { xml: v.xml, order: numbers(v.order, what + ': bar order', { int: true, min: 0 }), starts: numbers(v.starts, what + ': bar starts'), tempo }
+  return { xml: v.xml, order: numbers(v.order, tr('{0}: bar order', what), { int: true, min: 0 }), starts: numbers(v.starts, tr('{0}: bar starts', what)), tempo }
 }
 function lyrics(v, what) {
   if (v == null) return null
   if (plain(v) && Array.isArray(v.synced) && v.synced.length <= MAX_SYNCED_LINES) {
     return { synced: v.synced.map((l) => {
-      if (!plain(l) || !validSyncedLine(l)) fail(`${what}: a lyric line is not valid`)
+      if (!plain(l) || !validSyncedLine(l)) fail(tr('{0}: a lyric line is not valid', what))
       return { t: l.t, text: l.text }
     }) }
   }
   if (plain(v) && typeof v.plain === 'string' && v.plain.length <= MAX_PLAIN_TEXT) return { plain: v.plain }
-  return fail(`${what}: the lyrics are not valid`)
+  return fail(tr('{0}: the lyrics are not valid', what))
 }
 
 // Piano-roll grid settings (song.grid): { offset, division } or null; older songs have none.
 function grid(v, what) {
   if (v == null) return null
-  if (!plain(v) || !isNum(v.offset) || v.offset < 0 || v.offset > 60 || !Number.isInteger(v.division) || v.division < 1 || v.division > 16) fail(`${what}: the grid settings are not valid`)
+  if (!plain(v) || !isNum(v.offset) || v.offset < 0 || v.offset > 60 || !Number.isInteger(v.division) || v.division < 1 || v.division > 16) fail(tr('{0}: the grid settings are not valid', what))
   return { offset: v.offset, division: v.division }
 }
 
 function coverRaw(v, what) {
   if (v == null) return null
-  if (!Array.isArray(v) || !v.length || v.length > MAX_NOTES) fail(`${what}: the cover notes are not valid`)
+  if (!Array.isArray(v) || !v.length || v.length > MAX_NOTES) fail(tr('{0}: the cover notes are not valid', what))
   const out = v.map((n, i) => {
-    if (!plain(n) || !Number.isInteger(n.pitch) || n.pitch < 0 || n.pitch > 127) fail(`${what}: cover note ${i + 1} has no valid pitch`)
-    if (!isNum(n.start) || n.start < 0 || n.start > MAX_SECONDS) fail(`${what}: cover note ${i + 1} has no valid start`)
-    if (!isNum(n.dur) || n.dur < MIN_DUR || n.dur > MAX_SECONDS) fail(`${what}: cover note ${i + 1} has no valid length`)
-    if (n.vel != null && !(Number.isInteger(n.vel) && n.vel >= 0 && n.vel <= 127)) fail(`${what}: cover note ${i + 1} has no valid velocity`)
+    if (!plain(n) || !Number.isInteger(n.pitch) || n.pitch < 0 || n.pitch > 127) fail(tr('{0}: cover note {1} has no valid pitch', what, i + 1))
+    if (!isNum(n.start) || n.start < 0 || n.start > MAX_SECONDS) fail(tr('{0}: cover note {1} has no valid start', what, i + 1))
+    if (!isNum(n.dur) || n.dur < MIN_DUR || n.dur > MAX_SECONDS) fail(tr('{0}: cover note {1} has no valid length', what, i + 1))
+    if (n.vel != null && !(Number.isInteger(n.vel) && n.vel >= 0 && n.vel <= 127)) fail(tr('{0}: cover note {1} has no valid velocity', what, i + 1))
     const clean = { pitch: n.pitch, start: n.start, dur: n.dur }
     if (n.vel != null) clean.vel = n.vel
     return clean
@@ -130,9 +131,9 @@ function coverRaw(v, what) {
 
 function coverArrangement(v, what) {
   if (v == null) return null
-  if (!plain(v) || !DIFFICULTIES.includes(v.difficulty)) fail(`${what}: the cover arrangement is not valid`)
+  if (!plain(v) || !DIFFICULTIES.includes(v.difficulty)) fail(tr('{0}: the cover arrangement is not valid', what))
   const r = v.keyRange
-  if (!plain(r) || !Number.isInteger(r.lo) || !Number.isInteger(r.hi) || r.lo < 0 || r.hi > 127 || r.lo > r.hi) fail(`${what}: the cover arrangement key range is not valid`)
+  if (!plain(r) || !Number.isInteger(r.lo) || !Number.isInteger(r.hi) || r.lo < 0 || r.hi > 127 || r.lo > r.hi) fail(tr('{0}: the cover arrangement key range is not valid', what))
   return { difficulty: v.difficulty, keyRange: { lo: r.lo, hi: r.hi } }
 }
 
@@ -140,14 +141,14 @@ function coverArrangement(v, what) {
 // exactly that (a bad entry, a wrongly typed flag, too many items) rejects the backup: nothing is dropped or trimmed silently.
 function lyricWords(v, what) {
   if (v == null) return null
-  if (!Array.isArray(v) || v.length > MAX_LYRIC_ITEMS) fail(`${what}: the lyric words are not valid`)
+  if (!Array.isArray(v) || v.length > MAX_LYRIC_ITEMS) fail(tr('{0}: the lyric words are not valid', what))
   const out = v.map((item, i) => {
-    if (!plain(item) || !isNum(item.t) || item.t < 0 || item.t > MAX_SECONDS) fail(`${what}: lyric word ${i + 1} has no valid time`)
-    if (typeof item.text !== 'string' || !item.text || item.text.length > lyricTextLimit(item)) fail(`${what}: lyric word ${i + 1} has no valid text`)
+    if (!plain(item) || !isNum(item.t) || item.t < 0 || item.t > MAX_SECONDS) fail(tr('{0}: lyric word {1} has no valid time', what, i + 1))
+    if (typeof item.text !== 'string' || !item.text || item.text.length > lyricTextLimit(item)) fail(tr('{0}: lyric word {1} has no valid text', what, i + 1))
     const clean = { t: item.t, text: item.text }
     for (const flag of ['cont', 'nl', 'line']) {
       if (item[flag] == null) continue
-      if (typeof item[flag] !== 'boolean') fail(`${what}: lyric word ${i + 1} has a ${flag} that is not true or false`)
+      if (typeof item[flag] !== 'boolean') fail(tr('{0}: lyric word {1} has a {2} that is not true or false', what, i + 1, flag))
       if (item[flag]) clean[flag] = true
     }
     return clean
@@ -158,36 +159,36 @@ function lyricWords(v, what) {
 // One song of the manifest, rebuilt from known fields in the shape saveImported takes.
 // audioAt(entry) turns the manifest's audio entry into a Blob.
 function readSong(s, i, audioAt) {
-  if (!plain(s)) fail(`Song ${i + 1} is not valid`)
-  if (typeof s.id !== 'string' || !SONG_ID.test(s.id)) fail(`Song ${i + 1} has no valid id`)
+  if (!plain(s)) fail(tr('Song {0} is not valid', i + 1))
+  if (typeof s.id !== 'string' || !SONG_ID.test(s.id)) fail(tr('Song {0} has no valid id', i + 1))
   const what = `"${typeof s.title === 'string' ? s.title.slice(0, 60) : s.id}"`
   const notes = checkNotes(s.notes)
   if (notes.error) fail(`${what}: ${notes.error}`)
-  if (!isNum(s.duration) || s.duration <= 0 || s.duration > MAX_SECONDS) fail(`${what}: the length is not valid`)
-  if (!isNum(s.tempo) || s.tempo < 20 || s.tempo > 400) fail(`${what}: the tempo is not valid`)
-  if (s.cover != null && !(typeof s.cover === 'string' && s.cover.length <= LIMIT.cover && isSafeCover(s.cover))) fail(`${what}: the cover is not a PNG, JPEG, GIF or WebP image`)
-  if (s.source != null && s.source !== 'audio' && s.source !== 'score') fail(`${what}: the source is not known`)
-  if (s.added != null && !(isNum(s.added) && s.added >= 0)) fail(`${what}: the date added is not valid`)
-  if (s.edited != null && !(isNum(s.edited) && s.edited >= 0)) fail(`${what}: the date edited is not valid`)
-  if (s.lyricsFromFile != null && typeof s.lyricsFromFile !== 'boolean') fail(`${what}: lyricsFromFile is not true or false`)
+  if (!isNum(s.duration) || s.duration <= 0 || s.duration > MAX_SECONDS) fail(tr('{0}: the length is not valid', what))
+  if (!isNum(s.tempo) || s.tempo < 20 || s.tempo > 400) fail(tr('{0}: the tempo is not valid', what))
+  if (s.cover != null && !(typeof s.cover === 'string' && s.cover.length <= LIMIT.cover && isSafeCover(s.cover))) fail(tr('{0}: the cover is not a PNG, JPEG, GIF or WebP image', what))
+  if (s.source != null && s.source !== 'audio' && s.source !== 'score') fail(tr('{0}: the source is not known', what))
+  if (s.added != null && !(isNum(s.added) && s.added >= 0)) fail(tr('{0}: the date added is not valid', what))
+  if (s.edited != null && !(isNum(s.edited) && s.edited >= 0)) fail(tr('{0}: the date edited is not valid', what))
+  if (s.lyricsFromFile != null && typeof s.lyricsFromFile !== 'boolean') fail(tr('{0}: lyricsFromFile is not true or false', what))
   const modelDifficulty = cleanCoverModelDifficulty(s.coverModelDifficulty)
-  if (s.coverModelDifficulty != null && (!modelDifficulty || !s.coverRaw)) fail(`${what}: the cover model difficulty is not valid`)
+  if (s.coverModelDifficulty != null && (!modelDifficulty || !s.coverRaw)) fail(tr('{0}: the cover model difficulty is not valid', what))
   const raw = coverRaw(s.coverRaw, what)
   const arrangement = coverArrangement(s.coverArrangement, what)
   return {
     id: s.id,
-    title: str(s.title, LIMIT.text, what + ': the title') || 'Untitled',
-    artist: str(s.artist, LIMIT.text, what + ': the artist'),
-    album: str(s.album, LIMIT.text, what + ': the album'),
+    title: str(s.title, LIMIT.text, tr('{0}: the title', what)) || 'Untitled',
+    artist: str(s.artist, LIMIT.text, tr('{0}: the artist', what)),
+    album: str(s.album, LIMIT.text, tr('{0}: the album', what)),
     notes: notes.notes, duration: s.duration, tempo: s.tempo,
     timeSignature: timeSignature(s.timeSignature, what), parts: parts(s.parts, what), partRoles: partRoles(s.partRoles, what),
-    bars: s.bars == null ? null : numbers(s.bars, what + ': bars', { min: 0 }),
+    bars: s.bars == null ? null : numbers(s.bars, tr('{0}: bars', what), { min: 0 }),
     score: score(s.score, what), grid: grid(s.grid, what),
     coverRaw: raw, coverArrangement: arrangement && raw ? arrangement : null,     // an arrangement means nothing without the notes it arranges
     coverModelDifficulty: modelDifficulty,
     cover: s.cover || null, lyrics: lyrics(s.lyrics, what), lyricsFromFile: !!s.lyricsFromFile, lyricWords: lyricWords(s.lyricWords, what),
     audio: s.audio == null ? null : audioAt(s.audio, what),
-    importNotice: s.importNotice == null ? null : str(s.importNotice, 400, what + ': the import note') || null,
+    importNotice: s.importNotice == null ? null : str(s.importNotice, 400, tr('{0}: the import note', what)) || null,
     source: s.source ?? undefined, added: s.added ?? Date.now(),
     ...(s.edited != null ? { edited: s.edited } : {})
   }
@@ -209,19 +210,19 @@ function lumiEntries(storage) {
   return out
 }
 function checkStorage(v) {
-  if (!plain(v)) fail('The settings and progress part is not valid')
+  if (!plain(v)) fail(tr('The settings and progress part is not valid'))
   const entries = Object.entries(v)
-  if (entries.length > LIMIT.keys) fail('The backup has too many settings')
+  if (entries.length > LIMIT.keys) fail(tr('The backup has too many settings'))
   let total = 0
   for (const [k, x] of entries) {
-    if (!STORAGE_KEY.test(k)) fail(`The backup holds a setting this app does not use (${k.slice(0, 40)})`)
-    if (typeof x !== 'string' || x.length > LIMIT.value) fail(`The setting ${k} is not valid`)
+    if (!STORAGE_KEY.test(k)) fail(tr('The backup holds a setting this app does not use ({0})', k.slice(0, 40)))
+    if (typeof x !== 'string' || x.length > LIMIT.value) fail(tr('The setting {0} is not valid', k))
     let value
-    try { value = JSON.parse(x) } catch { fail(`The setting ${k} is not valid`) }
-    if (!validStoredValue(k, value)) fail(`The setting ${k} is not valid`)
+    try { value = JSON.parse(x) } catch { fail(tr('The setting {0} is not valid', k)) }
+    if (!validStoredValue(k, value)) fail(tr('The setting {0} is not valid', k))
     total += k.length + x.length
   }
-  if (total > LIMIT.storage) fail('The settings and progress in this backup are too large')
+  if (total > LIMIT.storage) fail(tr('The settings and progress in this backup are too large'))
   return Object.fromEntries(entries)
 }
 
@@ -231,7 +232,7 @@ const stamp = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate(
 // What goes in a backup: every song (its recording too when withRecordings), the lumi.* entries, and the
 // finished manifest. Nothing is copied: `blobs` are the stored recordings, `size` is the file's final size.
 function assemble({ songs, storage, now }, withRecordings) {
-  if (songs.length > LIMIT.songs) fail('A backup can hold at most 5,000 songs. No backup was written.')
+  if (songs.length > LIMIT.songs) fail(tr('A backup can hold at most 5,000 songs. No backup was written.'))
   const ids = new Set()
   const entries = [], blobs = [], skipped = []
   let offset = 0, recordingsLeftOut = 0
@@ -247,19 +248,19 @@ function assemble({ songs, storage, now }, withRecordings) {
       entry = { ...song, audio: null }
     } catch (e) {
       if (!(e instanceof BackupError)) throw e
-      skipped.push({ kind: 'song', title: rec && rec.title ? String(rec.title) : 'Untitled', reason: e.message })
+      skipped.push({ kind: 'song', title: rec && rec.title ? String(rec.title) : tr('Untitled'), reason: e.message })
       continue
     }
     if (rec.audio instanceof Blob) {
       if (!withRecordings) recordingsLeftOut++
-      else if (rec.audio.size > LIMIT.audio) { skipped.push({ kind: 'song', title: entry.title, reason: 'the recording is larger than 1 GB' }); continue }
+      else if (rec.audio.size > LIMIT.audio) { skipped.push({ kind: 'song', title: entry.title, reason: tr('the recording is larger than 1 GB') }); continue }
       else {
         entry.audio = { offset, size: rec.audio.size, ...audioMeta(rec.audio, entry.title) }
         offset += rec.audio.size
         blobs.push(rec.audio)
       }
     }
-    if (ids.has(entry.id)) fail(`The library holds song ${entry.id} twice. No backup was written.`)
+    if (ids.has(entry.id)) fail(tr('The library holds song {0} twice. No backup was written.', entry.id))
     ids.add(entry.id)
     entries.push(entry)
   }
@@ -274,12 +275,12 @@ function assemble({ songs, storage, now }, withRecordings) {
   const manifest = new TextEncoder().encode(JSON.stringify({
     format: 'keylight-backup', version: VERSION, created: now.toISOString(), songs: entries, storage: checkStorage(kept)
   }))
-  if (manifest.length > LIMIT.manifest) fail('The library is too large for one backup')
+  if (manifest.length > LIMIT.manifest) fail(tr('The library is too large for one backup'))
   return { entries, blobs, skipped, kept, manifest, recordingsLeftOut, size: HEAD + manifest.length + offset }
 }
 
-export const RECORDINGS_TOO_LARGE = 'Your recordings are too large to include, so this backup has your progress, settings and songs but not the recordings.'
-export const RECORDINGS_LEFT_OUT = 'This backup has your progress, settings and songs but not the recordings.'
+export const RECORDINGS_TOO_LARGE = tr('Your recordings are too large to include, so this backup has your progress, settings and songs but not the recordings.')
+export const RECORDINGS_LEFT_OUT = tr('This backup has your progress, settings and songs but not the recordings.')
 
 // backupSize({ songs, storage, now? }) -> { full, withoutRecordings, recordings }, all in bytes, before anything is staged.
 //   full: the file with every recording; withoutRecordings: progress, settings and each song's notes only;
@@ -305,7 +306,7 @@ export async function createBackup({ songs, storage, now = new Date(), includeRe
     plan = assemble({ songs, storage, now }, false)
     notice = RECORDINGS_TOO_LARGE
   }
-  if (plan.size > maxBytes) fail('Your songs and progress are too large for one backup file')
+  if (plan.size > maxBytes) fail(tr('Your songs and progress are too large for one backup file'))
   const head = new Uint8Array(HEAD)
   head.set(new TextEncoder().encode(MAGIC))
   new DataView(head.buffer).setUint32(MAGIC.length, plan.manifest.length, true)
@@ -322,38 +323,38 @@ export const createProgressOnlyBackup = (options) => createBackup({ ...options, 
 // readBackup(file) -> { created, songs, storage }: the whole file checked, nothing written.
 // Throws BackupError with a message for the user.
 export async function readBackup(file) {
-  if (!(file instanceof Blob) || file.size < HEAD) fail('This is not a Keylight backup')
+  if (!(file instanceof Blob) || file.size < HEAD) fail(tr('This is not a Keylight backup'))
   const head = new Uint8Array(await file.slice(0, HEAD).arrayBuffer())
-  if (new TextDecoder().decode(head.subarray(0, MAGIC.length)) !== MAGIC) fail('This is not a Keylight backup')
+  if (new TextDecoder().decode(head.subarray(0, MAGIC.length)) !== MAGIC) fail(tr('This is not a Keylight backup'))
   const length = new DataView(head.buffer).getUint32(MAGIC.length, true)
-  if (length > LIMIT.manifest || HEAD + length > file.size) fail('This backup is damaged or incomplete')
+  if (length > LIMIT.manifest || HEAD + length > file.size) fail(tr('This backup is damaged or incomplete'))
   let m
-  try { m = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.slice(HEAD, HEAD + length).arrayBuffer())) } catch { fail('This backup is damaged') }
-  if (!plain(m) || m.format !== 'keylight-backup' || !Number.isInteger(m.version)) fail('This is not a Keylight backup')
-  if (m.version > VERSION) fail('This backup comes from a newer Keylight. Update the app to restore it.')
-  if (m.version < 1) fail('This backup version is not known')
-  if (!Array.isArray(m.songs) || m.songs.length > LIMIT.songs) fail('The song list in this backup is not valid')
-  if (typeof m.created !== 'string' || Number.isNaN(Date.parse(m.created))) fail('The backup date is not valid')
+  try { m = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.slice(HEAD, HEAD + length).arrayBuffer())) } catch { fail(tr('This backup is damaged')) }
+  if (!plain(m) || m.format !== 'keylight-backup' || !Number.isInteger(m.version)) fail(tr('This is not a Keylight backup'))
+  if (m.version > VERSION) fail(tr('This backup comes from a newer Keylight. Update the app to restore it.'))
+  if (m.version < 1) fail(tr('This backup version is not known'))
+  if (!Array.isArray(m.songs) || m.songs.length > LIMIT.songs) fail(tr('The song list in this backup is not valid'))
+  if (typeof m.created !== 'string' || Number.isNaN(Date.parse(m.created))) fail(tr('The backup date is not valid'))
 
   const base = HEAD + length
   let next = 0
   const audioAt = (a, what) => {
     // recordings sit back to back in song order, so every byte is accounted for
-    if (!plain(a) || !Number.isInteger(a.offset) || !Number.isInteger(a.size) || a.offset !== next || a.size < 0 || a.size > LIMIT.audio) fail(`${what}: the recording is not valid`)
-    if (typeof a.type !== 'string' || !AUDIO_TYPE.test(a.type)) fail(`${what}: the recording type is not audio`)
-    const name = str(a.name, LIMIT.text, what + ': the recording name') || 'recording'
+    if (!plain(a) || !Number.isInteger(a.offset) || !Number.isInteger(a.size) || a.offset !== next || a.size < 0 || a.size > LIMIT.audio) fail(tr('{0}: the recording is not valid', what))
+    if (typeof a.type !== 'string' || !AUDIO_TYPE.test(a.type)) fail(tr('{0}: the recording type is not audio', what))
+    const name = str(a.name, LIMIT.text, tr('{0}: the recording name', what)) || 'recording'
     next += a.size
-    if (base + next > file.size) fail('This backup is damaged or incomplete')
+    if (base + next > file.size) fail(tr('This backup is damaged or incomplete'))
     return new File([file.slice(base + a.offset, base + a.offset + a.size)], name, { type: a.type })
   }
   const ids = new Set()
   const songs = m.songs.map((s, i) => {
     const song = readSong(s, i, audioAt)
-    if (ids.has(song.id)) fail(`The backup holds song ${song.id} twice`)
+    if (ids.has(song.id)) fail(tr('The backup holds song {0} twice', song.id))
     ids.add(song.id)
     return song
   })
-  if (base + next !== file.size) fail('This backup is damaged: it holds bytes no song uses')
+  if (base + next !== file.size) fail(tr('This backup is damaged: it holds bytes no song uses'))
   return { created: m.created, songs, storage: checkStorage(m.storage) }
 }
 
@@ -606,7 +607,7 @@ export const backupRestoreRevision = () => restoring ? null : restoreRevision
 
 export async function restoreBackup(file, options) {
   // one restore at a time: two dialogs or two interleaved writes and rollbacks could leave a mix of both backups
-  if (restoring > 0) throw new BackupError('Another backup is being restored. Finish that one first.')
+  if (restoring > 0) throw new BackupError(tr('Another backup is being restored. Finish that one first.'))
   restoring++
   restoreRevision++
   try { return await applyBackup(file, options) } finally { restoring-- }
@@ -614,7 +615,7 @@ export async function restoreBackup(file, options) {
 
 // A conflict-free preview offers a single Restore button. A save that finishes
 // while the question is open must not turn that into an unseen replacement.
-const changedDuringRestore = () => fail('Your songs or progress changed while the backup was open. Open the backup again to review the changes.')
+const changedDuringRestore = () => fail(tr('Your songs or progress changed while the backup was open. Open the backup again to review the changes.'))
 async function checkReplacements(songs, preview, local) {
   const before = new Map(preview.map((record) => [record.id, record]))
   const after = new Map(local.map((record) => [record.id, record]))
@@ -669,7 +670,7 @@ async function applyBackup(file, { saveSongs, storage, confirm, choose, listSong
   } catch (e) {
     try { putBack() } catch (rollbackError) {
       if (!(rollbackError instanceof Error)) throw rollbackError
-      throw new BackupError('Restore failed and some settings could not be recovered. Keep your backup and restart Keylight before making further changes.')
+      throw new BackupError(tr('Restore failed and some settings could not be recovered. Keep your backup and restart Keylight before making further changes.'))
     }
     throw e
   }

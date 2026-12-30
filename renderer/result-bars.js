@@ -1,3 +1,4 @@
+import { countText, tr } from './i18n.js'
 // The results of a song, bar by bar: how clean each bar was, the bars worth another go, and what to say about them. Nothing is
 // invented: with too few notes, or no stretch that stands out (timing-coach.js weakSpan), it says so. No page, no player.
 import { LOOP_MIN } from './practice-tools.js'
@@ -46,33 +47,46 @@ export function resultBars(score, song, range, wait = false) {
   return { cells, weak, judged: notes.length, total: all.length, left: all.length - notes.length, lost: sum('lost'), off: sum('off'), wait, counted: grid.exact }
 }
 
-const plural = (n, one, many = one + 's') => (n === 1 ? one : many)
 // "bar 7", "bars 7 to 8", "0:12 to 0:16"
 export function spanName(r, [x, y] = r.weak || []) {
   const a = r.cells[x], b = r.cells[y]
-  if (!r.counted) return clock(a.a) + ' to ' + clock(b.b)
-  return a.no === b.no ? 'bar ' + a.no : `bars ${a.no} to ${b.no}`
+  if (!r.counted) return tr('{0} to {1}', clock(a.a), clock(b.b))
+  return a.no === b.no ? tr('bar {0}', a.no) : tr('bars {0} to {1}', a.no, b.no)
 }
 // { head, text, chart }: the sentence over the chart, the one under it, and whether there is a chart at all
 export function barsText(r) {
-  if (r.judged < ENOUGH) return { head: 'Too few notes to say which bars need work.', text: '', chart: false }
+  if (r.judged < ENOUGH) return { head: tr('Too few notes to say which bars need work.'), text: '', chart: false }
   if (!r.weak) {
     // part of it was jumped over, or played while the song waited: no word about those bars
-    const rest = `${r.left} of the ${r.total} notes ${r.left === 1 ? 'was' : 'were'} not played${r.wait ? '' : ' in time with the song'}.`
-    if (!r.lost && r.off <= r.judged * FEW_OFF && r.left) return { head: 'What you played went well.', text: rest, chart: true }
-    if (!r.lost && r.off <= r.judged * FEW_OFF) return { head: r.counted ? 'Every bar went well.' : 'It went well all the way through.', text: '', chart: true }
-    const none = r.counted ? 'No bar stands out.' : 'No part stands out.'
-    if (!r.lost) return { head: none, text: `You hit every note${r.left ? ' you played' : ''}, but ${r.off === r.judged ? 'all of them' : r.off} ${plural(r.off, 'was', 'were')} early or late.`, chart: true }
-    return { head: none, text: r.wait ? `${r.lost} ${plural(r.lost, 'note was', 'notes were')} not right first time.` : `You missed ${r.lost} ${plural(r.lost, 'note')} in all.`, chart: true }
+    const rest = r.wait
+      ? countText(r.left, '{0} of the {1} notes was not played.', '{0} of the {1} notes were not played.', r.total)
+      : countText(r.left, '{0} of the {1} notes was not played in time with the song.', '{0} of the {1} notes were not played in time with the song.', r.total)
+    if (!r.lost && r.off <= r.judged * FEW_OFF && r.left) return { head: tr('What you played went well.'), text: rest, chart: true }
+    if (!r.lost && r.off <= r.judged * FEW_OFF) return { head: r.counted ? tr('Every bar went well.') : tr('It went well all the way through.'), text: '', chart: true }
+    const none = r.counted ? tr('No bar stands out.') : tr('No part stands out.')
+    if (!r.lost) {
+      const timing = r.off === r.judged
+        ? (r.left ? tr('You hit every note you played, but all of them were early or late.') : tr('You hit every note, but all of them were early or late.'))
+        : r.left
+          ? countText(r.off, 'You hit every note you played, but {0} was early or late.', 'You hit every note you played, but {0} were early or late.')
+          : countText(r.off, 'You hit every note, but {0} was early or late.', 'You hit every note, but {0} were early or late.')
+      return { head: none, text: timing, chart: true }
+    }
+    const missed = r.wait
+      ? countText(r.lost, '{0} note was not right first time.', '{0} notes were not right first time.')
+      : countText(r.lost, 'You missed {0} note in all.', 'You missed {0} notes in all.')
+    return { head: none, text: missed, chart: true }
   }
   const [x, y] = r.weak, a = r.cells[x], b = r.cells[y], one = !r.counted || a.no === b.no
-  const name = !r.counted ? spanName(r) : one ? 'Bar ' + a.no : b.no === a.no + 1 ? `Bars ${a.no} and ${b.no}` : `Bars ${a.no} to ${b.no}`
-  const here = r.cells.slice(x, y + 1).reduce((n, c) => n + c.lost, 0), what = 'you did not get right first time'
-  const text = !here ? 'You hit these notes, but early or late.'
-    : r.lost === 1 ? (r.wait ? 'The one note you did not get right first time was here.' : 'The one note you missed was here.')
-      : here === r.lost ? (r.wait ? `All ${r.lost} notes ${what} were here.` : `All ${r.lost} of your missed notes were here.`)
-        : r.wait ? `${here} of the ${r.lost} notes ${what} ${plural(here, 'was', 'were')} here.` : `${here} of your ${r.lost} missed notes ${plural(here, 'was', 'were')} here.`
-  return { head: `${name} ${one ? 'needs' : 'need'} work`, text, chart: true }
+  const name = !r.counted ? spanName(r) : one ? tr('Bar {0}', a.no) : b.no === a.no + 1 ? tr('Bars {0} and {1}', a.no, b.no) : tr('Bars {0} to {1}', a.no, b.no)
+  const here = r.cells.slice(x, y + 1).reduce((n, c) => n + c.lost, 0)
+  const text = !here ? tr('You hit these notes, but early or late.')
+    : r.lost === 1 ? (r.wait ? tr('The one note you did not get right first time was here.') : tr('The one note you missed was here.'))
+      : here === r.lost ? (r.wait ? tr('All {0} notes you did not get right first time were here.', r.lost) : tr('All {0} of your missed notes were here.', r.lost))
+        : r.wait
+          ? countText(here, '{0} of the {1} notes you did not get right first time was here.', '{0} of the {1} notes you did not get right first time were here.', r.lost)
+          : countText(here, '{0} of your {1} missed notes was here.', '{0} of your {1} missed notes were here.', r.lost)
+  return { head: one ? tr('{0} needs work', name) : tr('{0} need work', name), text, chart: true }
 }
 
 // The columns that fit: 1, 2, 4, 8... bars each. { size, cols: [{ from, to, share (null: nothing to play), reached, weak }] }
@@ -86,7 +100,7 @@ export function columns(r, most) {
   }
   return { size, cols }
 }
-export const columnNote = (r, size) => (size === 1 ? '' : r.counted ? `Each column is ${size} bars` : `Each column is ${size * 2} seconds`)
+export const columnNote = (r, size) => (size === 1 ? '' : r.counted ? countText(size, 'Each column is {0} bar', 'Each column is {0} bars') : countText(size * 2, 'Each column is {0} second', 'Each column is {0} seconds'))
 export const cellLabel = (r, i) => (r.counted ? String(r.cells[i].no) : clock(r.cells[i].a))
 
 // Which columns get a number: the weak stretch's first and last, then as many others, evenly, as leave `gap` px free. Returns indexes.

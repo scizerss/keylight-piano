@@ -33,6 +33,7 @@ const setup = ({ formats = ['audio/mp4'], granted = true, current = true } = {})
     async close() { state.contextsClosed++ }
   }
   const context = vm.createContext({
+    ...require('./renderer-copy.cjs'),
     MediaRecorder, AudioContext, File, Date, performance: { now: () => state.now },
     navigator: { mediaDevices: { async getUserMedia(options) {
       state.constraints = JSON.parse(JSON.stringify(options))
@@ -44,7 +45,7 @@ const setup = ({ formats = ['audio/mp4'], granted = true, current = true } = {})
     setTimeout: (fn, ms) => { if (ms === 600000) state.limit = fn; else state.fallback = fn; return ms },
     clearTimeout: (id) => { if (id === 600000) state.limit = null; else if (id !== undefined) state.fallback = null }
   })
-  vm.runInContext(source.replace(/^export /gm, '') + '\nthis.start = startBrowserRecording; this.time = recordingTime', context)
+  vm.runInContext(source.replace("import { tr } from './i18n.js'", '').replace(/^export /gm, '') + '\nthis.start = startBrowserRecording; this.time = recordingTime', context)
   state.start = () => context.start({
     isCurrent: () => current,
     onLevel: (level, seconds) => { state.level = [level, seconds] },
@@ -123,7 +124,7 @@ test('record sheet exposes settings for a native denial and a review action for 
     if (!elements.has(id)) elements.set(id, { classList: { toggle() {} }, setAttribute() {} })
     return elements.get(id)
   }
-  const context = vm.createContext({ $: element, IS_IOS: true, recordingMessages: {} })
+  const context = vm.createContext({ ...require('./renderer-copy.cjs'), $: element, IS_IOS: true, recordingMessages: {} })
   vm.runInContext(isolated + 'renderSongRecorder("denied")', context)
   assert.equal(element('impRecordSettings').hidden, false)
   assert.equal(element('impRecordUse').hidden, true)
@@ -181,7 +182,7 @@ test('a recorder error fails the recording, releases the tracks and tells the pa
 
 test('the cancelled outcome has a calm message', () => {
   const literal = source.match(/export const recordingMessages = (\{[\s\S]*?\n\})/)[1]
-  const messages = vm.runInNewContext('(' + literal + ')')
+  const messages = vm.runInNewContext('(' + literal + ')', { ...require('./renderer-copy.cjs'), })
   assert.match(messages.cancelled, /cancelled/i)
   assert.doesNotMatch(Object.values(messages).join(' '), /[\u2013\u2014]/)
 })
@@ -200,8 +201,9 @@ function sheetHarness({ ios = true, requests = {} } = {}) {
     return elements.get(id)
   }
   const log = { requests: [], windowKeydown: null, native: null, opened: 0, imported: [], acks: [] }
-  const messages = vm.runInNewContext('(' + source.match(/export const recordingMessages = (\{[\s\S]*?\n\})/)[1] + ')')
+  const messages = vm.runInNewContext('(' + source.match(/export const recordingMessages = (\{[\s\S]*?\n\})/)[1] + ')', { ...require('./renderer-copy.cjs'), })
   const context = vm.createContext({
+    ...require('./renderer-copy.cjs'),
     $: element, IS_IOS: ios, canMakeCovers: () => ios, recordingMessages: messages, recordingTime: (n) => String(n),
     muteForMicrophone() {}, stopAll() {}, tvLink: { isConnected: () => false }, player: null, jamUi: null,
     showImportSheet() { log.opened++ }, closeImportSheet() {}, status(message) { log.hint = message },

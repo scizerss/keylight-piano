@@ -1,3 +1,4 @@
+import { tr } from './i18n.js'
 // Sheet music above the falling notes, for songs that come from a MusicXML score and the built-in MIDI pieces (midi-score.js).
 //
 // OpenSheetMusicDisplay draws the whole score on one long line; the line then slides under a
@@ -28,7 +29,7 @@ function loadLib() {
     const s = document.createElement('script')
     s.src = LIB_URL
     s.onload = () => resolve(window.opensheetmusicdisplay)
-    s.onerror = () => { lib = null; reject(new Error('the notation library did not load')) }
+    s.onerror = () => { lib = null; reject(new Error(tr('the notation library did not load'))) }
     document.head.appendChild(s)
   })
   return lib
@@ -195,7 +196,7 @@ export class SheetStrip {
     this.fit()
     // past OSMD's longest line it wraps, and then x no longer follows the song
     const pages = osmd.GraphicSheet.MusicPages
-    if (pages && pages[0] && pages[0].MusicSystems && pages[0].MusicSystems.length > 1) throw new Error('this score is too long to show on one line')
+    if (pages && pages[0] && pages[0].MusicSystems && pages[0].MusicSystems.length > 1) throw new Error(tr('this score is too long to show on one line'))
     this.timeline = playedTimeline(writtenPositions(osmd), score)
     this.score = score
     this.place()

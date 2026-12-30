@@ -148,6 +148,7 @@ async function runEngine() {
   assert.equal(copy.dot(), ' · '); assert.equal(copy.caps('LEVEL 1'), 'LEVEL 1'); assert.equal(copy.up('min'), 'MIN')
   globalThis.document = { documentElement: { classList: { contains: (c) => c === 'studio' } } }
   assert.equal(copy.dot(), ', '); assert.equal(copy.caps('LEVEL 1 EXAM'), 'Level 1 exam'); assert.equal(copy.up('min'), 'min')
+  for (const label of ['Der Kurs', 'Prüfung Stufe 2', 'Vom-Blatt-Spiel']) assert.equal(copy.caps(label), label)
   assert.deepEqual([0, 1, 2, 3, 4, 5].map(copy.starsShown), [0, 1, 2, 2, 3, 3]); assert.equal(copy.starSlots(), 3)
   delete globalThis.document
   assert.deepEqual([0, 1, 2, 3, 4, 5].map(copy.starsShown), [0, 1, 2, 3, 4, 5]); assert.equal(copy.starSlots(), 5)
@@ -167,7 +168,7 @@ async function runEngine() {
   // app.js takes the slots and the mapping from studio-copy.js, which reads the class studio: three stars with it, five without (Android, ?studio=0)
   for (const [studio, expected] of [[true, [0, 1, 2, 2, 3, 3]], [false, [0, 1, 2, 3, 4, 5]]]) {
     globalThis.document = { documentElement: { classList: { contains: (c) => studio && c === 'studio' } } }
-    const ctx = vm.createContext({ starSlots: copy.starSlots, starsShown: copy.starsShown })
+    const ctx = vm.createContext({ ...require('./renderer-copy.cjs'), starSlots: copy.starSlots, starsShown: copy.starsShown })
     vm.runInContext(cut('const STAR_SLOTS', 'const starRowHTML') + '\nthis.shown = starsShown; this.slots = STAR_SLOTS; this.offer = starsOffer', ctx)
     assert.deepEqual([0, 1, 2, 3, 4, 5].map(ctx.shown), expected, 'stars shown, studio=' + studio)
     assert.equal(ctx.slots, studio ? 3 : 5)
