@@ -1127,7 +1127,11 @@ body.freeplay .score-float, body.freeplay .player-bottom { display: none; }
   .hero { grid-template-columns: 150px 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  /* Even a tiny transition on inherited visibility can block focus when the language pack reveals the page. */
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 0s !important; transition-delay: 0s !important;
+  }
   .primary:hover, .lesson-tile:hover, .tonics button:hover,
   .cover-tile:hover .cover, .explore-card:hover .ex-art, .game-card:hover .g-art, .link:hover svg { transform: none; }
 }

@@ -13,7 +13,7 @@ input:is([type="checkbox"], [type="range"], [type="color"]):focus-visible { outl
 /* Reduce motion: the system setting, or Settings > Appearance and accessibility > Reduce motion = On (html.reduce-motion) */
 html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
   animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
-  transition-duration: 1ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+  transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important;
 }
 html.reduce-motion .imp-spin, html.reduce-motion .imp-spin::before { animation-duration: 3s !important; animation-iteration-count: infinite !important; }   /* a spinner is state, not decoration */
 html.reduce-motion { --d-fast: 1ms; --d-base: 1ms; --d-slow: 1ms; --d-hero: 1ms; }
